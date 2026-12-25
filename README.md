@@ -50,3 +50,7 @@ ctest --test-dir Tests/build -C Release --output-on-failure
 ## Help out
 
 People and AI coding agents are both welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
+
+## License
+
+[MIT](LICENSE): use it, change it, share it, even in something you sell. Just keep the license notice. Unreal Engine is separate and has its own terms from Epic.
