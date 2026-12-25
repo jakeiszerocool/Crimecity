@@ -60,6 +60,14 @@ void BuildStarterTown(Sim& World)
 	const PersonId Nix = Add(World, "Nix", Role::Gangster, Place::City, {0.7f, 0.9f, 0.4f, 0.3f}, "fast cars", "being laughed at", "get out from under Sal");
 	const PersonId Walt = Add(World, "Walt Emmerich", Role::Civilian, Place::Motel, {0.4f, 0.3f, 0.4f, 0.7f}, "fishing", "change", "see the ocean once more");
 
+	struct Body { PersonId Who; int Age; bool Woman; };
+	for (const Body& Own : {Body{Marcus, 34, false}, Body{Dee, 29, true}, Body{Ruiz, 36, true}, Body{Hanley, 51, false}, Body{Priya, 26, true},
+		Body{Tomas, 31, false}, Body{Joy, 43, true}, Body{Sal, 62, false}, Body{Nix, 27, false}, Body{Walt, 71, false}})
+	{
+		World.FindNpc(Own.Who)->Age = Own.Age;
+		World.FindNpc(Own.Who)->Woman = Own.Woman;
+	}
+
 	World.SetTie(Dee, Marcus, "sister", "brother");
 	World.SetTie(Priya, Marcus, "friend", "friend");
 	World.SetTie(Tomas, Joy, "cousin", "cousin");
@@ -86,6 +94,20 @@ void BuildStarterTown(Sim& World)
 		"Nix has a packed bag, a fake license and half of the getaway money in a bus station locker.", 200, "fast and restless, full of dares, quick to take offense");
 	Past(World, Walt, "Walt says he drove trucks for thirty years. He knows every back road in the county and never says why.",
 		"Walt drove the getaway car in a bank job decades ago. He never spent his share, because two people got hurt.", 150, "slow and dry, answers questions with fishing stories");
+
+	// Who sells, who uses, and who knows about it. Players find this out by asking people who trust them.
+	World.FindNpc(Nix)->Sells = static_cast<int>(Drug::Pills);
+	World.FindNpc(Sal)->Sells = static_cast<int>(Drug::Cocaine);
+	World.FindNpc(Walt)->Sells = static_cast<int>(Drug::Weed);
+	World.FindNpc(Tomas)->Uses = static_cast<int>(Drug::Weed);
+	World.FindNpc(Joy)->Uses = static_cast<int>(Drug::Weed);
+	World.FindNpc(Hanley)->Uses = static_cast<int>(Drug::Pills);
+	World.FindNpc(Joy)->Tips = {Walt, Nix};
+	World.FindNpc(Tomas)->Tips = {Walt};
+	World.FindNpc(Marcus)->Tips = {Nix};
+	World.FindNpc(Priya)->Tips = {Nix};
+	World.FindNpc(Nix)->Tips = {Sal};
+	World.FindNpc(Hanley)->Tips = {Sal};
 
 	Dream(World, Marcus, "Marcus Bell finally bought the store.", "keep the store open for his sister's sake");
 	Dream(World, Dee, "Dee Bell opened her own gym.", "train a real champion");

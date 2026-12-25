@@ -6,7 +6,7 @@ namespace Town
 {
 namespace
 {
-constexpr int LevelNeeds[] = {30, 80, 160, 280, 450}; // practice needed for levels 1 to 5
+constexpr int LevelNeeds[] = {30, 80, 160, 280, 450, 680, 980, 1360, 1830, 2400}; // practice needed for levels 1 to 10
 constexpr int MaxGigs = 3;
 constexpr int OfferHours = 6;
 constexpr int GigHours = 48;
@@ -35,14 +35,43 @@ void Sim::Practise(PersonId PlayerId, Skill What, int Amount)
 {
 	Player* Human = FindPlayer(PlayerId);
 	if (!Human) { return; }
+	if (Human->Lonely >= 80) { Amount = (Amount + 1) / 2; } // hard to care about anything alone
 	const int Before = SkillLevel(PlayerId, What);
-	Human->Practice[static_cast<int>(What)] += Amount;
+	Human->Practice[static_cast<int>(What)] += (Amount * (9 + Human->Traits[static_cast<int>(Base::Smarts)]) + 9) / 10; // smart people learn faster
 	const int After = SkillLevel(PlayerId, What);
 	if (After > Before) { Tell(PlayerId, std::string("Your ") + ToText(What) + " is now level " + std::to_string(After) + "."); }
 }
 
-int Sim::PunchDamage(PersonId PlayerId) const { return 25 + 5 * SkillLevel(PlayerId, Skill::Muscle); }
-float Sim::SightFactor(PersonId PlayerId) const { return 1.f - 0.1f * static_cast<float>(SkillLevel(PlayerId, Skill::Sneaking)); }
+int Sim::BaseOf(PersonId PlayerId, Base What) const
+{
+	const Player* Human = FindPlayer(PlayerId);
+	return Human ? Human->Traits[static_cast<int>(What)] : 1;
+}
+int Sim::PunchDamage(PersonId PlayerId) const { return 21 + 4 * BaseOf(PlayerId, Base::Strength) + 3 * SkillLevel(PlayerId, Skill::Fighting); }
+int Sim::MaxHealth(PersonId PlayerId) const { return 85 + 15 * BaseOf(PlayerId, Base::Toughness); }
+float Sim::SpeedFactor(PersonId PlayerId) const
+{
+	const Player* Human = FindPlayer(PlayerId);
+	const bool bWornOut = Human && (Human->Hunger >= 80 || Human->Tired >= 80);
+	return (0.97f + 0.03f * static_cast<float>(BaseOf(PlayerId, Base::Quickness))) * (bWornOut ? 0.85f : 1.f);
+}
+float Sim::SprintSeconds(PersonId PlayerId) const { return 6.f + 1.5f * static_cast<float>(SkillLevel(PlayerId, Skill::Endurance)); }
+float Sim::SightFactor(PersonId PlayerId) const { return 1.f - 0.05f * static_cast<float>(SkillLevel(PlayerId, Skill::Sneaking)); }
+
+void Sim::Ran(PersonId PlayerId, int Meters) { if (Meters > 0) { Practise(PlayerId, Skill::Endurance, Meters / 50); } }
+
+void Sim::HadTalk(PersonId PlayerId, PersonId NpcId)
+{
+	Player* Human = FindPlayer(PlayerId);
+	Npc* Person = FindNpc(NpcId);
+	if (!Human || !Person || !WillDeal(NpcId, PlayerId)) { return; }
+	int& Last = Human->LastTalks[NpcId];
+	if (Last == Clock) { return; } // one good chat an hour with each person
+	Last = Clock;
+	Shift(*Person, PlayerId, 1.f, 0.f, 0.f);
+	Practise(PlayerId, Skill::Charisma, 4);
+	Human->Lonely = std::max(0, Human->Lonely - 5);
+}
 
 int Sim::WantedLevel(PersonId PlayerId) const
 {
@@ -112,7 +141,7 @@ bool Sim::WillDeal(PersonId NpcId, PersonId PlayerId) const
 {
 	const Npc* Person = FindNpc(NpcId);
 	const Player* Human = FindPlayer(PlayerId);
-	if (!Person || !Person->Alive || !Human || Human->JailHours > 0) { return false; }
+	if (!Person || !Person->Alive || Person->HeldBy != Nobody || !Human || !CanMeet(*Human, *Person)) { return false; }
 	const Reaction Mood = ReactTo(NpcId, PlayerId);
 	return Mood == Reaction::Normal || Mood == Reaction::Friendly;
 }
@@ -173,7 +202,7 @@ std::string Sim::DoBusiness(PersonId PlayerId, PersonId NpcId)
 {
 	Npc* Person = FindNpc(NpcId);
 	Player* Human = FindPlayer(PlayerId);
-	if (!Person || !Person->Alive || !Human || Human->JailHours > 0) { return std::string(); }
+	if (!Person || !Person->Alive || !Human || !CanMeet(*Human, *Person)) { return std::string(); }
 
 	// Deliveries come first: people take a package even from someone they dislike.
 	for (Gig& Open : OpenGigs)
@@ -192,7 +221,7 @@ std::string Sim::DoBusiness(PersonId PlayerId, PersonId NpcId)
 		Human->Carried += Total;
 		Shift(*Person, PlayerId, 15.f, 0.f, 10.f);
 		Person->GoalProgress = std::min(1.f, Person->GoalProgress + 0.25f);
-		Practise(PlayerId, Skill::Charm, 10);
+		Practise(PlayerId, Skill::Streetwise, 12);
 		return Person->Name + " pays you " + Money(Total) + ". Get it out of town to keep it safe.";
 	}
 
@@ -264,7 +293,7 @@ std::string Sim::GetToKnow(PersonId PlayerId, PersonId NpcId)
 {
 	const Npc* Person = FindNpc(NpcId);
 	Player* Human = FindPlayer(PlayerId);
-	if (!Person || !Person->Alive || !Human || Human->JailHours > 0) { return std::string(); }
+	if (!Person || !Person->Alive || !Human || !CanMeet(*Human, *Person)) { return std::string(); }
 	if (!WillDeal(NpcId, PlayerId)) { return Person->Name + " doesn't want to talk about it."; }
 	if (Human->Secrets.count(NpcId)) { return "You know " + Person->Name + "'s secret: " + Person->Secret; }
 	const float Trust = OpinionOf(NpcId, PlayerId).Trust;
@@ -281,7 +310,7 @@ std::string Sim::Pressure(PersonId PlayerId, PersonId NpcId)
 {
 	Npc* Person = FindNpc(NpcId);
 	Player* Human = FindPlayer(PlayerId);
-	if (!Person || !Person->Alive || !Human || Human->JailHours > 0) { return std::string(); }
+	if (!Person || !Person->Alive || !Human || !CanMeet(*Human, *Person)) { return std::string(); }
 
 	const auto DropCase = [&]()
 	{
@@ -306,7 +335,7 @@ std::string Sim::Pressure(PersonId PlayerId, PersonId NpcId)
 		Commit(Deed::Insult, PlayerId, NpcId, Person->Where, {});
 		return Person->Name + " can't be bought.";
 	}
-	const int Price = WantedLevel(PlayerId) * (100 - 8 * SkillLevel(PlayerId, Skill::Charm));
+	const int Price = WantedLevel(PlayerId) * (100 - 5 * SkillLevel(PlayerId, Skill::Streetwise));
 	if (!Pay(*Human, Price)) { return Person->Name + " wants " + Money(Price) + " to look away. You don't have it."; }
 	DropCase();
 	Person->GoalProgress = std::min(1.f, Person->GoalProgress + 0.1f);
@@ -319,13 +348,13 @@ int Sim::CrewSize(PersonId PlayerId) const
 {
 	return static_cast<int>(std::count_if(People.begin(), People.end(), [PlayerId](const Npc& Person) { return Person.Alive && Person.CrewOf == PlayerId; }));
 }
-int Sim::CrewLimit(PersonId PlayerId) const { return 1 + SkillLevel(PlayerId, Skill::Charm) / 2; }
+int Sim::CrewLimit(PersonId PlayerId) const { return 1 + SkillLevel(PlayerId, Skill::Charisma) / 3; }
 
 std::string Sim::Recruit(PersonId PlayerId, PersonId NpcId)
 {
 	Npc* Person = FindNpc(NpcId);
 	const Player* Human = FindPlayer(PlayerId);
-	if (!Person || !Person->Alive || !Human || Human->JailHours > 0) { return std::string(); }
+	if (!Person || !Person->Alive || !Human || !CanMeet(*Human, *Person)) { return std::string(); }
 	if (Person->CrewOf == PlayerId)
 	{
 		Person->CrewOf = Nobody;
@@ -334,7 +363,7 @@ std::string Sim::Recruit(PersonId PlayerId, PersonId NpcId)
 	if (Person->CrewOf != Nobody) { return Person->Name + " already works for " + NameOf(Person->CrewOf) + "."; }
 	if (Person->Job == Role::Cop) { return "Cops don't join crews."; }
 	if (!WillDeal(NpcId, PlayerId) || OpinionOf(NpcId, PlayerId).Trust < CrewTrust) { return Person->Name + " doesn't trust you enough to work for you."; }
-	if (CrewSize(PlayerId) >= CrewLimit(PlayerId)) { return "You can't lead more people yet. More charm lets you."; }
+	if (CrewSize(PlayerId) >= CrewLimit(PlayerId)) { return "You can't lead more people yet. More charisma lets you."; }
 	Person->CrewOf = PlayerId;
 	return Person->Name + " joins your crew for " + Money(DailyWage) + " a day.";
 }
@@ -372,9 +401,41 @@ std::string Sim::StatusText(PersonId PlayerId) const
 {
 	const Player* Human = FindPlayer(PlayerId);
 	if (!Human) { return std::string(); }
-	std::string Out = "Muscle " + std::to_string(SkillLevel(PlayerId, Skill::Muscle)) + "   Sneaking " + std::to_string(SkillLevel(PlayerId, Skill::Sneaking))
-		+ "   Charm " + std::to_string(SkillLevel(PlayerId, Skill::Charm)) + "   Reputation: " + Reputation(PlayerId);
-	if (const int Wanted = WantedLevel(PlayerId)) { Out += "\nWanted: level " + std::to_string(Wanted) + " of 3"; }
+	std::string Out;
+	for (int Index = 0; Index < static_cast<int>(Base::Count); ++Index) { Out += std::string(Index ? "   " : "") + ToText(static_cast<Base>(Index)) + " " + std::to_string(Human->Traits[Index]); }
+	Out += "\n";
+	for (int Index = 0; Index < static_cast<int>(Skill::Count); ++Index)
+	{
+		Out += std::string(Index ? "   " : "") + ToText(static_cast<Skill>(Index)) + " " + std::to_string(SkillLevel(PlayerId, static_cast<Skill>(Index)));
+	}
+	Out += "\nReputation: " + Reputation(PlayerId);
+	if (const int Wanted = WantedLevel(PlayerId)) { Out += "   Wanted: level " + std::to_string(Wanted) + " of 3"; }
+	Out += "\nHunger " + std::to_string(Human->Hunger) + "   Tired " + std::to_string(Human->Tired) + "   Lonely " + std::to_string(Human->Lonely);
+	Out += Human->Lives == static_cast<int>(Home::Street) ? "   No place to live" : Human->Lives == static_cast<int>(Home::Parents) ? "   Living with your parents"
+		: Human->Lives == static_cast<int>(Home::Motel) ? "   Living at the motel" : "   Living in an apartment";
+	std::string Pockets;
+	for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index)
+	{
+		if (Human->Goods[Index] > 0) { Pockets += (Pockets.empty() ? "\nOn you: " : ", ") + std::to_string(Human->Goods[Index]) + (Index == 0 ? " oz of weed" : Index == 1 ? " g of cocaine" : " pills"); }
+	}
+	Out += Pockets;
+	for (const Npc& Person : People) { if (Person.HeldBy == PlayerId) { Out += "\nHolding " + Person.Name; } }
+	Out += LawText(*Human);
+	if (Human->Employer >= 0)
+	{
+		const Workplace& Work = Workplaces()[static_cast<size_t>(Human->Employer)];
+		Out += std::string("\nWork: ") + Work.Title + " at " + Work.Name + ", " + Money(Wage(PlayerId)) + " an hour, " + std::to_string(Work.Opens) + ":00 to "
+			+ std::to_string(Work.Closes) + ":00" + (Human->OnShift ? " (on shift)" : "");
+	}
+	for (const auto& Tie : Human->Bonds)
+	{
+		if (Tie.second.Stage != static_cast<int>(Romance::None)) { Out += std::string("\n") + (Tie.second.Stage == static_cast<int>(Romance::Married) ? "Married to " : "Dating ") + NameOf(Tie.first); }
+	}
+	for (const Expecting& Baby : Human->Babies)
+	{
+		Out += (Baby.With == Nobody ? std::string("\nAdopting a child") : "\nExpecting a baby with " + NameOf(Baby.With)) + ", " + std::to_string(std::max(1, (Baby.Due - Clock + 23) / 24)) + " days to go";
+	}
+	for (const Child& Kid : Human->Children) { Out += "\nChild: " + Kid.Name + ", age " + std::to_string((Clock - Kid.Born) / HoursPerChildYear) + (Kid.Care < 40 ? " (needs you)" : ""); }
 	std::string Crew;
 	for (const Npc& Person : People) { if (Person.Alive && Person.CrewOf == PlayerId) { Crew += (Crew.empty() ? "" : ", ") + Person.Name; } }
 	if (!Crew.empty()) { Out += "\nCrew: " + Crew; }
