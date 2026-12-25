@@ -71,7 +71,17 @@ jobs:
             last=$(tail -n 1 <<< "$got")
           done
           if [ -z "$tags" ]; then
-            curl -sS -o /dev/null -w 'Tag list: HTTP %{http_code}\n' -H "Authorization: Bearer $pass" "https://ghcr.io/v2/epicgames/unreal-engine/tags/list" || true
+            curl -sS -w '\nTag list: HTTP %{http_code}\n' -H "Authorization: Bearer $pass" "https://ghcr.io/v2/epicgames/unreal-engine/tags/list" | cut -c1-400 || true
+            curl -sS -w '\nPackage page: HTTP %{http_code}\n' -H "Authorization: Bearer $TOKEN" https://api.github.com/orgs/EpicGames/packages/container/unreal-engine | cut -c1-400 || true
+            # Listing tags can be refused even where downloading works, so ask for known tags directly.
+            docker login ghcr.io -u "$LOGIN" --password-stdin <<< "$TOKEN" || true
+            for t in dev-slim-5.8.5 dev-slim-5.8.4 dev-slim-5.8.3; do
+              echo "Trying $t"
+              if docker manifest inspect "$IMAGE:$t" > /dev/null; then tags=$t; break; fi
+            done
+            docker logout ghcr.io > /dev/null
+          fi
+          if [ -z "$tags" ]; then
             echo "::error::The token is fine, but $LOGIN cannot open Epic's image. Link that GitHub account to an Epic account and accept the EpicGames invitation at https://github.com/orgs/EpicGames/invitation."
             exit 1
           fi
