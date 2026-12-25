@@ -54,6 +54,16 @@ cmake --build Tests/build --config Release
 ctest --test-dir Tests/build -C Release --output-on-failure
 ```
 
+## Check the Unreal build online
+
+The **Unreal check** on GitHub compiles the game and tries the art import in Epic's own Linux image. It needs one secret:
+
+1. Link your GitHub account to your [Epic account](https://www.epicgames.com/account/connections) and accept the EpicGames invitation from GitHub.
+2. Make a [classic token](https://github.com/settings/tokens/new?scopes=read:packages&description=Unreal%20image) with only `read:packages`.
+3. Save it as the repository secret `UNREAL_IMAGE_TOKEN` under **Settings > Secrets and variables > Actions**.
+
+It runs when the Unreal code or the art changes. A pass on Linux doesn't prove the Windows build works, and nobody plays the game in it.
+
 ## Help out
 
 People and AI coding agents are both welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
