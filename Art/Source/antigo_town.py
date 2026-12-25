@@ -19,6 +19,7 @@ from shapely.prepared import prep
 from shapely.strtree import STRtree
 
 import antigo
+import antigo_civic
 from antigo import CURB, CURB_N, CURB_S, EAST, SOLID, WEST, arch, profile, quad, window
 
 CORE = box(WEST, -48, EAST, 58)
@@ -102,6 +103,19 @@ class Raw:
         p, q = (a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny)
         u = (a[0] * (b[0] - a[0]) + a[1] * (b[1] - a[1])) / L / tile
         self.face([(*p, z0), (*q, z0), (*q, z1), (*p, z1)], [(u, z0 / tile), (u + L / tile, z0 / tile), (u + L / tile, z1 / tile), (u, z1 / tile)], mat)
+
+    def block(self, a, b, out0, out1, z0, z1, mat, low=None):
+        """A solid piece fixed to the wall from a to b, from out0 to out1 in front of it. low drops the outer top edge, as on an awning."""
+        L = math.dist(a, b)
+        n = ((b[1] - a[1]) / L, -(b[0] - a[0]) / L)
+        p, q, r, s = ((v[0] + n[0] * o, v[1] + n[1] * o) for v, o in ((a, out0), (b, out0), (b, out1), (a, out1)))
+        tile, d, y = self.MATS[mat][1], out1 - out0, z1 if low is None else low
+        U, D, H = L / tile, d / tile, (z1 - z0) / tile
+        self.face([(*s, z0), (*r, z0), (*r, y), (*s, y)], [(0, 0), (U, 0), (U, H), (0, H)], mat)
+        self.face([(*s, y), (*r, y), (*q, z1), (*p, z1)], [(0, 0), (U, 0), (U, D), (0, D)], mat)
+        self.face([(*p, z0), (*q, z0), (*r, z0), (*s, z0)], [(0, 0), (U, 0), (U, D), (0, D)], mat)
+        self.face([(*r, z0), (*q, z0), (*q, z1), (*r, y)], [(0, 0), (D, 0), (D, H), (0, H)], mat)
+        self.face([(*p, z0), (*s, z0), (*s, y), (*p, z1)], [(0, 0), (D, 0), (D, H), (0, H)], mat)
 
     def done(self, KIT, origin=(0, 0)):
         mesh = bpy.data.meshes.new("SM_" + self.name)
@@ -513,6 +527,10 @@ def roadside(Part):
         for i, row in enumerate(rows):
             p.text(row, 0, 0.225, 5.2 + (0.42 if i == 0 else -0.42) * (len(rows) > 1), min(0.95, 5.4 / len(row)) if len(rows) == 1 else min(0.72, 5.4 / len(row)), "PaintWhite", 0.015)
         p.done()
+    for i, words in enumerate(STORES):
+        p = Part(f"StoreName{i}")
+        p.text(words, 0, 0.02, 0, min(2.0, 25 / len(words)), "PaintWhite", 0.12)
+        p.done()
     p = Part("Mailbox")
     p.box(-0.05, 0.05, -0.05, 0.05, 0, 1.05, "PoleWood")
     p.box(-0.1, 0.1, -0.24, 0.24, 1.05, 1.26, "PaintBlack", 0.03)
@@ -684,6 +702,8 @@ def town(Part, KIT, MATS, put):
     sx, sy = M["marks"]["courthouse"]  # the walk up to the courthouse steps
     DRIVES["Concrete"] += [strip((sx + 14, sy), (sx + 75, sy), 2.2), strip((sx + 40, sy), (sx + 75, sy + 34), 1.8), strip((sx + 40, sy), (sx + 75, sy - 34), 1.8)]
     DRIVES["Lot"] += [box(x - 15, y - 12, x + 15, y + 12) for x, y in M["gas"]]
+    for k, g in antigo_civic.walks():
+        DRIVES[k].append(g)
     drives = {k: simple(unary_union(v).difference(pave).difference(CORE)) for k, v in DRIVES.items()}
     walks = []
     central = box(-1000, -900, 1250, 1050)
@@ -782,6 +802,7 @@ def town(Part, KIT, MATS, put):
             SPOTS.append((rnd.choice(CARS), x, y, CURB, math.degrees(t) + rnd.choice((0, 180)) + rnd.uniform(-2, 2), 1, 1, 1))
     for name, (x, y), yaw in (("WaterTower", M["marks"]["water_tower"], 20),):
         put(name, x, y, CURB, yaw)
+    SPOTS[:] = antigo_civic.tidy_spots(SPOTS)
     print(big, "larger buildings,", len(houses), "houses,", len(SPOTS), "repeated things")
 
 
@@ -896,6 +917,9 @@ def place_buildings(prints, land, roads, M, KIT, MATS, put, limits):
         if g.area > 1800 and kind in ("shop", "com", "retail", "parking") and lots:  # big stores face their parking lot
             q = min(lots, key=lambda v: v.distance(g)).centroid
             toward, kind = math.degrees(math.atan2(q.y - c.y, q.x - c.x)), "bigbox"
+        if antigo_civic.replaces(g):
+            extrude(Raw("Unused", MATS), g, kind, toward)  # keeps the random numbers, and so the rest of town, the same
+            continue
         extrude(r, g, kind, toward)
         a = g.bounds
         SOLID.append((a[0], a[2], a[1], a[3], 0, 5)) if g.area > 0.8 * (a[2] - a[0]) * (a[3] - a[1]) else None
@@ -909,6 +933,26 @@ def place_buildings(prints, land, roads, M, KIT, MATS, put, limits):
         r.done(KIT, (ax, ay))
         put(r.name, ax, ay, CURB)
     return n
+
+
+STORES = ("VALUE BARN", "NORTH FORK FOODS", "BUILDER'S YARD", "THE OUTFITTER", "DISCOUNT DEN")
+
+
+def rooftop(r, g, z, own, works):
+    """Air conditioners, vents and hatches on a flat roof."""
+    inside = prep(g.buffer(-2.6))
+    x0, y0, x1, y1 = g.bounds
+    want, tries = min(9, int(g.area // (700 if works else 260))), 0
+    while want > 0 and tries < 60:
+        tries += 1
+        x, y = own.uniform(x0, x1), own.uniform(y0, y1)
+        w, d, t = (0.45, 0.45, 0.9) if works or own.random() < 0.3 else (own.uniform(0.8, 1.6), own.uniform(0.6, 1.1), own.uniform(1.0, 1.6))
+        if not inside.contains(box(x - w, y - d, x + w, y + d)):
+            continue
+        want -= 1
+        r.block((x - w, y + d), (x + w, y + d), -2 * d, 0, z, z + t, "MetalSteel")
+        r.wall((x + w, y + d), (x - w, y + d), z, z + t, "MetalSteel")
+        r.wall((x - w + 0.15, y - d), (x + w - 0.15, y - d), z + 0.25, z + t - 0.2, "MetalDark", 0.02)
 
 
 def extrude(r, g, kind, toward):
@@ -937,6 +981,8 @@ def extrude(r, g, kind, toward):
     r.flat(g, h - 0.45, "Lot" if not works else "MetalSteel")
     trim = rnd.choice(("Concrete", "PaintWhite", "PaintBrown", "MetalDark"))
     band = rnd.choice(("PaintNavy", "PaintGreen", "PaintMaroon", "PaintBrown", "PaintBlue", "PaintRed"))
+    own = random.Random(int(g.centroid.x * 7 + g.centroid.y * 13))  # small details have their own dice, so changing them leaves the town alone
+    rooftop(r, g, h - 0.45, own, works)
     r.flat(g.buffer(0.12, join_style="mitre").difference(g.buffer(-0.3, join_style="mitre")), h, trim)
     for a, b in zip(q, q[1:] + q[:1]):
         L = math.dist(a, b)
@@ -953,13 +999,39 @@ def extrude(r, g, kind, toward):
         def opening(s, w, z0, z1, mat="PaneDark", frame="PaintWhite"):
             r.wall(at(s - w / 2 - 0.09), at(s + w / 2 + 0.09), z0 - 0.09, z1 + 0.09, frame, 0.03)
             r.wall(at(s - w / 2), at(s + w / 2), z0, z1, mat, 0.05)
+            if mat == "MetalSteel":  # panel lines on a roll-up door
+                for k in range(1, 5):
+                    z = z0 + (z1 - z0) * k / 5
+                    r.wall(at(s - w / 2), at(s + w / 2), z - 0.02, z + 0.02, "MetalDark", 0.06)
+            elif z0 > 0.4:  # sill and glazing bars
+                r.block(at(s - w / 2 - 0.12), at(s + w / 2 + 0.12), 0, 0.13, z0 - 0.17, z0 - 0.07, trim)
+                if w > 2.2:
+                    for k in (-1, 1):
+                        r.wall(at(s + k * w / 6 - 0.03), at(s + k * w / 6 + 0.03), z0, z1, frame, 0.07)
+                elif h > 3:
+                    r.wall(at(s - w / 2), at(s + w / 2), (z0 + z1) / 2 - 0.03, (z0 + z1) / 2 + 0.03, frame, 0.07)
+            elif w < 2.5:  # double doors
+                r.wall(at(s - 0.03), at(s + 0.03), z0, z1, frame, 0.07)
+                r.wall(at(s - w * 0.3), at(s + w * 0.3), 1.02, 1.07, "Chrome", 0.08)
 
+        if L > 14 and not works:  # piers and downpipes break up long walls
+            k = round(L / 9)
+            for i in range(1, k) if kind == "bigbox" and not (front and L > 24) else ():
+                r.block(at(L * i / k - 0.45), at(L * i / k + 0.45), 0, 0.22, 0, h - 0.35, wall)
+        if works or shop:
+            for u in (0.35, L - 0.35):
+                r.block(at(u - 0.06), at(u + 0.06), 0.02, 0.14, 0.2, h - 0.3, "MetalWhite" if works else trim)
         if kind == "bigbox":
             r.wall(a, b, 0, 1.1, "StoneTan", 0.06)
             if front and L > 24:
                 r.wall(a, b, h - 2.2, h - 1.0, band, 0.08)
                 m = L / 2
-                r.wall(at(m - 9), at(m + 9), 0, h + 1.8, "StoneTan", 0.5)  # entrance
+                r.block(at(m - 9), at(m + 9), 0, 0.5, 0, h + 1.8, "StoneTan")  # entrance
+                r.block(at(m - 8), at(m + 8), 0.5, 3.4, 3.5, 3.85, "PaintWhite")
+                for u in (m - 7.6, m + 7.6):
+                    r.block(at(u - 0.3), at(u + 0.3), 2.6, 3.2, 0, 3.5, "StoneTan")
+                n = (d[1], -d[0])
+                SPOTS.append((f"StoreName{int(abs(at(m)[0])) % len(STORES)}", at(m)[0] + n[0] * 0.57, at(m)[1] + n[1] * 0.57, CURB + h - 0.8, face - 90, 1, 1, 1))
                 r.wall(at(m + 9), at(m - 9), h - 0.5, h + 1.8, "StoneTan", 0.0)
                 r.wall(at(m - 7), at(m + 7), h - 2.4, h + 0.8, band, 0.56)
                 for i in range(6):
@@ -987,6 +1059,8 @@ def extrude(r, g, kind, toward):
                     else:
                         opening(L * (i + 0.5) / k, min(2.7, L / k - 0.5), 0.6, 2.75, frame="PaintBlack")
                 r.wall(at(0.2), at(L - 0.2), 3.0, 3.85, band, 0.08)
+                if own.random() < 0.6:
+                    r.block(at(0.4), at(L - 0.4), 0.08, 1.25, 2.72, 3.45, band, low=2.85)
                 continue
             z = 1.0 + fl * (3.5 if shop else 3.8)
             k = int(L // (5.2 if shop else 3.4))
@@ -995,6 +1069,7 @@ def extrude(r, g, kind, toward):
                     opening(L * (i + 0.5) / k, 1.0, 1.6, 5.4, "PaintNavy")
                 elif front and fl == 0 and i == k // 2:
                     opening(L * (i + 0.5) / k, 1.8, 0.05, 2.4, frame="PaintBlack")
+                    r.block(at(L * (i + 0.5) / k - 1.6), at(L * (i + 0.5) / k + 1.6), 0, 1.7, 2.65, 2.85, trim)
                 else:
                     opening(L * (i + 0.5) / k, 1.5, z, z + 1.6)
 

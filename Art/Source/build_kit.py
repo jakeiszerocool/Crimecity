@@ -16,6 +16,7 @@ import bmesh
 from mathutils import Matrix, Vector, noise
 
 import antigo
+import antigo_civic
 import antigo_town
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -574,6 +575,17 @@ VIEWS = {  # camera position, look-at, lens, exposure
     "courthouse": ((-24, 374, 2), (-98, 390, 8), 24, 0.3),
     "farm_store": ((455, 3020, 7), (570, 3037, 7), 24, 0.2),
     "highway_45": ((235, 1880, 190), (560, 2700, 0), 24, 0.0),
+    "hospital": ((1178, 84, 6), (1140, 165, 5), 22, 0.0),
+    "high_school": ((-1728, -862, 5), (-1692, -790, 5), 22, 0.0),
+    "stone_church": ((-9, -147, 2.2), (-46, -129, 5.5), 24, 0.2),
+    "wood_church": ((755, 468, 2), (729, 449, 7.5), 18, 0.0),
+    "brick_church": ((545, -150, 2.2), (534, -185, 13), 18, 0.0),
+    "aframe_church": ((343, 1378, 3), (327, 1412, 6), 24, 0.0),
+    "middle_school": ((-20, -452, 3), (-40, -408, 6.5), 20, 0.0),
+    "library": ((-33, 72, 2.2), (0, 95, 4), 20, 0.0),
+    "post_office": ((-33, -139, 2.2), (-5, -126, 4), 22, 0.0),
+    "fairgrounds": ((585, 1412, 14), (632, 1500, 3), 20, 0.0),
+    "stadium": ((-1640, -1110, 40), (-1750, -1000, 0), 22, 0.0),
     "whole_town": ((-900, -3300, 2700), (-100, 560, 0), 25, 0.0),
     "inside": ((0.25, -8.75, 1.8), (-0.75, -13.2, 1.2), 19, 1.2),
 }
@@ -655,6 +667,7 @@ if __name__ == "__main__":
     make_materials()
     antigo.materials(textured, plain)
     antigo_town.materials(textured, plain, leafy)
+    antigo_civic.materials(textured, plain)
     MATS["Wire"][0].use_backface_culling = False
     store()
     props()
@@ -662,6 +675,7 @@ if __name__ == "__main__":
     layout()
     antigo.buildings(Part, put)
     antigo_town.town(Part, KIT, MATS, put)  # first, because downtown uses its trees
+    antigo_civic.build(Part, put, KIT, MATS)
     antigo.furniture(Part, put)
     for name, x, y, z, yaw, a, b, c in antigo_town.SPOTS:
         put(name, x, y, z, yaw, (a, b, c))

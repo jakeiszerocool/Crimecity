@@ -1,6 +1,6 @@
 # Crimecity art
 
-The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from Edison to Superior is built by hand; the rest of town is generated from map data. The map runs from Forrest Avenue north to the farm store on US 45, and from Western Avenue east to Eastview Drive.
+The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from Edison to Superior and the main public buildings are built by hand; the rest of town is generated from map data. The map runs from Forrest Avenue north to the farm store on US 45, and from Western Avenue east to Eastview Drive.
 
 | Main street | Neighborhood |
 | --- | --- |
@@ -8,6 +8,10 @@ The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from E
 | ![Courthouse](Previews/courthouse.jpg) | ![From above](Previews/from_above.jpg) |
 | ![Farm store](Previews/farm_store.jpg) | ![US 45 and Highway 64](Previews/highway_45.jpg) |
 | ![Gas station](Previews/gas_station.jpg) | ![Lake](Previews/lake.jpg) |
+| ![Hospital](Previews/hospital.jpg) | ![High school](Previews/high_school.jpg) |
+| ![Stone church](Previews/stone_church.jpg) | ![Wood church](Previews/wood_church.jpg) |
+| ![Middle school](Previews/middle_school.jpg) | ![Stadium](Previews/stadium.jpg) |
+| ![Library](Previews/library.jpg) | ![Post office](Previews/post_office.jpg) |
 
 These are Blender renders. The game will look different until its lighting is tuned.
 
@@ -19,6 +23,8 @@ These are Blender renders. The game will look different until its lighting is tu
 | Roads, water, parks | Traced from OpenStreetMap | Sidewalks, curbs, exact widths |
 | Larger buildings | Mapped outlines | Height, walls, windows, roofs |
 | Courthouse, museum, water tower | Position and general look | Details |
+| Hospital, schools, churches, library, post office, fairgrounds | Position, footprint and rough layout. Two churches also follow the style in public historical records | Fronts, colors, windows, heights, every name |
+| Stadium and ball fields | Position | Layout, stands, team name |
 | Big stores on US 45 and Highway 64 | Mapped outlines and parking lots | Fronts, names, colors |
 | Houses, trees, cars, poles | Some house positions | Everything else. No house copies a real home |
 
@@ -44,7 +50,7 @@ If the script fails, make a folder called `CityKit` in the Content Browser and d
 You need Python 3.13. Units are meters: x is east, y is north, and 0,0 is the corner store on 5th Avenue.
 
 ```
-pip install bpy==5.3.1 numpy opencv-python-headless shapely
+pip install bpy==5.3.1 numpy opencv-python-headless shapely mapbox_earcut
 python Art/Source/make_textures.py
 python Art/Source/scan_textures.py
 python Art/Source/build_kit.py main_street
@@ -55,16 +61,17 @@ python Art/Source/build_kit.py main_street
 | `make_textures.py` | The hand-made textures: shop floor, product labels, plaster, wood |
 | `scan_textures.py` | The real-world surfaces: brick, siding, shingles, asphalt, concrete, grass, gravel, bark, leaves |
 | `antigo.py` | The two hand-built blocks of 5th Avenue |
+| `antigo_civic.py` | The hospital, schools, churches, library, post office, fairgrounds and playing fields |
 | `antigo_town.py` | The rest of town |
 | `build_kit.py` | The store and props, then the export and previews. Its `VIEWS` list has the camera names |
 
-`build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.
+`build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. On Linux, install the `fonts-liberation-sans-narrow` package first, or every sign comes out in the wrong font. A mesh whose name starts with `SM_Blocks` collides with its real shape in the game. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.
 
 ## Wanted next
 
 - People: bodies, clothes and animation (the NPCs are still cylinders)
 - A drivable car
 - The motel, sales center and home plot
-- Schools, churches and the hospital by hand: they're plain blocks now
+- The bigger factories by hand, and more kinds of small shops
 - Insides for more 5th Avenue buildings
 - Dirt decals, litter, night lighting

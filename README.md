@@ -17,7 +17,7 @@ The code still uses the working title `CrimeTown` for its files and folders.
 - One store to rob, cops, arrests, and a way out that makes the loot yours
 - Typed conversations through an online AI, with pre-written lines when it's off
 - A simple rule-based game master: revenge, police crackdowns, job offers
-- A city modeled on Antigo, Wisconsin: two hand-built blocks of 5th Avenue, plus the rest of town from map data ([see it](Art/README.md)). People are still plain cylinders
+- A city modeled on Antigo, Wisconsin: two hand-built blocks of 5th Avenue, hand-built public buildings, and the rest of town from map data ([see it](Art/README.md)). People are still plain cylinders
 
 Not built yet: the home plot, motel and sales center maps, base building, driving, co-op testing, 3v3, character models, and an AI-driven game master. See [the design](docs/DESIGN.md).
 
