@@ -26,21 +26,21 @@ S = lambda *a: a  # storefront pieces: ("w", width) window, ("d", width) door, (
 def materials(textured, plain):
     brick = {"Red": (0.95, 0.88, 0.85), "Orange": (1.0, 1.0, 0.85), "Brown": (0.62, 0.55, 0.55)}
     for n, t in brick.items():
-        textured("Brick" + n, "Brick", 1.6, t)
+        textured("Brick" + n, "Brick", 1.1, t)
     pale = {"White": (0.93, 0.93, 0.92), "Cream": (0.86, 0.78, 0.62), "Tan": (0.62, 0.45, 0.28), "Gold": (0.72, 0.40, 0.20), "Taupe": (0.50, 0.42, 0.37), "Grey": (0.55, 0.55, 0.55)}
     for n, t in pale.items():
-        textured("Pale" + n, "BrickPale", 1.6, t)
+        textured("Pale" + n, "BrickPale", 1.1, t)
     for n, t in {"Tan": (0.55, 0.44, 0.33), "Grey": (0.45, 0.43, 0.41), "White": (0.8, 0.78, 0.74), "Pink": (0.75, 0.30, 0.33), "Teal": (0.35, 0.66, 0.66)}.items():
-        textured("Stone" + n, "BrickPale", 3.4, t)
+        textured("Stone" + n, "Block", 2.6, t)
     for n, t in {"Cream": (0.85, 0.74, 0.55), "Rust": (0.55, 0.28, 0.12), "Grey": (0.42, 0.41, 0.39), "White": (0.9, 0.9, 0.88), "Lime": (0.72, 0.66, 0.54), "Pebble": (0.52, 0.42, 0.30), "Sky": (0.36, 0.55, 0.74), "Gold": (0.62, 0.45, 0.24)}.items():
         textured("Stucco" + n, "Stucco", 3.0, t)
     for n, t in {"Navy": (0.045, 0.075, 0.18), "Blue": (0.05, 0.09, 0.32), "Red": (0.38, 0.045, 0.045), "White": (0.88, 0.88, 0.86), "Tan": (0.55, 0.38, 0.22), "Yellow": (0.80, 0.55, 0.16), "Cream": (0.85, 0.76, 0.58), "Grey": (0.45, 0.46, 0.46), "Log": (0.52, 0.26, 0.08), "Charcoal": (0.05, 0.055, 0.06)}.items():
         textured("Siding" + n, "Siding", 1.0, t)
     for n, t in {"Brown": (0.38, 0.22, 0.14), "Red": (0.52, 0.20, 0.14), "Grey": (0.40, 0.34, 0.28)}.items():
-        textured("Shingle" + n, "Shingle", 1.5, t)
-    textured("Grass", "Grass", 4.0)
-    textured("Pavers", "Brick", 1.6, (0.85, 0.75, 0.75))
-    textured("Mulch", "Asphalt", 1.5, (0.50, 0.13, 0.09))
+        textured("Shingle" + n, "Shingle", 2.0, t)
+    textured("Grass", "Grass", 5.0)
+    textured("Pavers", "Brick", 1.1, (0.85, 0.75, 0.75))
+    textured("Mulch", "Gravel", 1.5, (0.62, 0.16, 0.10))
     for n, c in {"Navy": (0.012, 0.022, 0.075), "Black": (0.012, 0.012, 0.014), "Green": (0.02, 0.09, 0.05), "Maroon": (0.17, 0.012, 0.02), "Blue": (0.02, 0.16, 0.62), "White": (0.75, 0.74, 0.70), "Gold": (0.62, 0.42, 0.10), "Red": (0.45, 0.03, 0.025), "Olive": (0.20, 0.20, 0.09), "Brown": (0.10, 0.045, 0.025), "Cream": (0.72, 0.60, 0.40), "Teal": (0.12, 0.32, 0.33)}.items():
         plain("Paint" + n, c, 0.62)
     plain("Interior", (0.10, 0.085, 0.07), 0.9)

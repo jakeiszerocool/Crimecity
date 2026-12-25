@@ -96,12 +96,12 @@ def plain(name, color, rough=0.5, metal=0.0, glow=0.0, alpha=1.0):
 
 
 def make_materials():
-    textured("Brick", "Brick", 1.6)
-    textured("BrickPale", "Brick", 1.6, (0.95, 0.90, 0.82))
+    textured("Brick", "Brick", 1.1)
+    textured("BrickPale", "Brick", 1.1, (0.95, 0.90, 0.82))
     textured("Plaster", "Plaster", 3.0)
     textured("PlasterBlue", "Plaster", 3.0, (0.55, 0.72, 0.78))
     textured("Concrete", "Concrete", 3.0)
-    textured("Asphalt", "Asphalt", 3.0)
+    textured("Asphalt", "AsphaltOld", 6.0, (0.45, 0.45, 0.46))
     textured("Lino", "Lino", 1.2)
     textured("Ceiling", "Ceiling", 1.2)
     textured("Wood", "Wood", 1.0)
@@ -567,15 +567,37 @@ VIEWS = {  # camera position, look-at, lens, exposure
     "bank": ((76, -1.5, 1.8), (100, 17, 5.2), 24, 0.0),
     "south_700": ((50, 12.5, 1.8), (44, -8, 4.6), 20, 0.2),
     "from_above": ((-330, -420, 300), (60, 60, 0), 24, 0.0),
-    "neighborhood": ((452, -90, 1.8), (452, -260, 3.6), 26, 0.0),
+    "neighborhood": ((-483.9, 221.9, 2.3), (-484.6, 311.9, 5.2), 20, 0.0),
+    "gas_station": ((395, 2272, 2.0), (367, 2255, 3.4), 24, 0.0),
     "lake": ((330, 60, 40), (560, 210, 0), 24, 0.0),
     "museum": ((133, -268, 1.8), (98, -268, 5), 24, 0.0),
-    "courthouse": ((-52, 366, 2), (-98, 390, 9), 24, 0.3),
+    "courthouse": ((-24, 374, 2), (-98, 390, 8), 24, 0.3),
     "farm_store": ((455, 3020, 7), (570, 3037, 7), 24, 0.2),
     "highway_45": ((235, 1880, 190), (560, 2700, 0), 24, 0.0),
     "whole_town": ((-900, -3300, 2700), (-100, 560, 0), 25, 0.0),
     "inside": ((0.25, -8.75, 1.8), (-0.75, -13.2, 1.2), 19, 1.2),
 }
+
+
+def glow_through():
+    """Lets light through the leaves in previews. Unreal needs its own Two Sided Foliage setting for this."""
+    for name in ("Grass", "Field", "Turf", "ForestFloor", "Gravel", "Road", "Lot", "Concrete"):  # rough ground has next to no shine
+        MATS[name][0].node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.08
+    for name in ("Leaves", "LeavesDark", "LeavesRed", "Needles", "NeedlesPine"):
+        nt = MATS[name][0].node_tree
+        body, out = nt.nodes["Principled BSDF"], nt.nodes["Material Output"]
+        color, alpha = body.inputs["Base Color"].links[0].from_socket, body.inputs["Alpha"].links[0].from_socket
+        thin, both, hole, clear = nt.nodes.new("ShaderNodeBsdfTranslucent"), nt.nodes.new("ShaderNodeMixShader"), nt.nodes.new("ShaderNodeMixShader"), nt.nodes.new("ShaderNodeBsdfTransparent")
+        nt.links.remove(body.inputs["Alpha"].links[0])
+        body.inputs["Alpha"].default_value = 1
+        nt.links.new(color, thin.inputs[0])
+        both.inputs[0].default_value = 0.45
+        nt.links.new(body.outputs[0], both.inputs[1])
+        nt.links.new(thin.outputs[0], both.inputs[2])
+        nt.links.new(alpha, hole.inputs[0])
+        nt.links.new(clear.outputs[0], hole.inputs[1])
+        nt.links.new(both.outputs[0], hole.inputs[2])
+        nt.links.new(hole.outputs[0], out.inputs["Surface"])
 
 
 def render(view, width=1600, samples=64):
@@ -589,19 +611,24 @@ def render(view, width=1600, samples=64):
     cam.rotation_euler = (Vector(at) - Vector(pos)).to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam
     sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
-    sun.data.energy, sun.data.angle, sun.data.color = 4.2, math.radians(0.6), (1.0, 0.80, 0.58)
-    sun.rotation_euler = Vector((0.82, -0.45, -0.52)).to_track_quat("-Z", "Y").to_euler()
+    sun.data.energy, sun.data.angle, sun.data.color = 5.2, math.radians(0.6), (1.0, 0.92, 0.80)
+    sun.rotation_euler = Vector((0.82, -0.45, -0.80)).to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(sun)
     world = bpy.data.worlds.new("Sky")
     world.use_nodes = True
     nt = world.node_tree
-    ramp, coord, split = nt.nodes.new("ShaderNodeValToRGB"), nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeSeparateXYZ")
-    nt.links.new(coord.outputs["Generated"], split.inputs[0])
-    nt.links.new(split.outputs[2], ramp.inputs[0])
-    ramp.color_ramp.elements[0].color = (0.95, 0.72, 0.50, 1)
-    ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = 0.55, (0.20, 0.38, 0.68, 1)
-    nt.links.new(ramp.outputs[0], nt.nodes["Background"].inputs[0])
-    nt.nodes["Background"].inputs[1].default_value = 1.15
+    sky, coord, turn = nt.nodes.new("ShaderNodeTexEnvironment"), nt.nodes.new("ShaderNodeTexCoord"), nt.nodes.new("ShaderNodeMapping")
+    sky.image = bpy.data.images.load(os.path.join(HERE, "textures", "T_Sky_BC.jpg"), check_existing=True)
+    turn.inputs["Rotation"].default_value[2] = math.radians(29)
+    nt.links.new(coord.outputs["Generated"], turn.inputs[0])
+    nt.links.new(turn.outputs[0], sky.inputs[0])
+    rich, path, power = nt.nodes.new("ShaderNodeHueSaturation"), nt.nodes.new("ShaderNodeLightPath"), nt.nodes.new("ShaderNodeMapRange")
+    rich.inputs["Saturation"].default_value = 1.4
+    nt.links.new(sky.outputs[0], rich.inputs["Color"])
+    nt.links.new(rich.outputs[0], nt.nodes["Background"].inputs[0])
+    power.inputs["To Min"].default_value, power.inputs["To Max"].default_value = 1.6, 1.35  # lights the scene, then what the camera sees
+    nt.links.new(path.outputs["Is Camera Ray"], power.inputs["Value"])
+    nt.links.new(power.outputs[0], nt.nodes["Background"].inputs[1])
     scene.world = world
     # Soft fill where the ceiling tubes are, so the shop interior renders cleanly.
     for x in (-2.6, 2.6):
@@ -613,7 +640,7 @@ def render(view, width=1600, samples=64):
     scene.render.engine = "CYCLES"
     c = scene.cycles
     c.samples, c.use_adaptive_sampling, c.adaptive_threshold, c.use_denoising = samples, True, 0.03, True
-    c.max_bounces, c.transparent_max_bounces, c.sample_clamp_indirect = 6, 12, 4
+    c.max_bounces, c.transparent_max_bounces, c.sample_clamp_indirect = 6, 24, 4
     scene.view_settings.view_transform = "AgX"
     scene.view_settings.look = "AgX - Medium High Contrast"
     scene.view_settings.exposure = exposure
@@ -628,6 +655,7 @@ if __name__ == "__main__":
     make_materials()
     antigo.materials(textured, plain)
     antigo_town.materials(textured, plain, leafy)
+    MATS["Wire"][0].use_backface_culling = False
     store()
     props()
     antigo.street(Part)
@@ -638,6 +666,7 @@ if __name__ == "__main__":
     for name, x, y, z, yaw, a, b, c in antigo_town.SPOTS:
         put(name, x, y, z, yaw, (a, b, c))
     export()
+    glow_through()
     # Any number of view names, then optional width and samples.
     size = [int(a) for a in sys.argv[1:] if a.isdigit()]
     for view in (a for a in sys.argv[1:] if not a.isdigit()):

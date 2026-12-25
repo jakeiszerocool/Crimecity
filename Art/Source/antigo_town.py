@@ -29,21 +29,28 @@ SPOTS = []  # (mesh, x, y, z, yaw, scale x, y, z): the many repeated things
 
 
 def materials(textured, plain, leafy):
-    leafy("Leaves", "LeafBroad", (0.95, 1.0, 0.8))
-    leafy("Needles", "LeafNeedle", (0.85, 1.0, 0.95))
-    for n, t in {"Road": (0.92, 0.88, 0.84), "Lot": (0.50, 0.49, 0.48), "Gravel": (1.0, 0.95, 0.86)}.items():
-        textured(n, "Asphalt", 3.0, t)
-    for n, t in {"Field": (0.95, 0.88, 0.42), "ForestFloor": (0.50, 0.46, 0.34), "Turf": (0.72, 1.0, 0.62)}.items():
-        textured(n, "Grass", 4.0, t)
-    textured("Bark", "Wood", 0.8, (0.45, 0.42, 0.40))
+    leafy("Leaves", "LeafBroad", (1.0, 1.0, 1.0))
+    leafy("LeavesDark", "LeafBroad", (0.62, 0.78, 0.72))
+    leafy("LeavesRed", "LeafBroad", (0.95, 0.20, 0.34))
+    leafy("Needles", "LeafNeedle", (0.80, 0.92, 0.95))
+    leafy("NeedlesPine", "LeafNeedle", (0.95, 0.98, 0.72))
+    textured("Road", "Asphalt", 8.0, (1.0, 0.98, 0.95))
+    textured("Lot", "AsphaltOld", 7.0, (0.98, 0.95, 0.92))
+    textured("Gravel", "Gravel", 2.0)
+    textured("Field", "GrassWild", 6.0, (0.92, 0.95, 0.70))
+    textured("ForestFloor", "Soil", 5.0, (0.85, 0.80, 0.62))
+    textured("Turf", "Grass", 5.0, (0.88, 1.0, 0.85))
+    textured("Bark", "Bark", 1.2)
+    textured("PoleWood", "Bark", 2.4, (0.95, 0.86, 0.76))
+    plain("Wire", (0.02, 0.02, 0.022), 0.6)
     textured("RoofOrange", "PaintedMetal", 1.0, (0.62, 0.17, 0.05))
-    textured("RoofDark", "Shingle", 1.5, (0.20, 0.20, 0.21))
+    textured("RoofDark", "Shingle", 2.0, (0.20, 0.20, 0.21))
     textured("SidingSage", "Siding", 1.0, (0.50, 0.56, 0.44))
     textured("SidingSky", "Siding", 1.0, (0.48, 0.60, 0.70))
     plain("Water", (0.012, 0.035, 0.045), 0.04)
     plain("Tire", (0.02, 0.02, 0.02), 0.8)
     plain("CarGlass", (0.015, 0.02, 0.025), 0.04)
-    for n, c in {"White": (0.70, 0.70, 0.69), "Black": (0.015, 0.015, 0.018), "Red": (0.30, 0.012, 0.015), "Blue": (0.02, 0.07, 0.24), "Silver": (0.36, 0.37, 0.39)}.items():
+    for n, c in {"White": (0.70, 0.70, 0.69), "Black": (0.015, 0.015, 0.018), "Red": (0.30, 0.012, 0.015), "Blue": (0.02, 0.07, 0.24), "Silver": (0.36, 0.37, 0.39), "Tan": (0.34, 0.28, 0.20)}.items():
         plain("Car" + n, c, 0.24, 0.3)
 
 
@@ -174,102 +181,243 @@ def house(Part, name, siding, roof, floors, w, d, porch, along):
 
 
 def car(Part, name, paint, kind):
-    """Points along +Y, 4.6 to 5.6 m long."""
+    """Points along +Y. The body is a skin stretched over cross-sections; the glass sits in the cabin above it."""
+    import bmesh
     p = Part(name)
-    L, roof, wide = {"sedan": (4.7, 1.45, 0.90), "suv": (4.7, 1.72, 0.94), "truck": (5.6, 1.85, 0.98)}[kind]
+    L, W = {"sedan": (4.75, 0.90), "suv": (4.7, 0.93), "truck": (5.7, 0.98)}[kind]
     h = L / 2
-    hood = {"sedan": 0.92, "suv": 1.05, "truck": 1.16}[kind]
+    wheel = {"sedan": 0.33, "suv": 0.36, "truck": 0.39}[kind]
+    front, back = h - 0.92, -h + (1.02 if kind != "truck" else 1.18)
 
-    def slab(outline, half, mat, taper=1.0):
-        import bmesh
+    def loft(rings, mats, closed=False):
+        """Joins rings of points; mats(i, j) names the material of each patch."""
+        parts = {}
+        for i in range(len(rings) - 1):
+            n = len(rings[i])
+            for j in range(n if closed else n - 1):
+                parts.setdefault(mats(i, j), []).append([rings[i][j], rings[i][(j + 1) % n], rings[i + 1][(j + 1) % n], rings[i + 1][j]])
+        for mat, faces in parts.items():
+            t = bmesh.new()
+            seen = {}
+            for f in faces:
+                vs = []
+                for q in f:
+                    k = tuple(round(c, 4) for c in q)
+                    vs.append(seen.setdefault(k, None) or seen.__setitem__(k, t.verts.new(q)) or seen[k])
+                vs = list(dict.fromkeys(vs))
+                if len(vs) > 2:
+                    try:
+                        t.faces.new(vs)
+                    except ValueError:
+                        pass
+            p._take(t, mat)
+
+    # lower body: y, half width, bottom, belt height, top height
+    body = {"sedan": [(-h, 0.74, 0.42, 0.72, 0.86), (-h + 0.08, 0.84, 0.30, 0.78, 1.00), (-h + 0.45, 0.89, 0.24, 0.82, 1.04), (-h + 1.15, 0.90, 0.22, 0.84, 0.99), (0, 0.90, 0.21, 0.80, 0.95), (h - 1.55, 0.90, 0.22, 0.78, 0.94), (h - 0.75, 0.88, 0.24, 0.72, 0.84), (h - 0.22, 0.82, 0.26, 0.62, 0.72), (h, 0.66, 0.34, 0.52, 0.60)],
+            "suv": [(-h, 0.80, 0.46, 0.92, 1.06), (-h + 0.07, 0.88, 0.34, 0.95, 1.12), (-h + 0.5, 0.93, 0.28, 0.96, 1.12), (0, 0.93, 0.27, 0.94, 1.08), (h - 1.35, 0.93, 0.28, 0.93, 1.07), (h - 0.65, 0.91, 0.30, 0.90, 1.01), (h - 0.18, 0.86, 0.32, 0.78, 0.90), (h, 0.72, 0.40, 0.66, 0.74)],
+            "truck": [(-h, 0.92, 0.52, 0.98, 1.13), (-h + 0.06, 0.97, 0.42, 1.00, 1.17), (-0.9, 0.98, 0.38, 1.00, 1.17), (0, 0.98, 0.38, 1.00, 1.16), (h - 1.5, 0.98, 0.38, 1.02, 1.16), (h - 0.6, 0.97, 0.40, 1.02, 1.13), (h - 0.10, 0.94, 0.42, 0.94, 1.06), (h, 0.84, 0.46, 0.88, 0.96)]}[kind]
+    # add stations around the wheel arches so the openings are round
+    ys = sorted({y for y, *_ in body} | {c + wheel * 1.17 * math.cos(math.pi * i / 10) for c in (front, back) for i in range(11)})
+    col = list(zip(*body))
+    at = lambda k, y: float(np.interp(y, col[0], col[k]))
+    rings = []
+    for y in ys:
+        w, lo, belt, top = (at(k, y) for k in (1, 2, 3, 4))
+        for c in (front, back):
+            if abs(y - c) < wheel * 1.17:
+                lo = max(lo, wheel + math.sqrt((wheel * 1.17) ** 2 - (y - c) ** 2))
+        mid = max(lo + 0.02, lo + (belt - lo) * 0.5)
+        rings.append([(-w * 0.94, y, lo), (-w, y, mid), (-w * 0.985, y, max(belt, mid + 0.01)), (-w * 0.90, y, top), (-w * 0.55, y, top + 0.035), (0, y, top + 0.045), (w * 0.55, y, top + 0.035), (w * 0.90, y, top), (w * 0.985, y, max(belt, mid + 0.01)), (w, y, mid), (w * 0.94, y, lo)])
+    loft(rings, lambda i, j: paint)
+    for r in (rings[0], rings[-1]):  # nose and tail
         t = bmesh.new()
-        rows = [[t.verts.new((s * half * (taper if z > hood + 0.05 else 1), y, z)) for y, z in outline] for s in (-1, 1)]
-        t.faces.new(rows[0])
-        t.faces.new(rows[1][::-1])
-        for i in range(len(outline)):
-            j = (i + 1) % len(outline)
-            t.faces.new((rows[0][i], rows[1][i], rows[1][j], rows[0][j]))
-        bmesh.ops.recalc_face_normals(t, faces=t.faces[:])
-        bmesh.ops.bevel(t, geom=t.edges[:], offset=0.05, segments=1, affect="EDGES", clamp_overlap=True)
-        p._take(t, mat)
+        t.faces.new([t.verts.new(q) for q in (r if r is rings[0] else r[::-1])])
+        p._take(t, paint)
+    p.box(-W * 0.80, W * 0.80, -h + 0.15, h - 0.2, 0.2, 0.42, "Rubber")
 
-    slab([(-h, 0.35), (-h + 0.02, hood - 0.12), (-h + 0.2, hood), (h - 1.1, hood), (h - 0.12, hood - 0.16), (h, 0.6), (h - 0.05, 0.3)], wide, paint)
-    cab = {"sedan": (-h + 0.75, -h + 1.35, 0.35, 1.1), "suv": (-h + 0.12, -h + 0.45, 0.35, 1.1), "truck": (-0.75, -0.6, 0.75, 1.45)}[kind]
-    slab([(cab[0], hood - 0.03), (cab[1], roof - 0.05), (cab[2], roof - 0.05), (cab[3], hood - 0.03)], wide - 0.05, "CarGlass", 0.84)
-    slab([(cab[1] + 0.02, roof - 0.07), (cab[1] + 0.05, roof), (cab[2] - 0.05, roof), (cab[2] - 0.02, roof - 0.07)], wide - 0.16, paint, 0.95)
-    if kind == "truck":
-        p.box(-wide + 0.12, wide - 0.12, -h + 0.12, -0.85, hood - 0.02, hood + 0.012, "Rubber")
-    for y in (-h + 0.95, h - 0.9):
-        for s in (-1, 1):
-            p.tube((s * (wide - 0.2), y, 0.34), (s * (wide + 0.02), y, 0.34), 0.34, "Tire", sides=18)
-            p.tube((s * wide, y, 0.34), (s * (wide + 0.03), y, 0.34), 0.2, "Chrome", sides=12)
+    # cabin: y at the belt and y at the roof, front and back
+    belt, roof, b0, b1, r0, r1 = {"sedan": (0.96, 1.45, h - 1.42, -h + 0.72, h - 2.15, -h + 1.55), "suv": (1.08, 1.73, h - 1.28, -h + 0.14, h - 1.95, -h + 0.45), "truck": (1.16, 1.90, h - 1.45, -0.98, h - 2.1, -0.80)}[kind]
+    wb, wr = W * 0.90, W * 0.72
+    doors = {"sedan": (0.46,), "suv": (0.36, 0.72), "truck": (0.56,)}[kind]
     for s in (-1, 1):
-        p.box(s * wide * 0.72 - 0.2, s * wide * 0.72 + 0.2, h - 0.12, h - 0.02, 0.62, 0.78, "Shade")
-        p.box(s * wide * 0.78 - 0.14, s * wide * 0.78 + 0.14, -h - 0.02, -h + 0.05, 0.62, 0.82, "PaintRed")
-        p.box(s * (wide + 0.08) - 0.08, s * (wide + 0.08) + 0.08, cab[3] - 0.5, cab[3] - 0.38, hood, hood + 0.14, paint)
-    p.box(-0.26, 0.26, -h - 0.02, -h + 0.03, 0.5, 0.63, "PaintWhite")
+        a = lambda u, v, out=0.0: (s * (wb + (wr - wb) * v + out), (b0 + (r0 - b0) * v) * (1 - u) + (b1 + (r1 - b1) * v) * u, belt + (roof - 0.07 - belt) * v)
+        cuts = [0.0, *doors, 1.0]
+        side = [a(0, 0), a(1, 0), a(1, 1), a(0, 1)]
+        t = bmesh.new()
+        t.faces.new([t.verts.new(q) for q in (side if s > 0 else side[::-1])])
+        t.normal_update()
+        if t.faces[:][0].normal.x * s < 0:
+            bmesh.ops.reverse_faces(t, faces=t.faces[:])
+        p._take(t, paint)
+        for u0, u1 in zip(cuts, cuts[1:]):  # side glass, a hair outside the pillars
+            q = [a(u0 + 0.045, 0.06, 0.006), a(u1 - 0.045, 0.06, 0.006), a(u1 - 0.045, 0.90, 0.006), a(u0 + 0.045, 0.90, 0.006)]
+            t = bmesh.new()
+            t.faces.new([t.verts.new(v) for v in q])
+            t.normal_update()
+            if t.faces[:][0].normal.x * s < 0:
+                bmesh.ops.reverse_faces(t, faces=t.faces[:])
+            p._take(t, "CarGlass")
+        for u in doors:  # door seams and handles
+            x = s * (W + 0.002)
+            y = b0 * (1 - u) + b1 * u
+            p.box(*sorted((x - s * 0.02, x)), y - 0.006, y + 0.006, 0.42, belt - 0.06, "Rubber")
+            p.box(*sorted((x - s * 0.02, x + s * 0.025)), y + 0.08, y + 0.24, belt - 0.2, belt - 0.165, paint)
+    for y0, y1, way in ((b0, r0, 1), (b1, r1, -1)):  # windshield and rear window
+        for inset, lift, mat in ((0.0, 0.0, paint), (0.07, 0.006, "CarGlass")):
+            z0, z1 = belt + inset * 0.5, roof - 0.07 - inset * 0.4
+            q = [(-wb + inset, y0 + way * lift, z0), (wb - inset, y0 + way * lift, z0), (wr - inset, y1 + way * lift, z1), (-wr + inset, y1 + way * lift, z1)]
+            t = bmesh.new()
+            t.faces.new([t.verts.new(v) for v in q])
+            t.normal_update()
+            if t.faces[:][0].normal.y * way < 0:
+                bmesh.ops.reverse_faces(t, faces=t.faces[:])
+            p._take(t, mat)
+    loft([[(-wr, y, roof - 0.07), (-wr * 0.86, y, roof - 0.015 + e), (0, y, roof + 0.01 + e), (wr * 0.86, y, roof - 0.015 + e), (wr, y, roof - 0.07)] for y, e in ((r1, -0.02), ((r0 + r1) / 2, 0.012), (r0, -0.02))], lambda i, j: paint)
+    if kind == "truck":  # open bed
+        p.box(-W + 0.13, W - 0.13, -h + 0.13, -1.08, 1.19, 1.222, "Rubber")
+    for y in (back, front):
+        for s in (-1, 1):
+            p.tube((s * (W - 0.24), y, wheel), (s * (W - 0.01), y, wheel), wheel, "Tire", sides=20)
+            p.tube((s * (W - 0.02), y, wheel), (s * (W + 0.004), y, wheel), wheel * 0.66, "Chrome", wheel * 0.60, 14)
+            p.tube((s * W, y, wheel), (s * (W + 0.012), y, wheel), wheel * 0.18, "MetalDark", sides=8)
+    lamp = {"sedan": 0.64, "suv": 0.84, "truck": 0.95}[kind]
+    for s in (-1, 1):
+        p.box(s * W * 0.70 - 0.19, s * W * 0.70 + 0.19, h - 0.16, h - 0.015, lamp - 0.06, lamp + 0.06, "PaintWhite", 0.02)
+        p.box(s * W * 0.80 - 0.12, s * W * 0.80 + 0.12, -h - 0.005, -h + 0.08, lamp + 0.02, lamp + (0.18 if kind == "sedan" else 0.32), "PaintRed", 0.02)
+        p.box(s * (W + 0.07) - 0.09, s * (W + 0.07) + 0.09, b0 - 0.62, b0 - 0.50, belt - 0.02, belt + 0.13, paint, 0.03)
+    p.box(-W * 0.42, W * 0.42, h - 0.12, h + 0.005, lamp - 0.10, lamp + 0.05, "PaintBlack", 0.01)
+    for y0, y1 in ((h - 0.1, h + 0.04), (-h - 0.04, -h + 0.1)):
+        p.box(-W * 0.82, W * 0.82, y0, y1, 0.36, 0.53, "Rubber" if kind != "truck" else "Chrome", 0.03)
+    p.box(-0.15, 0.15, -h - 0.05, -h - 0.035, 0.56, 0.71, "PaintWhite")
     p.done()
 
 
-def tree(KIT, MATS, name, spruce):
-    """Trunk and branches plus cards of leaves. The shading follows the whole crown, so it looks soft."""
-    r, g = Raw(name, MATS), random.Random(9 + spruce)
+class Plant:
+    """Trunks and branches plus cards of scanned leaves. The shading follows the whole crown, so it looks soft."""
 
-    def limb(a, b, ra, rb, n=7):
+    def __init__(self, KIT, MATS, name, seed):
+        self.KIT, self.name, self.r, self.g = KIT, name, Raw(name, MATS), random.Random(seed)
+
+    def limb(self, a, b, ra, rb, n=7):
         a, b = np.array(a, float), np.array(b, float)
         d = (b - a) / np.linalg.norm(b - a)
         u = np.cross(d, (0, 1, 0) if abs(d[1]) < 0.9 else (1, 0, 0))
         u /= np.linalg.norm(u)
         v = np.cross(d, u)
+        long, wide = np.linalg.norm(b - a) / 1.6, max(1, round(math.tau * ra / 1.2))
         ring = lambda c, q, k: tuple(c + (u * math.cos(math.tau * k / n) + v * math.sin(math.tau * k / n)) * q)
         for k in range(n):
-            r.face([ring(a, ra, k), ring(a, ra, k + 1), ring(b, rb, k + 1), ring(b, rb, k)], [(k / n, 0), ((k + 1) / n, 0), ((k + 1) / n, 2), (k / n, 2)], "Bark")
+            x0, x1 = wide * k / n, wide * (k + 1) / n
+            self.r.face([ring(a, ra, k), ring(a, ra, k + 1), ring(b, rb, k + 1), ring(b, rb, k)], [(x0, 0), (x1, 0), (x1, long), (x0, long)], "Bark")
 
-    def card(c, right, up, w, h, mat):
+    def card(self, c, right, up, w, h, mat):
         c, right, up = np.array(c), np.array(right) * w / 2, np.array(up) * h / 2
-        r.face([tuple(c - right - up), tuple(c + right - up), tuple(c + right + up), tuple(c - right + up)], [(0, 0), (1, 0), (1, 1), (0, 1)], mat)
+        self.r.face([tuple(c - right - up), tuple(c + right - up), tuple(c + right + up), tuple(c - right + up)], [(0, 0), (1, 0), (1, 1), (0, 1)], mat)
 
-    if spruce:
-        limb((0, 0, 0), (0, 0, 9.6), 0.2, 0.03)
-        for i in range(15):
-            z, reach = 1.2 + i * 0.57, 2.5 * (1 - i / 16)
-            for k in range(7):
-                t = math.tau * k / 7 + i * 0.9 + g.uniform(-0.2, 0.2)
-                out = np.array((math.cos(t) * 0.94, math.sin(t) * 0.94, -0.30))
-                side = np.array((-math.sin(t), math.cos(t), 0))
-                card(out * reach * 0.55 + (0, 0, z), out, side, reach * 1.1, reach * 1.15, "Needles")
-        for k in range(3):
-            t = math.pi * k / 3
-            card((0, 0, 9.4), (0, 0, 1), (math.cos(t), math.sin(t), 0), 1.6, 0.9, "Needles")
-        middle = np.array((0, 0, 2.0))
-    else:
-        limb((0, 0, 0), (0, 0, 3.0), 0.27, 0.19, 9)
+    def crown(self, middle, size, count, lo, hi, mat, inner=0.45):
+        """A lump of leaves: cards scattered through an egg shape, mostly facing out."""
+        g = self.g
+        for i in range(count):
+            t, q = g.uniform(0, math.tau), g.uniform(-0.75, 1)
+            d = np.array((math.cos(t) * math.sqrt(1 - q * q), math.sin(t) * math.sqrt(1 - q * q), q))
+            c = np.array(middle) + d * np.array(size) * g.uniform(inner, 0.95)
+            a = np.array([g.gauss(0, 1) for _ in range(3)])
+            a -= d * a.dot(d) * 0.7
+            a /= np.linalg.norm(a)
+            b = np.cross(d + np.array([g.gauss(0, 0.45) for _ in range(3)]), a)
+            b /= np.linalg.norm(b)
+            w = g.uniform(lo, hi)
+            self.card(c, a, b, w, w, mat)
+
+    def branch(self, z, angle, reach, droop, width, mat, start=0.0, roll=0.0):
+        """One flat, drooping evergreen branch."""
+        out = np.array((math.cos(angle) * math.cos(droop), math.sin(angle) * math.cos(droop), -math.sin(droop)))
+        side = np.array((-math.sin(angle), math.cos(angle), 0))
+        side = side * math.cos(roll) + np.cross(out, side) * math.sin(roll)
+        self.card(out * (start + reach / 2) + (0, 0, z), out, side, reach, width, mat)
+
+    def done(self, middle):
+        self.r.done(self.KIT)
+        mesh, middle = self.KIT[self.name], np.array(middle, float)
+        bark = self.r.slots.index("Bark") if "Bark" in self.r.slots else -1
+        normals = [None] * len(mesh.vertices)
+        for f in mesh.polygons:
+            flat = np.array(f.normal)
+            for v in f.vertices:
+                co = np.array(mesh.vertices[v].co)
+                p = flat if f.material_index == bark else co - middle
+                normals[v] = tuple(p / max(np.linalg.norm(p), 1e-6))
+        mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+        mesh.normals_split_custom_set_from_vertices(normals)
+
+
+def plants(KIT, MATS):
+    for name, mat, seed in (("Tree", "Leaves", 9), ("TreeRed", "LeavesRed", 23)):  # young maple, 9 m
+        p = Plant(KIT, MATS, name, seed)
+        p.limb((0, 0, 0), (0.05, 0, 2.6), 0.17, 0.13, 8)
         for k in range(6):
             t = math.tau * k / 6 + 0.4
-            limb((0, 0, 2.7), (math.cos(t) * 1.9, math.sin(t) * 1.9, 5.6 + (k % 2)), 0.13, 0.04, 5)
-        limb((0, 0, 3.0), (0, 0, 7.4), 0.18, 0.05)
-        for i in range(170):
-            t, q = g.uniform(0, math.tau), g.uniform(-0.72, 1)
-            d = np.array((math.cos(t) * math.sqrt(1 - q * q), math.sin(t) * math.sqrt(1 - q * q), q))
-            c = d * np.array((2.9, 2.9, 3.1)) * g.uniform(0.60, 0.88) * (1 + 0.13 * math.sin(3 * t + 5 * q)) + (0, 0, 6.2)
-            a = np.array([g.gauss(0, 1) for _ in range(3)])
-            a -= d * a.dot(d) * 0.75
-            a /= np.linalg.norm(a)
-            b = np.cross(d + np.array([g.gauss(0, 0.35) for _ in range(3)]), a)
-            b /= np.linalg.norm(b)
-            size = g.uniform(1.5, 2.2)
-            card(c, a, b, size, size, "Leaves")
-        middle = np.array((0, 0, 5.0))
-    r.done(KIT)
-    mesh = KIT[name]
-    bark = r.slots.index("Bark")
-    normals = [None] * len(mesh.vertices)
-    for f in mesh.polygons:
-        for v in f.vertices:
-            p = np.array(mesh.vertices[v].co) - (middle if f.material_index != bark else np.array((0, 0, mesh.vertices[v].co.z)))
-            normals[v] = tuple(p / max(np.linalg.norm(p), 1e-6))
-    mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
-    mesh.normals_split_custom_set_from_vertices(normals)
+            p.limb((0.05, 0, 2.4), (math.cos(t) * 1.7, math.sin(t) * 1.7, 5.2 + (k % 2)), 0.08, 0.03, 5)
+        p.limb((0.05, 0, 2.6), (0, 0, 7.4), 0.12, 0.04, 6)
+        for c, size, n in (((0, 0, 6.3), (2.3, 2.3, 2.7), 60), ((1.1, 0.7, 5.2), (1.6, 1.6, 1.5), 26), ((-1.2, 0.5, 5.5), (1.6, 1.6, 1.6), 26), ((0.1, -1.3, 5.3), (1.6, 1.5, 1.5), 26)):
+            p.crown(c, size, n, 1.5, 2.3, mat)
+        p.done((0, 0, 4.6))
+
+    p = Plant(KIT, MATS, "TreeOld", 31)  # the big street maples: forked trunk, 15 m tall and nearly as wide
+    p.limb((0, 0, -0.1), (0, 0, 0.5), 0.62, 0.44, 11)
+    p.limb((0, 0, 0.5), (0.1, 0, 3.4), 0.44, 0.38, 11)
+    tips = []
+    for k, (t, lean, top) in enumerate(((0.3, 3.4, 9.6), (2.3, 3.8, 9.0), (4.3, 3.6, 9.8), (5.6, 1.2, 12.4))):
+        mid = (math.cos(t) * lean * 0.38, math.sin(t) * lean * 0.38, 6.2)
+        end = (math.cos(t) * lean, math.sin(t) * lean, top)
+        p.limb((0.1, 0, 3.2), mid, 0.30, 0.20, 8)
+        p.limb(mid, end, 0.20, 0.07, 7)
+        tips.append(end)
+        for j in range(3):
+            u = t + (j - 1) * 0.8
+            p.limb(mid, (mid[0] + math.cos(u) * 2.9, mid[1] + math.sin(u) * 2.9, 7.6 + j * 0.8), 0.10, 0.03, 5)
+    for x, y, z in tips:
+        p.crown((x, y, z), (3.4, 3.4, 2.9), 58, 2.0, 3.1, "Leaves")
+    for k in range(6):
+        t = math.tau * k / 6
+        p.crown((math.cos(t) * 4.2, math.sin(t) * 4.2, 7.2 + (k % 2) * 0.9), (2.4, 2.4, 1.9), 24, 1.8, 2.8, "LeavesDark" if k % 2 else "Leaves")
+    p.crown((0, 0, 11.0), (3.4, 3.4, 3.2), 44, 2.0, 3.0, "LeavesDark")
+    p.done((0, 0, 6.8))
+
+    p = Plant(KIT, MATS, "Pine", 10)  # spruce, 11 m, green to the ground
+    p.limb((0, 0, 0), (0, 0, 10.8), 0.2, 0.03)
+    for i in range(24):
+        f = i / 23
+        for k in range(8 if f < 0.7 else 5):
+            reach = (2.75 * (1 - f) ** 0.9 + 0.35) * p.g.uniform(0.72, 1.15)
+            for roll in (-0.55, 0.55):  # two crossed sprays, so branches have body from every side
+                p.branch(0.7 + f * 9.7 + p.g.uniform(-0.15, 0.15), math.tau * k / 8 + i * 1.7 + p.g.uniform(-0.25, 0.25), reach, 0.30 - 0.6 * f, reach * 0.62, "Needles", 0, roll)
+    for k in range(3):
+        p.branch(9.9, k * 2.1, 1.1, -1.35, 0.6, "Needles")
+    p.done((0, 0, 1.5))
+
+    p = Plant(KIT, MATS, "RedPine", 12)  # tall, bare below, tufts on top: 17 m
+    p.limb((0, 0, 0), (0.1, 0.1, 9), 0.24, 0.17, 9)
+    p.limb((0.1, 0.1, 9), (0, 0, 16.2), 0.17, 0.04, 7)
+    for i in range(26):
+        f = i / 25
+        t, z = i * 2.4 + p.g.uniform(-0.3, 0.3), 7.4 + f * 8.4
+        reach = (1.1 + 2.0 * math.sin(math.pi * min(1, 0.22 + f * 0.75))) * p.g.uniform(0.7, 1.1)
+        tip = (math.cos(t) * reach, math.sin(t) * reach, z + 0.5)
+        p.limb((0, 0, z), tip, 0.05, 0.02, 4)
+        for k in range(11):  # a tuft of sprays bursting from the branch end
+            a, tilt = t + p.g.uniform(-1.9, 1.9), p.g.uniform(-1.1, 0.35)
+            q = p.g.uniform(0.55, 1.0)
+            out = np.array((math.cos(a) * math.cos(tilt), math.sin(a) * math.cos(tilt), -math.sin(tilt)))
+            side = np.cross(out, (p.g.gauss(0, 0.5), p.g.gauss(0, 0.5), 1))
+            side /= np.linalg.norm(side)
+            w = p.g.uniform(1.0, 1.6)
+            p.card(np.array((tip[0] * q, tip[1] * q, tip[2] - 0.1)) + out * w * 0.45, out, side, w, w * 0.8, "NeedlesPine")
+    p.done((0, 0, 9.5))
+
+    p = Plant(KIT, MATS, "Shrub", 14)
+    p.crown((0, 0, 0.42), (0.68, 0.68, 0.62), 34, 0.5, 0.85, "LeavesDark", 0.3)
+    p.done((0, 0, -0.1))
 
 
 def repeated(Part, KIT, MATS):
@@ -287,10 +435,10 @@ def repeated(Part, KIT, MATS):
             p.box(-2.3, 2.3, 3.44, 3.45, z, z + 0.03, "Shade")
         p.done()
 
-    tree(KIT, MATS, "Tree", False)
-    tree(KIT, MATS, "Pine", True)
+    plants(KIT, MATS)
+    roadside(Part)
 
-    for paint, kind in (("White", "suv"), ("Silver", "sedan"), ("Black", "truck"), ("Red", "sedan"), ("Blue", "truck"), ("Silver", "suv"), ("White", "truck")):
+    for paint, kind in (("White", "suv"), ("Silver", "sedan"), ("Black", "truck"), ("Red", "sedan"), ("Blue", "truck"), ("Silver", "suv"), ("White", "truck"), ("Black", "sedan"), ("Red", "suv"), ("Tan", "sedan")):
         car(Part, "Car" + paint + kind.capitalize(), "Car" + paint, kind)
     p = Part("Steeple")
     p.box(-1.6, 1.6, -1.6, 1.6, 0, 6, "SidingWhite")
@@ -301,7 +449,88 @@ def repeated(Part, KIT, MATS):
     p.done()
 
 
-CARS = ("CarWhiteSuv", "CarSilverSedan", "CarBlackTruck", "CarRedSedan", "CarBlueTruck", "CarSilverSuv", "CarWhiteTruck")
+SIGNS = (("Motel", "PINE LAKE MOTEL", "PaintNavy"), ("Food", "SUPPER CLUB", "PaintMaroon"), ("Tires", "TIRES", "PaintRed"), ("Bank", "COUNTY BANK", "PaintGreen"), ("Pizza", "PIZZA & SUBS", "PaintRed"), ("Tools", "HARDWARE", "PaintBlue"), ("Auto", "AUTO PARTS", "PaintBlack"))
+GAS = "NORTH STAR"
+
+
+def roadside(Part):
+    """Poles, lights, signs and the other clutter beside every real road."""
+    for name, lamp in (("PowerPole", False), ("PowerPoleLight", True)):
+        p = Part(name)
+        p.tube((0, 0, 0), (0, 0, 9.4), 0.17, "PoleWood", 0.12, 9)
+        for z in (8.7, 7.8) if not lamp else (8.7,):
+            p.box(-1.15, 1.15, 0.12, 0.23, z, z + 0.12, "PoleWood")
+            for x in (-1.05, -0.45, 0.45, 1.05):
+                p.tube((x, 0.17, z + 0.12), (x, 0.17, z + 0.28), 0.04, "MetalSteel", 0.025, 6)
+        p.tube((0.38, 0, 6.5), (0.38, 0, 7.4), 0.22, "MetalSteel", sides=12)
+        if lamp:  # +X side, over the road
+            p.tube((0, 0, 7.2), (1.9, 0, 7.9), 0.035, "MetalSteel", sides=6)
+            p.box(1.7, 2.35, -0.13, 0.13, 7.82, 7.95, "MetalSteel")
+        p.done()
+    p = Part("HighwayLight")
+    p.tube((0, 0, 0), (0, 0, 9.2), 0.12, "MetalSteel", 0.08, 9)
+    p.tube((0, 0, 9.1), (2.4, 0, 9.7), 0.05, "MetalSteel", sides=6)
+    p.box(2.2, 3.0, -0.16, 0.16, 9.62, 9.78, "MetalSteel")
+    p.done()
+    p = Part("LotLight")
+    p.tube((0, 0, 0), (0, 0, 0.8), 0.3, "Concrete", sides=14)
+    p.tube((0, 0, 0.8), (0, 0, 9), 0.09, "MetalDark", 0.07, 8)
+    for s in (-1, 1):
+        p.box(*sorted((s * 0.1, s * 0.85)), -0.18, 0.18, 8.9, 9.02, "MetalDark")
+    p.done()
+    p = Part("GasCanopy")
+    p.box(-8, 8, -4.5, 4.5, 4.7, 5.7, "PaintWhite")
+    p.box(-8.04, 8.04, -4.54, 4.54, 4.9, 5.25, "PaintRed")
+    p.box(-7.9, 7.9, -4.4, 4.4, 4.66, 4.7, "MetalWhite")
+    p.text(GAS, 0, 4.56, 5.48, 0.42, "PaintNavy", 0.03)
+    for x in (-5, 5):
+        p.box(x - 0.18, x + 0.18, -0.18, 0.18, 0, 4.7, "MetalWhite")
+    for x in (-5, 0, 5):
+        p.box(x - 1.5, x + 1.5, -0.6, 0.6, 0, 0.16, "Concrete")
+        p.box(x + 0.4, x + 1.1, -0.3, 0.3, 0.16, 1.95, "MetalWhite")
+        p.box(x + 0.45, x + 1.05, -0.32, 0.32, 1.2, 1.75, "PaintBlack")
+        p.box(x + 0.4, x + 1.1, -0.31, 0.31, 1.8, 1.98, "PaintRed")
+        for s in (-1, 1):
+            p.tube((x + s * 1.75, 0, 0), (x + s * 1.75, 0, 1.0), 0.08, "PaintGold", sides=10)
+    p.done()
+    p = Part("GasSign")
+    for x in (-0.9, 0.9):
+        p.tube((x, 0, 0), (x, 0, 7.4), 0.1, "MetalWhite", sides=9)
+    p.box(-1.5, 1.5, -0.16, 0.16, 5.7, 7.5, "PaintRed")
+    p.text("NORTH", 0, 0.17, 6.95, 0.62, "PaintWhite", 0.02)
+    p.text("STAR", 0, 0.17, 6.25, 0.62, "PaintWhite", 0.02)
+    p.box(-1.5, 1.5, -0.14, 0.14, 4.1, 5.6, "PaintBlack")
+    p.text("2.89", 0, 0.15, 5.15, 0.6, "PaintGold", 0.02)
+    p.text("3.45", 0, 0.15, 4.5, 0.6, "PaintGold", 0.02)
+    p.done()
+    for name, words, paint in SIGNS:
+        p = Part("Sign" + name)
+        for x in (-1.2, 1.2):
+            p.tube((x, 0, 0), (x, 0, 5.0), 0.1, "MetalDark", sides=9)
+        p.box(-2.3, 2.3, -0.2, 0.2, 4.2, 6.2, "PaintWhite")
+        p.box(-2.2, 2.2, -0.215, 0.215, 4.3, 6.1, paint)
+        rows = words.split(" ", 1) if len(words) > 9 else [words]
+        for i, row in enumerate(rows):
+            p.text(row, 0, 0.225, 5.2 + (0.42 if i == 0 else -0.42) * (len(rows) > 1), min(0.95, 5.4 / len(row)) if len(rows) == 1 else min(0.72, 5.4 / len(row)), "PaintWhite", 0.015)
+        p.done()
+    p = Part("Mailbox")
+    p.box(-0.05, 0.05, -0.05, 0.05, 0, 1.05, "PoleWood")
+    p.box(-0.1, 0.1, -0.24, 0.24, 1.05, 1.26, "PaintBlack", 0.03)
+    p.done()
+    p = Part("TrashCart")
+    p.box(-0.29, 0.29, -0.36, 0.32, 0.08, 1.0, "PaintNavy", 0.03)
+    p.box(-0.31, 0.31, -0.40, 0.34, 1.0, 1.08, "PaintNavy", 0.02)
+    p.done()
+    p = Part("Flagpole")
+    p.tube((0, 0, 0), (0, 0, 10.5), 0.06, "MetalWhite", 0.03, 8)
+    for i in range(13):
+        z = 8.6 + i * 0.13
+        p.box(0.9 if i > 5 else 0.05, 2.8, -0.01, 0.01, z, z + 0.13, "PaintRed" if i % 2 == 0 else "PaintWhite")
+    p.box(0.05, 0.9, -0.012, 0.012, 9.38, 10.29, "PaintNavy")
+    p.done()
+
+
+CARS = ("CarWhiteSuv", "CarSilverSedan", "CarBlackTruck", "CarRedSedan", "CarBlueTruck", "CarSilverSuv", "CarWhiteTruck", "CarBlackSedan", "CarRedSuv", "CarTanSedan")
 
 
 # ---------- landmarks ----------
@@ -451,6 +680,11 @@ def town(Part, KIT, MATS, put):
     limits = box(*M["edges"])  # Western Ave, Forrest Ave, Eastview Dr and the farm store on US 45, plus a little
     stalls = parking(land, prints, pave)
 
+    houses = fill_homes(M, roads, prints, pave, land)
+    sx, sy = M["marks"]["courthouse"]  # the walk up to the courthouse steps
+    DRIVES["Concrete"] += [strip((sx + 14, sy), (sx + 75, sy), 2.2), strip((sx + 40, sy), (sx + 75, sy + 34), 1.8), strip((sx + 40, sy), (sx + 75, sy - 34), 1.8)]
+    DRIVES["Lot"] += [box(x - 15, y - 12, x + 15, y + 12) for x, y in M["gas"]]
+    drives = {k: simple(unary_union(v).difference(pave).difference(CORE)) for k, v in DRIVES.items()}
     walks = []
     central = box(-1000, -900, 1250, 1050)
     town_land = prep(limits.difference(unary_union([land[k] for k in ("farm", "forest", "water") if k in land])))
@@ -461,6 +695,11 @@ def town(Part, KIT, MATS, put):
     walks = simple(unary_union(walks).difference(pave.buffer(0.3)).difference(water).difference(CORE))
     curbs = simple(pave.buffer(0.18, quad_segs=3).difference(pave).difference(CORE).difference(water))
 
+    gutter = simple(pave.difference(pave.buffer(-0.45)).intersection(central).difference(CORE.buffer(1)).difference(water))
+    country = unary_union([l.buffer(w / 2 + 1.3, cap_style="flat") for l, w, k in roads if w >= 8 and not central.contains(l.centroid)] or [Polygon()])
+    shoulder = simple(country.difference(pave.buffer(0.18)).difference(water).difference(CORE))
+    for k in drives:
+        drives[k] = simple(drives[k].difference(walks).difference(water))
     look = {"farm": "Field", "yard": "Gravel", "forest": "ForestFloor", "pitch": "Turf", "lot": "Lot", "shop": "Lot", "works": "Gravel"}
     taken = unary_union([pave.buffer(0.18), walks, CORE, water])
     nx, ny = int((limits.bounds[2] - limits.bounds[0]) // CHUNK) + 1, int((limits.bounds[3] - limits.bounds[1]) // CHUNK) + 1
@@ -483,10 +722,16 @@ def town(Part, KIT, MATS, put):
                 continue
             r = Raw(f"Ground_{i}_{j}", MATS)
             local = pave.intersection(cell).difference(CORE)
-            r.flat(simple(local.difference(water)), 0.0, "Road")
+            r.flat(simple(local.difference(water).difference(gutter)), 0.0, "Road")
+            r.flat(simple(gutter.intersection(cell), 0.02), 0.0, "Concrete")
             deck = simple(local.intersection(water.buffer(1)))  # bridges
             r.flat(deck, 0.0, "Road")
             free = cell.difference(taken)
+            for k, g in (("Gravel", shoulder), *drives.items()):
+                g = g.intersection(free)
+                if not g.is_empty:
+                    r.flat(simple(g), CURB, k)
+                    free = free.difference(g)
             for k in order:
                 g = layers[k].intersection(free)
                 if g.is_empty:
@@ -529,8 +774,8 @@ def town(Part, KIT, MATS, put):
     print(count, "ground pieces")
 
     big = place_buildings(prints, land, roads, M, KIT, MATS, put, limits)
-    houses = fill_homes(M, roads, prints, pave, land)
     plant(land, roads, prints, houses, pave, walks, limits, M)
+    clutter(M, roads, prints, pave, stalls, central, limits, KIT, MATS, put)
     park_cars(roads)
     for x, y, t, busy in stalls:
         if rnd.random() < busy:
@@ -754,6 +999,13 @@ def extrude(r, g, kind, toward):
                     opening(L * (i + 0.5) / k, 1.5, z, z + 1.6)
 
 
+DRIVES = {"Lot": [], "Gravel": [], "Concrete": []}
+
+
+def strip(a, b, wide):
+    return LineString([tuple(a), tuple(b)]).buffer(wide / 2, cap_style="flat")
+
+
 def fill_homes(M, roads, prints, pave, land):
     """Puts a house on each empty lot along residential streets."""
     H = M["homes"]
@@ -809,12 +1061,26 @@ def fill_homes(M, roads, prints, pave, land):
                         claim(g)
                         taken.append((o[0], o[1], yaw, hd, hw))
                         SPOTS.append((name, o[0], o[1], CURB, yaw, 1, 1, 1))
+                        edge = lambda q: q - n * ((q - p).dot(n) - w / 2 + 0.3)  # straight out to the street
+                        DRIVES["Concrete"].append(strip(o - n * hd / 2, edge(o), 1.15))
+                        for side_ in (-1, 1):  # bushes along the front
+                            for q_ in range(rnd.choice((0, 1, 2, 3))):
+                                b_ = o - n * (hd / 2 + 0.9 + (2.1 if name[-1] in "ACH" else 0)) + d * side_ * (1.5 + q_ * 1.15)
+                                z_ = rnd.uniform(0.7, 1.35)
+                                SPOTS.append(("Shrub", b_[0], b_[1], CURB, rnd.uniform(0, 360), z_, z_, z_))
+                        if rnd.random() < 0.4:
+                            b_ = edge(o + d * 2.2) + n * 0.9
+                            SPOTS.append(("Mailbox", b_[0], b_[1], CURB, yaw, 1, 1, 1))
                         drive = rnd.choice((-1, 1))
                         e = o + d * drive * (hw / 2 + 4.4) + n * (hd / 2 + 5)
                         f = Polygon([e + d * a * 3.4 + n * b * 3.8 for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
                         if rnd.random() < 0.62 and clear(f) and zone(*e):
                             claim(f)
                             SPOTS.append((rnd.choice(("GarageA", "GarageB")), e[0], e[1], CURB, yaw, 1, 1, 1))
+                            DRIVES[rnd.choice(("Lot", "Lot", "Concrete", "Gravel"))].append(strip(e - n * 3.4, edge(e), 3.6))
+                            if rnd.random() < 0.5:
+                                b_ = e - n * 3.0 + d * drive * 3.5
+                                SPOTS.append(("TrashCart", b_[0], b_[1], CURB, yaw, 1, 1, 1))
                             if rnd.random() < 0.55:
                                 v = e - n * (hd / 2 + 6)
                                 SPOTS.append((rnd.choice(CARS), v[0], v[1], CURB, yaw + rnd.choice((0, 180)), 1, 1, 1))
@@ -831,12 +1097,13 @@ def plant(land, roads, prints, houses, pave, walks, limits, M):
     lots = prep(unary_union([land[k] for k in ("lot", "pitch") if k in land] + [land["shop"].intersection(box(-430, -340, 430, 340))]))
     near_road = prep(pave.buffer(110))
 
-    def add(x, y, spruce, lo=0.7, hi=1.25):
+    def add(x, y, spruce, lo=0.7, hi=1.25, old=0.3):
         q = Point(x, y)
         if pp.contains(q) or wp.contains(q) or lots.contains(q) or any(solid[i].contains(q) for i in tree.query(q)):
             return
         z = rnd.uniform(lo, hi)
-        SPOTS.append(("Pine" if rnd.random() < spruce else "Tree", x, y, CURB, rnd.uniform(0, 360), z, z, z * rnd.uniform(0.9, 1.15)))
+        kind = ("Pine" if rnd.random() < 0.6 else "RedPine") if rnd.random() < spruce else "TreeOld" if rnd.random() < old else "TreeRed" if rnd.random() < 0.07 else "Tree"
+        SPOTS.append((kind, x, y, CURB, rnd.uniform(0, 360), z, z, z * rnd.uniform(0.9, 1.15)))
 
     for g in getattr(land["forest"], "geoms", [land["forest"]]):
         a, b, c, d = g.bounds
@@ -871,20 +1138,110 @@ def plant(land, roads, prints, houses, pave, walks, limits, M):
                 p, q = np.array(l.interpolate(t).coords[0]), np.array(l.interpolate(t + 1).coords[0])
                 d = (q - p) / max(np.hypot(*(q - p)), 1e-6)
                 e = p + np.array([-d[1], d[0]]) * side * (w / 2 + 1.45)
-                if rnd.random() < 0.4:
-                    add(e[0], e[1], 0.0, 0.8, 1.35)
+                if rnd.random() < 0.55:
+                    add(e[0], e[1], 0.0, 0.75, 1.1, 0.6)
                 t += rnd.uniform(13, 24)
-        t = 12.0
-        while t < l.length - 8 and k != "trunk":  # power poles down one side
+    sx, sy = M["marks"]["courthouse"]  # the shady courthouse square
+    for _ in range(30):
+        add(sx + rnd.uniform(20, 62), sy + rnd.choice((-1, 1)) * rnd.uniform(9, 50), 0.15, 0.8, 1.1, 0.75)
+
+
+def clutter(M, roads, prints, pave, stalls, central, limits, KIT, MATS, put):
+    """Power lines, streetlights, lot lights, gas stations, business signs, hydrants and flags."""
+    road, solid = prep(pave.buffer(0.4)), [g for g, _ in prints]
+    tree = STRtree(solid)
+    free = lambda x, y, r=0.6: not road.contains(Point(x, y)) and not CORE.contains(Point(x, y)) and not any(solid[i].distance(Point(x, y)) < r for i in tree.query(Point(x, y).buffer(r)))
+    wires = {}
+
+    def span(a, b):
+        cell = (int((a[0] - limits.bounds[0]) // CHUNK), int((a[1] - limits.bounds[1]) // CHUNK))
+        r = wires.setdefault(cell, Raw(f"Wires_{cell[0]}_{cell[1]}", MATS))
+        d = (b - a) / np.hypot(*(b - a))
+        s = np.array([-d[1], d[0]])
+        for off, z, sag in ((-1.05, 9.05, 0.7), (0.45, 9.05, 0.7), (1.05, 9.05, 0.7), (0.0, 6.3, 0.9)):
+            pts = []
+            for i in range(6):
+                f = i / 5
+                q = a + (b - a) * f + s * off
+                pts.append(np.array((q[0], q[1], CURB + z - sag * 4 * f * (1 - f))))
+            for p, q in zip(pts, pts[1:]):
+                e = np.array((*(s * 0.018), 0.018))  # a thin ribbon, tilted so it shows from below and from the side
+                r.face([tuple(p - e), tuple(q - e), tuple(q + e), tuple(p + e)], [(0, 0)] * 4, "Wire")
+
+    n = 0
+    for l, w, k in roads:
+        if w < 8 or l.length < 40:
+            continue
+        big = k in ("trunk", "prim")
+        if not big and not limits.buffer(-30).contains(l.centroid):
+            continue
+        t, last = 9.0, None
+        while t < l.length - 4:
             p, q = np.array(l.interpolate(t).coords[0]), np.array(l.interpolate(t + 1).coords[0])
             d = (q - p) / max(np.hypot(*(q - p)), 1e-6)
-            e = p + np.array([d[1], -d[0]]) * (w / 2 + 1.0)
-            if not CORE.contains(Point(e)) and not pave.contains(Point(e)):
-                SPOTS.append(("UtilityPole", e[0], e[1], CURB, math.degrees(math.atan2(d[1], d[0])) + 90, 1, 1, 1))
-            t += 46
-    sx, sy = M["marks"]["courthouse"]  # the shady courthouse square
-    for _ in range(46):
-        add(sx + rnd.uniform(18, 74), sy + rnd.uniform(-52, 26), 0.25, 0.9, 1.4)
+            e = p + np.array([d[1], -d[0]]) * (w / 2 + (3.2 if big else 1.0))
+            if free(*e):
+                face = math.degrees(math.atan2(d[1], d[0])) + 90  # +X points at the road
+                SPOTS.append(("PowerPoleLight" if n % 3 == 0 and not big else "PowerPole", e[0], e[1], CURB, face, 1, 1, 1))
+                n += 1
+                if last is not None and np.hypot(*(e - last)) < 62:
+                    span(last, e)
+                last = e
+            else:
+                last = None
+            f = p + np.array([-d[1], d[0]]) * (w / 2 + 1.6)
+            if big and free(*f):
+                SPOTS.append(("HighwayLight", f[0], f[1], CURB, math.degrees(math.atan2(d[1], d[0])) - 90, 1, 1, 1))
+            elif not big and n % 4 == 1 and central.contains(Point(f)) and free(*f):
+                SPOTS.append(("Hydrant", f[0], f[1], CURB, 0, 1, 1, 1))
+            t += 48 if big else 42
+    for (i, j), r in wires.items():
+        ax, ay = limits.bounds[0] + i * CHUNK, limits.bounds[1] + j * CHUNK
+        r.done(KIT, (ax, ay))
+        put(r.name, ax, ay)
+
+    lamps = []
+    for x, y, t, _ in stalls:
+        x, y = x + math.cos(t) * 1.35, y + math.sin(t) * 1.35
+        if all((x - a) ** 2 + (y - b) ** 2 > 36 ** 2 for a, b in lamps):
+            lamps.append((x, y))
+            SPOTS.append(("LotLight", x, y, CURB, math.degrees(t) + 90, 1, 1, 1))
+
+    for x, y in M["gas"]:
+        SPOTS.append(("GasCanopy", x, y, CURB if not pave.contains(Point(x, y)) else 0.0, 0, 1, 1, 1))
+        SOLID.extend((x + dx - 1.5, x + dx + 1.5, y - 0.6, y + 0.6, 0, 2) for dx in (-5, 0, 5))
+    main = [(l, w) for l, w, k in roads if k in ("trunk", "prim")]
+    placed = []
+
+    def sign(name, g, gap=26):
+        c = g.centroid
+        l, w = min(main, key=lambda q: q[0].distance(c))
+        if l.distance(g) > 85:
+            return
+        s = l.project(c)
+        p, q = np.array(l.interpolate(s).coords[0]), np.array(l.interpolate(min(l.length, s + 1)).coords[0])
+        d = (q - p) / max(np.hypot(*(q - p)), 1e-6)
+        m = np.array([-d[1], d[0]])
+        m = m if m.dot(np.array([c.x, c.y]) - p) > 0 else -m
+        for along in (0, 14, -14, 24, -24):
+            e = p + d * along + m * (w / 2 + 5.2)
+            if free(*e, 2.0) and all(math.dist(e, v) > gap for v in placed):
+                placed.append(e)
+                a = math.degrees(math.atan2(d[1], d[0])) - 90
+                for turn in (0, 180):  # lettering on both sides
+                    SPOTS.append((name, e[0], e[1], CURB, a + turn, 1, 1, 1))
+                return
+
+    for x, y in M["gas"]:
+        sign("GasSign", Point(x, y).buffer(4))
+    for g, kind in prints:
+        if kind in ("shop", "com", "retail", "parking") and g.area > 220:
+            sign("Sign" + rnd.choice(SIGNS)[0], g)
+    for k, dx, dy in (("courthouse", 24, 8), ("high_school", 0, -40), ("museum", 16, 8), ("hospital", 0, -50)):
+        x, y = M["marks"][k]
+        if free(x + dx, y + dy):
+            SPOTS.append(("Flagpole", x + dx, y + dy, CURB, 0, 1, 1, 1))
+    print(n, "power poles,", len(lamps), "lot lights,", len(placed), "road signs")
 
 
 def park_cars(roads):

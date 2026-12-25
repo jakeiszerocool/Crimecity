@@ -92,7 +92,7 @@ ATownTestBlock::ATownTestBlock()
 
 	UDirectionalLightComponent* Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
 	Sun->SetupAttachment(RootComponent);
-	Sun->SetRelativeRotation(FRotator(-29.f, 29.f, 0.f)); // a summer evening, low in the northwest
+	Sun->SetRelativeRotation(FRotator(-40.f, 29.f, 0.f)); // a summer afternoon
 	Sun->SetMobility(EComponentMobility::Movable);
 	Sun->SetIntensity(8.f);
 	Sun->bAtmosphereSunLight = true;
@@ -154,9 +154,14 @@ void ATownTestBlock::BeginPlay()
 		Art->SetStaticMesh(Mesh);
 		// Downtown has its own collision boxes. Lawns, houses and the wider town use their real shape.
 		const bool bSolid = Name.StartsWith(TEXT("SM_Ground")) || Name.StartsWith(TEXT("SM_Blocks")) || Name.StartsWith(TEXT("SM_House"))
-			|| Name.StartsWith(TEXT("SM_Garage")) || Name.StartsWith(TEXT("SM_Car")) || Name == TEXT("SM_UtilityPole") || Name == TEXT("SM_WaterTower") || Name == TEXT("SM_FarmStore");
+			|| Name.StartsWith(TEXT("SM_Garage")) || Name.StartsWith(TEXT("SM_Car")) || Name.StartsWith(TEXT("SM_PowerPole")) || Name == TEXT("SM_UtilityPole") || Name == TEXT("SM_WaterTower") || Name == TEXT("SM_FarmStore");
 		Art->SetCollisionEnabled(bSolid ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
-		if (Name == TEXT("SM_Tree") || Name == TEXT("SM_Pine")) { Art->SetCullDistances(60000, 90000); }
+		// Small things vanish first, trees last.
+		const bool bPlant = Name.StartsWith(TEXT("SM_Tree")) || Name.EndsWith(TEXT("Pine"));
+		const bool bSmall = Name == TEXT("SM_Shrub") || Name == TEXT("SM_Mailbox") || Name == TEXT("SM_TrashCart") || Name == TEXT("SM_Hydrant");
+		if (bPlant) { Art->SetCullDistances(60000, 90000); }
+		if (bSmall) { Art->SetCullDistances(9000, 14000); }
+		if (Name.StartsWith(TEXT("SM_Wires"))) { Art->SetCastShadow(false); }
 		Art->SetupAttachment(RootComponent);
 		Art->RegisterComponent();
 		Art->AddInstances(Place.Value, false);

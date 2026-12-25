@@ -7,6 +7,7 @@ The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from E
 | ![Main street](Previews/main_street.jpg) | ![Neighborhood](Previews/neighborhood.jpg) |
 | ![Courthouse](Previews/courthouse.jpg) | ![From above](Previews/from_above.jpg) |
 | ![Farm store](Previews/farm_store.jpg) | ![US 45 and Highway 64](Previews/highway_45.jpg) |
+| ![Gas station](Previews/gas_station.jpg) | ![Lake](Previews/lake.jpg) |
 
 These are Blender renders. The game will look different until its lighting is tuned.
 
@@ -25,9 +26,10 @@ The brick lodge at 737 5th Avenue is included even though the real one came down
 
 ## Licenses
 
-- The models, textures and scripts were made from scratch for this project and are MIT.
+- The models and scripts were made from scratch for this project and are MIT.
+- Most surfaces and all leaves come from **public-domain (CC0) scans** by [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com). `Source/scan_textures.py` lists each one. No credit is required, but they earned it.
 - The map data is **(c) OpenStreetMap contributors**, under the [Open Database License](https://www.openstreetmap.org/copyright). That covers `Source/antigo_map.json` and the positions taken from it in `CityKitLayout.inl` and `CityKitSolid.inl`. Keep the credit in the game, and share changes to the map data under the same license.
-- Street-level photos were only looked at for reference. Nothing was traced or copied from them.
+- Street View was only looked at, to see which materials and roadside things the real town has. No picture, texture or measurement comes from it. Please keep it that way: Google's terms don't allow copying from it.
 
 ## Put it in the game
 
@@ -44,12 +46,14 @@ You need Python 3.13. Units are meters: x is east, y is north, and 0,0 is the co
 ```
 pip install bpy==5.3.1 numpy opencv-python-headless shapely
 python Art/Source/make_textures.py
+python Art/Source/scan_textures.py
 python Art/Source/build_kit.py main_street
 ```
 
 | File | Makes |
 | --- | --- |
-| `make_textures.py` | Every texture |
+| `make_textures.py` | The hand-made textures: shop floor, product labels, plaster, wood |
+| `scan_textures.py` | The real-world surfaces: brick, siding, shingles, asphalt, concrete, grass, gravel, bark, leaves |
 | `antigo.py` | The two hand-built blocks of 5th Avenue |
 | `antigo_town.py` | The rest of town |
 | `build_kit.py` | The store and props, then the export and previews. Its `VIEWS` list has the camera names |
@@ -59,7 +63,7 @@ python Art/Source/build_kit.py main_street
 ## Wanted next
 
 - People: bodies, clothes and animation (the NPCs are still cylinders)
-- A drivable car, and better parked ones
+- A drivable car
 - The motel, sales center and home plot
 - Schools, churches and the hospital by hand: they're plain blocks now
 - Insides for more 5th Avenue buildings
