@@ -16,7 +16,7 @@ unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
 
 # Walk on the real ground and bump into the real houses, not into rough boxes around them.
 for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):
-    if str(asset.asset_name).startswith(("SM_Ground", "SM_Blocks", "SM_House", "SM_Garage", "SM_Car", "SM_UtilityPole", "SM_WaterTower")):
+    if str(asset.asset_name).startswith(("SM_Ground", "SM_Blocks", "SM_House", "SM_Garage", "SM_Car", "SM_UtilityPole", "SM_WaterTower", "SM_FarmStore")):
         body = asset.get_asset().get_editor_property("body_setup")
         if body:
             body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)

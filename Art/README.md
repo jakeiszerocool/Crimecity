@@ -1,11 +1,12 @@
 # Crimecity art
 
-The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from Edison to Superior is built by hand; the rest of town is generated from map data.
+The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from Edison to Superior is built by hand; the rest of town is generated from map data. The map runs from Forrest Avenue north to the farm store on US 45, and from Western Avenue east to Eastview Drive.
 
 | Main street | Neighborhood |
 | --- | --- |
 | ![Main street](Previews/main_street.jpg) | ![Neighborhood](Previews/neighborhood.jpg) |
 | ![Courthouse](Previews/courthouse.jpg) | ![From above](Previews/from_above.jpg) |
+| ![Farm store](Previews/farm_store.jpg) | ![US 45 and Highway 64](Previews/highway_45.jpg) |
 
 These are Blender renders. The game will look different until its lighting is tuned.
 
@@ -17,6 +18,7 @@ These are Blender renders. The game will look different until its lighting is tu
 | Roads, water, parks | Traced from OpenStreetMap | Sidewalks, curbs, exact widths |
 | Larger buildings | Mapped outlines | Height, walls, windows, roofs |
 | Courthouse, museum, water tower | Position and general look | Details |
+| Big stores on US 45 and Highway 64 | Mapped outlines and parking lots | Fronts, names, colors |
 | Houses, trees, cars, poles | Some house positions | Everything else. No house copies a real home |
 
 The brick lodge at 737 5th Avenue is included even though the real one came down in 2026.

@@ -381,6 +381,36 @@ def landmarks(Part):
     p.box(0, 0.6, 7.7, 7.74, 19.55, 19.65, "PaintBlack")
     p.done()
 
+    p = Part("FarmStore")  # the big farm and home store at the north end of town. Front faces +Y
+    a, b = 76.5, 46.5
+    p.box(-a, a, -b, b, 0, 8.6, "PaleTan")
+    p.box(-a - 0.08, a + 0.08, -b - 0.08, b + 0.08, 0, 1.2, "StoneTan")
+    p.box(-a - 0.15, a + 0.15, -b - 0.15, b + 0.15, 8.6, 9.0, "PaintGreen")
+    p.box(-a, a, b, b + 0.1, 6.4, 7.6, "PaintGreen")
+    p.box(-13, 13, b - 4, b + 3.5, 0, 9.4, "BrickRed")  # barn-shaped entrance
+    profile(p, [(-14, 9.4), (14, 9.4), (9.5, 13.4), (0, 16.2), (-9.5, 13.4)], b - 4, b + 3.5, "BrickRed")
+    for x0, z0, x1, z1 in ((-14.6, 9.0, -9.5, 13.6), (-9.5, 13.6, 0, 16.4), (0, 16.4, 9.5, 13.6), (9.5, 13.6, 14.6, 9.0)):
+        quad(p, [(x0, b - 4.4, z0), (x0, b + 4.2, z0), (x1, b + 4.2, z1), (x1, b - 4.4, z1)][::-1], "RoofDark", 0.25)
+    p.box(-6.6, 6.6, b + 3.5, b + 3.56, 0, 3.9, "PaintWhite")
+    for x in (-5, -2.5, 0, 2.5, 5):
+        p.box(x - 1.1, x + 1.1, b + 3.56, b + 3.6, 0.05, 3.6, "PaneDark")
+    p.text("NORTHWOODS", 0, b + 3.52, 10.6, 2.0, "PaintWhite", 0.12)
+    p.text("FARM & HOME", 0, b + 3.52, 7.6, 1.7, "PaintWhite", 0.12)
+    p.text("TIRES & AUTO", 48, b + 0.12, 4.9, 1.2, "PaintNavy", 0.06)
+    for x in (36, 42, 48, 54, 60):
+        p.box(x - 2, x + 2, b, b + 0.08, 0.05, 3.9, "MetalSteel")
+    p.text("GARDEN CENTER", -50, b + 0.12, 4.9, 1.2, "PaintNavy", 0.06)
+    for x in range(-68, -31, 4):  # fenced yard
+        p.box(x - 0.08, x + 0.08, b + 9.9, b + 10.06, 0, 3.0, "MetalDark")
+    for z in (0.3, 1.2, 2.1, 3.0):
+        p.box(-68, -32, b + 9.95, b + 10.01, z - 0.03, z + 0.03, "MetalDark")
+    for i, x in enumerate((-64, -59, -54, -49, -44, -39)):
+        p.box(x - 1.6, x + 1.6, b + 3, b + 7, 0, 0.9, ("Wood", "PaintGreen")[i % 2])
+    for x in (-60, -30, 25, 55):
+        for y in (-25, 5, 25):
+            p.box(x - 2, x + 2, y - 1.4, y + 1.4, 8.6, 10.2, "MetalSteel")
+    p.done()
+
 
 # ---------- the town ----------
 def simple(g, lo=0.4):
@@ -418,9 +448,8 @@ def town(Part, KIT, MATS, put):
     middle = box(EDGE_W, -48, EDGE_E, 58)
     prints = [(tidy(g), k) for g, k in prints if g.geom_type == "Polygon"]
     prints = [(g, k) for g, k in prints if g.geom_type == "Polygon" and g.area > 14 and g.intersection(middle).area < 0.25 * g.area]
-    everything = unary_union([Point(q).buffer(1) for r in M["roads"] for q in r["p"]] + [g for g, _ in prints])
-    x0, y0, x1, y1 = everything.bounds
-    limits = box(x0 - 60, y0 - 60, x1 + 60, y1 + 60)
+    limits = box(*M["edges"])  # Western Ave, Forrest Ave, Eastview Dr and the farm store on US 45, plus a little
+    stalls = parking(land, prints, pave)
 
     walks = []
     central = box(-1000, -900, 1250, 1050)
@@ -436,6 +465,11 @@ def town(Part, KIT, MATS, put):
     taken = unary_union([pave.buffer(0.18), walks, CORE, water])
     nx, ny = int((limits.bounds[2] - limits.bounds[0]) // CHUNK) + 1, int((limits.bounds[3] - limits.bounds[1]) // CHUNK) + 1
     layers = {k: (g.buffer(1.6).buffer(-0.4) if k in ("lot", "shop", "works") else g).simplify(0.4) for k, g in land.items()}
+    # Outside downtown, only the ground around a building is paved. The rest of the lot is grass.
+    downtown = box(-420, -330, 420, 330)
+    for k, reach in (("shop", 17), ("works", 15)):
+        yards = unary_union([g.buffer(reach, join_style="mitre") for g, _ in prints if g.area > 90 and layers[k].intersects(g)])
+        layers[k] = layers[k].intersection(unary_union([yards, downtown]).buffer(7, join_style="mitre").buffer(-7, join_style="mitre")).buffer(0)
     lawn = unary_union([Point(M["marks"][k]).buffer(r) for k, r in LAWNS.items()])
     for k in ("shop", "works"):
         layers[k] = layers[k].difference(lawn)
@@ -483,6 +517,11 @@ def town(Part, KIT, MATS, put):
                             r.wall(a, b, 0, CURB + 0.01, "Concrete")
                             r.wall(b, a, 0, CURB + 0.01, "Concrete")
             stripes(r, roads, cell)
+            for x, y, t, _ in stalls:
+                if ax <= x < ax + CHUNK and ay <= y < ay + CHUNK:
+                    along, over = np.array([math.cos(t), math.sin(t)]), np.array([-math.sin(t), math.cos(t)])
+                    m = np.array([x, y]) + along * 1.35
+                    r.face([(*(m + along * a + over * b), CURB + 0.012) for a, b in ((-0.05, -2.6), (0.05, -2.6), (0.05, 2.6), (-0.05, 2.6))], [(0, 0)] * 4, "PaintWhite")
             if r.f:
                 r.done(KIT, (ax, ay))
                 put(r.name, ax, ay)
@@ -493,12 +532,41 @@ def town(Part, KIT, MATS, put):
     houses = fill_homes(M, roads, prints, pave, land)
     plant(land, roads, prints, houses, pave, walks, limits, M)
     park_cars(roads)
+    for x, y, t, busy in stalls:
+        if rnd.random() < busy:
+            SPOTS.append((rnd.choice(CARS), x, y, CURB, math.degrees(t) + rnd.choice((0, 180)) + rnd.uniform(-2, 2), 1, 1, 1))
     for name, (x, y), yaw in (("WaterTower", M["marks"]["water_tower"], 20),):
         put(name, x, y, CURB, yaw)
     print(big, "larger buildings,", len(houses), "houses,", len(SPOTS), "repeated things")
 
 
 EDGE_W, EDGE_E = -181.0, 147.0
+
+
+def parking(land, prints, pave):
+    """Stalls in the bigger mapped parking lots: (x, y, angle along the row, how busy)."""
+    out = []
+    blocked = prep(unary_union([g.buffer(2.5) for g, _ in prints] + [pave.buffer(0.6), CORE]))
+    shops = unary_union([g for g, k in prints if g.area > 1800 and k in ("shop", "com", "retail", "parking")])
+    for g in getattr(land.get("lot"), "geoms", []):
+        if g.area < 900:
+            continue
+        rect = np.array(g.minimum_rotated_rectangle.exterior.coords)[:4]
+        a, b = rect[1] - rect[0], rect[2] - rect[1]
+        if np.hypot(*a) < np.hypot(*b):
+            rect, a, b = np.roll(rect, -1, 0), b, -a
+        L, W = np.hypot(*a), np.hypot(*b)
+        a, b, t = a / L, b / W, math.atan2(a[1], a[0])
+        inner = prep(g.buffer(-1.0))
+        rows = [v + o for v in np.arange(3.6, W, 17.0) for o in (0, 5.4)]
+        for v in rows:
+            for u in np.arange(2.0, L, 2.7):
+                c = rect[0] + a * u + b * v
+                spot = Polygon([c + a * p * 1.3 + b * q * 2.6 for p, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+                if inner.contains(spot) and not blocked.intersects(spot):
+                    out.append((c[0], c[1], t, 0.34 if not shops.is_empty and shops.distance(Point(c)) < 70 else 0.14))
+    print(len(out), "parking stalls")
+    return out
 
 
 def on_seam(a, b, cell):
@@ -547,7 +615,8 @@ def place_buildings(prints, land, roads, M, KIT, MATS, put, limits):
     lines = [l for l, _, _ in roads]
     tree = STRtree(lines)
     chunks, n = {}, 0
-    special = {"courthouse": ("Courthouse", None), "museum": ("Museum", 0)}
+    special = {"courthouse": ("Courthouse", -90), "museum": ("Museum", -90), "farm_store": ("FarmStore", 83)}
+    lots = [q for q in getattr(land.get("lot"), "geoms", []) if q.area > 900]
     done = set()
     for g, kind in prints:
         c = g.centroid
@@ -557,8 +626,9 @@ def place_buildings(prints, land, roads, M, KIT, MATS, put, limits):
             if hit not in done:
                 done.add(hit)
                 x, y = M["marks"][hit]
-                put(special[hit][0], x, y, CURB, -90)
-                SOLID.append((x - 12, x + 12, y - 12, y + 12, 0, 13))
+                put(special[hit][0], x, y, CURB, special[hit][1])
+                if hit != "farm_store":  # that one collides with its real shape
+                    SOLID.append((x - 12, x + 12, y - 12, y + 12, 0, 13))
             continue
         rect = np.array(g.minimum_rotated_rectangle.exterior.coords)[:4]
         e = [math.dist(rect[0], rect[1]), math.dist(rect[1], rect[2])]
@@ -578,6 +648,9 @@ def place_buildings(prints, land, roads, M, KIT, MATS, put, limits):
         n += 1
         i, j = int((c.x - limits.bounds[0]) // CHUNK), int((c.y - limits.bounds[1]) // CHUNK)
         r = chunks.setdefault((i, j), Raw(f"Blocks_{i}_{j}", MATS))
+        if g.area > 1800 and kind in ("shop", "com", "retail", "parking") and lots:  # big stores face their parking lot
+            q = min(lots, key=lambda v: v.distance(g)).centroid
+            toward, kind = math.degrees(math.atan2(q.y - c.y, q.x - c.x)), "bigbox"
         extrude(r, g, kind, toward)
         a = g.bounds
         SOLID.append((a[0], a[2], a[1], a[3], 0, 5)) if g.area > 0.8 * (a[2] - a[0]) * (a[3] - a[1]) else None
@@ -599,7 +672,9 @@ def extrude(r, g, kind, toward):
     big = g.area
     shop = kind in ("com", "retail", "shop")
     works = kind in ("ind", "power", "works")
-    if kind == "church":
+    if kind == "bigbox":
+        h, wall, floors = rnd.choice((7.5, 8.5)), rnd.choice(("StuccoCream", "PaleTan", "PaleTaupe", "PaleCream")), 1
+    elif kind == "church":
         h, wall, floors = 7.5, rnd.choice(("BrickRed", "PaleTan", "StoneTan")), 1
     elif kind == "school":
         h, wall, floors = (8.5 if big > 1500 else 5), rnd.choice(("PaleTan", "BrickRed", "PaleTaupe")), 2 if big > 1500 else 1
@@ -634,6 +709,21 @@ def extrude(r, g, kind, toward):
             r.wall(at(s - w / 2 - 0.09), at(s + w / 2 + 0.09), z0 - 0.09, z1 + 0.09, frame, 0.03)
             r.wall(at(s - w / 2), at(s + w / 2), z0, z1, mat, 0.05)
 
+        if kind == "bigbox":
+            r.wall(a, b, 0, 1.1, "StoneTan", 0.06)
+            if front and L > 24:
+                r.wall(a, b, h - 2.2, h - 1.0, band, 0.08)
+                m = L / 2
+                r.wall(at(m - 9), at(m + 9), 0, h + 1.8, "StoneTan", 0.5)  # entrance
+                r.wall(at(m + 9), at(m - 9), h - 0.5, h + 1.8, "StoneTan", 0.0)
+                r.wall(at(m - 7), at(m + 7), h - 2.4, h + 0.8, band, 0.56)
+                for i in range(6):
+                    s = m + (i - 2.5) * 2.4
+                    r.wall(at(s - 1.1), at(s + 1.1), 0.05, 3.1, "PaneDark", 0.56)
+            elif L > 24:
+                for i in range(int(L // 26)):
+                    opening(L * (i + 0.5) / int(L // 26), 3.4, 0.1, 3.8, "MetalSteel", "MetalDark")
+            continue
         if works:
             if front:
                 k = max(1, int(L // 9))
@@ -738,7 +828,8 @@ def plant(land, roads, prints, houses, pave, walks, limits, M):
     solid = [g.buffer(3) for g, _ in prints] + [Point(x, y).buffer(max(a, b) * 0.62) for x, y, _, a, b in houses] + [CORE]
     tree = STRtree(solid)
     pp, wp = prep(pave.buffer(1.2)), prep(land.get("water", MultiPolygon()).buffer(1.5))
-    lots = prep(unary_union([land[k] for k in ("lot", "shop", "pitch") if k in land]))
+    lots = prep(unary_union([land[k] for k in ("lot", "pitch") if k in land] + [land["shop"].intersection(box(-430, -340, 430, 340))]))
+    near_road = prep(pave.buffer(110))
 
     def add(x, y, spruce, lo=0.7, hi=1.25):
         q = Point(x, y)
@@ -752,8 +843,16 @@ def plant(land, roads, prints, houses, pave, walks, limits, M):
         inside = prep(g)
         for _ in range(int((c - a) * (d - b) / 190)):
             x, y = rnd.uniform(a, c), rnd.uniform(b, d)
-            if inside.contains(Point(x, y)):
+            if inside.contains(Point(x, y)) and (near_road.contains(Point(x, y)) or rnd.random() < 0.4):  # thinner where nobody goes
                 add(x, y, 0.42, 0.8, 1.5)
+    open_ground = unary_union([land[k] for k in ("shop", "works") if k in land])  # loose clumps on business land
+    a, b, c, d = open_ground.bounds
+    inside, paved = prep(open_ground), prep(unary_union([g.buffer(19) for g, _ in prints]))
+    for _ in range(int((c - a) * (d - b) / 5200)):
+        x, y = rnd.uniform(a, c), rnd.uniform(b, d)
+        if inside.contains(Point(x, y)) and not paved.contains(Point(x, y)) and not (abs(x) < 430 and abs(y) < 340):
+            for _ in range(rnd.randint(1, 6)):
+                add(x + rnd.gauss(0, 9), y + rnd.gauss(0, 9), 0.5, 0.6, 1.2)
     for x, y, yaw, hd, hw in houses:
         t = math.radians(yaw + 90)
         f, s = np.array([math.cos(t), math.sin(t)]), np.array([-math.sin(t), math.cos(t)])

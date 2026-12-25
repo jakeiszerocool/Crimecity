@@ -69,7 +69,7 @@ ATownTestBlock::ATownTestBlock()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent->SetMobility(EComponentMobility::Static);
 	// Ground and buildings, generated with the art. The town's own ground meshes add curbs and lawns once imported.
-	AddBox(TEXT("Everywhere"), FVector(0.f, 0.f, -50.f), FVector(600000.f, 600000.f, 100.f));
+	AddBox(TEXT("Everywhere"), FVector(0.f, 0.f, -50.f), FVector(800000.f, 800000.f, 100.f));
 	int32 Number = 0;
 	for (const FSolidBox& Solid : SolidBoxes)
 	{
@@ -154,7 +154,7 @@ void ATownTestBlock::BeginPlay()
 		Art->SetStaticMesh(Mesh);
 		// Downtown has its own collision boxes. Lawns, houses and the wider town use their real shape.
 		const bool bSolid = Name.StartsWith(TEXT("SM_Ground")) || Name.StartsWith(TEXT("SM_Blocks")) || Name.StartsWith(TEXT("SM_House"))
-			|| Name.StartsWith(TEXT("SM_Garage")) || Name.StartsWith(TEXT("SM_Car")) || Name == TEXT("SM_UtilityPole") || Name == TEXT("SM_WaterTower");
+			|| Name.StartsWith(TEXT("SM_Garage")) || Name.StartsWith(TEXT("SM_Car")) || Name == TEXT("SM_UtilityPole") || Name == TEXT("SM_WaterTower") || Name == TEXT("SM_FarmStore");
 		Art->SetCollisionEnabled(bSolid ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 		if (Name == TEXT("SM_Tree") || Name == TEXT("SM_Pine")) { Art->SetCullDistances(60000, 90000); }
 		Art->SetupAttachment(RootComponent);

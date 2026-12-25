@@ -571,6 +571,9 @@ VIEWS = {  # camera position, look-at, lens, exposure
     "lake": ((330, 60, 40), (560, 210, 0), 24, 0.0),
     "museum": ((133, -268, 1.8), (98, -268, 5), 24, 0.0),
     "courthouse": ((-52, 366, 2), (-98, 390, 9), 24, 0.3),
+    "farm_store": ((455, 3020, 7), (570, 3037, 7), 24, 0.2),
+    "highway_45": ((235, 1880, 190), (560, 2700, 0), 24, 0.0),
+    "whole_town": ((-900, -3300, 2700), (-100, 560, 0), 25, 0.0),
     "inside": ((0.25, -8.75, 1.8), (-0.75, -13.2, 1.2), 19, 1.2),
 }
 
@@ -582,7 +585,7 @@ def render(view, width=1600, samples=64):
         bpy.data.objects.remove(o)
     cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
     scene.collection.objects.link(cam)
-    cam.location, cam.data.lens = pos, lens
+    cam.location, cam.data.lens, cam.data.clip_end = pos, lens, 12000
     cam.rotation_euler = (Vector(at) - Vector(pos)).to_track_quat("-Z", "Y").to_euler()
     scene.camera = cam
     sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
