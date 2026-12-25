@@ -18,6 +18,7 @@ from mathutils import Matrix, Vector, noise
 import antigo
 import antigo_civic
 import antigo_parks
+import antigo_stores
 import antigo_town
 import antigo_works
 
@@ -609,6 +610,11 @@ VIEWS = {  # camera position, look-at, lens, exposure
     "library": ((-33, 72, 2.2), (0, 95, 4), 20, 0.0),
     "post_office": ((-33, -139, 2.2), (-5, -126, 4), 22, 0.0),
     "fairgrounds": ((585, 1412, 14), (632, 1500, 3), 20, 0.0),
+    "value_barn": ((1395, 2362, 9), (1355, 2290, 4), 22, 0.0),
+    "plaza": ((640, 2375, 9), (595, 2308, 3), 20, 0.0),
+    "outfitter": ((468, 2922, 5), (512, 2899, 4), 20, 0.0),
+    "bowling": ((562, 1222, 5), (537, 1261, 4), 20, 0.0),
+    "crossroads": ((882, 2415, 8), (912, 2446, 0), 22, 0.0),
     "motel": ((1177, 2262, 3.0), (1132, 2222, 3.6), 22, 0.0),
     "lake_park": ((728, 230, 3.5), (712, 185, 0.5), 20, 0.0),
     "picnic_shelter": ((410, 680, 4), (380, 706, 2), 20, 0.0),
@@ -713,9 +719,10 @@ if __name__ == "__main__":
     antigo_town.town(Part, KIT, MATS, put)  # first, because downtown uses its trees
     antigo_civic.build(Part, put, KIT, MATS)
     antigo_works.build(antigo_civic.site_class(Part), put)
+    antigo_stores.build(antigo_civic.site_class(Part), put)
     antigo_parks.build(antigo_civic.site_class(Part), put)
     antigo.furniture(Part, put)
-    for name, x, y, z, yaw, a, b, c in antigo_town.SPOTS:
+    for name, x, y, z, yaw, a, b, c in antigo_civic.tidy_spots(antigo_town.SPOTS):  # last, once every building has said what to keep clear
         put(name, x, y, z, yaw, (a, b, c))
     export()
     glow_through()

@@ -21,6 +21,8 @@ from shapely.strtree import STRtree
 import antigo
 import antigo_civic
 import antigo_parks
+import antigo_stores
+import antigo_streets
 import antigo_works
 from antigo import CURB, CURB_N, CURB_S, EAST, SOLID, WEST, arch, profile, quad, window
 
@@ -690,6 +692,7 @@ def town(Part, KIT, MATS, put):
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "antigo_map.json")) as f:
         M = json.load(f)
     repeated(Part, KIT, MATS)
+    antigo_streets.things(Part)
     landmarks(Part)
     roads = [(LineString(r["p"]), road_width(r), r["k"]) for r in M["roads"] if len(r["p"]) > 1]
     pave = unary_union([l.buffer(w / 2, quad_segs=5) for l, w, _ in roads]).buffer(2.5, quad_segs=4).buffer(-2.5, quad_segs=4)
@@ -739,6 +742,8 @@ def town(Part, KIT, MATS, put):
     lawn = unary_union([Point(M["marks"][k]).buffer(r) for k, r in LAWNS.items()])
     for k in ("shop", "works"):
         layers[k] = layers[k].difference(lawn)
+    corner_spots = []
+    antigo_streets.plan(roads, pave, prints, central, limits, corner_spots)
     order = [k for k in ("pitch", "lot", "shop", "works", "yard", "forest", "farm") if k in layers]
     count = 0
     for i in range(nx):
@@ -789,6 +794,7 @@ def town(Part, KIT, MATS, put):
                             r.wall(a, b, 0, CURB + 0.01, "Concrete")
                             r.wall(b, a, 0, CURB + 0.01, "Concrete")
             stripes(r, roads, cell)
+            antigo_streets.draw(r, ax, ay, CHUNK)
             for x, y, t, _ in stalls:
                 if ax <= x < ax + CHUNK and ay <= y < ay + CHUNK:
                     along, over = np.array([math.cos(t), math.sin(t)]), np.array([-math.sin(t), math.cos(t)])
@@ -809,7 +815,9 @@ def town(Part, KIT, MATS, put):
             SPOTS.append((rnd.choice(CARS), x, y, CURB, math.degrees(t) + rnd.choice((0, 180)) + rnd.uniform(-2, 2), 1, 1, 1))
     for name, (x, y), yaw in (("WaterTower", M["marks"]["water_tower"], 20),):
         put(name, x, y, CURB, yaw)
-    SPOTS[:] = antigo_civic.tidy_spots(SPOTS)
+    posts = STRtree([Point(q[1], q[2]) for q in corner_spots])  # signs and lights win over a hydrant or tree in the same place
+    SPOTS[:] = [q for q in SPOTS if not (q[0].startswith(("Hydrant", "Tree", "Pine", "RedPine", "Shrub")) and len(posts.query(Point(q[1], q[2]), "dwithin", 0.9)))]
+    SPOTS.extend(corner_spots)
     print(big, "larger buildings,", len(houses), "houses,", len(SPOTS), "repeated things")
 
 
@@ -924,7 +932,7 @@ def place_buildings(prints, land, roads, M, KIT, MATS, put, limits):
         if g.area > 1800 and kind in ("shop", "com", "retail", "parking") and lots:  # big stores face their parking lot
             q = min(lots, key=lambda v: v.distance(g)).centroid
             toward, kind = math.degrees(math.atan2(q.y - c.y, q.x - c.x)), "bigbox"
-        if antigo_works.claims(g) or antigo_parks.claims(g) or antigo_civic.replaces(g):
+        if antigo_works.claims(g) or antigo_stores.claims(g) or antigo_parks.claims(g) or antigo_civic.replaces(g):
             kept = len(SPOTS)
             extrude(Raw("Unused", MATS), g, kind, toward)  # keeps the random numbers, and so the rest of town, the same
             del SPOTS[kept:]

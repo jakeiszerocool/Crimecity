@@ -14,6 +14,8 @@ The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from E
 | ![Library](Previews/library.jpg) | ![Post office](Previews/post_office.jpg) |
 | ![Glove works](Previews/glove_works.jpg) | ![Feed mill](Previews/feed_mill.jpg) |
 | ![Motel](Previews/motel.jpg) | ![Lake park](Previews/lake_park.jpg) |
+| ![Value Barn](Previews/value_barn.jpg) | ![Lake Country Plaza](Previews/plaza.jpg) |
+| ![The Outfitter](Previews/outfitter.jpg) | ![Crossroads](Previews/crossroads.jpg) |
 | ![Truck terminal](Previews/truck_terminal.jpg) | ![Row of shops](Previews/shop_row.jpg) |
 
 These are Blender renders. The game will look different until its lighting is tuned.
@@ -23,7 +25,7 @@ These are Blender renders. The game will look different until its lighting is tu
 | Part | Real | Made up |
 | --- | --- | --- |
 | 5th Avenue, two blocks | Building order, sizes, rough shapes and colors | Business names, signs, mural, interiors |
-| Roads, water, parks | Traced from OpenStreetMap | Sidewalks, curbs, exact widths |
+| Roads, water, parks | Traced from OpenStreetMap | Sidewalks, curbs, exact widths, and which corners have traffic lights or stop signs |
 | Larger buildings | Mapped outlines | Height, walls, windows, roofs |
 | Courthouse, museum, water tower | Position and general look | Details |
 | Hospital, schools, churches, library, post office, fairgrounds | Position, footprint and rough layout. Two churches also follow the style in public historical records | Fronts, colors, windows, heights, every name |
@@ -69,6 +71,8 @@ python Art/Source/build_kit.py main_street
 | `antigo_civic.py` | The hospital, schools, churches, library, post office, fairgrounds and playing fields |
 | `antigo_works.py` | The biggest factories, mills and warehouses, and the trucks at their docks |
 | `antigo_parks.py` | The motel, the care home, and the parks: shelters, playgrounds, courts, piers |
+| `antigo_stores.py` | Six of the biggest stores, and the bowling alley |
+| `antigo_streets.py` | Traffic lights, stop signs, crosswalks, manholes and road patches |
 | `antigo_town.py` | The rest of town, including the lists of made-up shop names |
 | `build_kit.py` | The store and props, then the export and previews. Its `VIEWS` list has the camera names |
 
