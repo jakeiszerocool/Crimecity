@@ -20,6 +20,7 @@ from shapely.strtree import STRtree
 
 import antigo
 import antigo_civic
+import antigo_parks
 import antigo_works
 from antigo import CURB, CURB_N, CURB_S, EAST, SOLID, WEST, arch, profile, quad, window
 
@@ -464,7 +465,7 @@ def repeated(Part, KIT, MATS):
     p.done()
 
 
-SIGNS = (("Motel", "PINE LAKE MOTEL", "PaintNavy"), ("Food", "SUPPER CLUB", "PaintMaroon"), ("Tires", "TIRES", "PaintRed"), ("Bank", "COUNTY BANK", "PaintGreen"), ("Pizza", "PIZZA & SUBS", "PaintRed"), ("Tools", "HARDWARE", "PaintBlue"), ("Auto", "AUTO PARTS", "PaintBlack"))
+SIGNS = (("Cafe", "COFFEE & PIE", "PaintNavy"), ("Food", "SUPPER CLUB", "PaintMaroon"), ("Tires", "TIRES", "PaintRed"), ("Bank", "COUNTY BANK", "PaintGreen"), ("Pizza", "PIZZA & SUBS", "PaintRed"), ("Tools", "HARDWARE", "PaintBlue"), ("Auto", "AUTO PARTS", "PaintBlack"))
 GAS = "NORTH STAR"
 
 
@@ -708,7 +709,7 @@ def town(Part, KIT, MATS, put):
     sx, sy = M["marks"]["courthouse"]  # the walk up to the courthouse steps
     DRIVES["Concrete"] += [strip((sx + 14, sy), (sx + 75, sy), 2.2), strip((sx + 40, sy), (sx + 75, sy + 34), 1.8), strip((sx + 40, sy), (sx + 75, sy - 34), 1.8)]
     DRIVES["Lot"] += [box(x - 15, y - 12, x + 15, y + 12) for x, y in M["gas"]]
-    for k, g in antigo_civic.walks() + antigo_works.walks():
+    for k, g in antigo_civic.walks() + antigo_works.walks() + antigo_parks.walks():
         DRIVES[k].append(g)
     drives = {k: simple(unary_union(v).difference(pave).difference(CORE)) for k, v in DRIVES.items()}
     walks = []
@@ -923,7 +924,7 @@ def place_buildings(prints, land, roads, M, KIT, MATS, put, limits):
         if g.area > 1800 and kind in ("shop", "com", "retail", "parking") and lots:  # big stores face their parking lot
             q = min(lots, key=lambda v: v.distance(g)).centroid
             toward, kind = math.degrees(math.atan2(q.y - c.y, q.x - c.x)), "bigbox"
-        if antigo_works.claims(g) or antigo_civic.replaces(g):
+        if antigo_works.claims(g) or antigo_parks.claims(g) or antigo_civic.replaces(g):
             kept = len(SPOTS)
             extrude(Raw("Unused", MATS), g, kind, toward)  # keeps the random numbers, and so the rest of town, the same
             del SPOTS[kept:]

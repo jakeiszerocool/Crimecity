@@ -17,6 +17,7 @@ from mathutils import Matrix, Vector, noise
 
 import antigo
 import antigo_civic
+import antigo_parks
 import antigo_town
 import antigo_works
 
@@ -608,6 +609,11 @@ VIEWS = {  # camera position, look-at, lens, exposure
     "library": ((-33, 72, 2.2), (0, 95, 4), 20, 0.0),
     "post_office": ((-33, -139, 2.2), (-5, -126, 4), 22, 0.0),
     "fairgrounds": ((585, 1412, 14), (632, 1500, 3), 20, 0.0),
+    "motel": ((1177, 2262, 3.0), (1132, 2222, 3.6), 22, 0.0),
+    "lake_park": ((728, 230, 3.5), (712, 185, 0.5), 20, 0.0),
+    "picnic_shelter": ((410, 680, 4), (380, 706, 2), 20, 0.0),
+    "tennis": ((-1450, -975, 9), (-1480, -930, 0), 20, 0.0),
+    "care_home": ((1608, 818, 7), (1572, 775, 2), 20, 0.0),
     "glove_works": ((440, 250, 24), (530, 345, 2), 22, 0.0),
     "feed_mill": ((-190, -675, 3), (-150, -735, 8), 22, 0.0),
     "truck_terminal": ((122, 2702, 12), (50, 2655, 0), 22, 0.0),
@@ -697,6 +703,7 @@ if __name__ == "__main__":
     antigo.materials(textured, plain)
     antigo_town.materials(textured, plain, leafy)
     antigo_civic.materials(textured, plain)
+    antigo_parks.materials(textured, plain)
     MATS["Wire"][0].use_backface_culling = False
     store()
     props()
@@ -706,6 +713,7 @@ if __name__ == "__main__":
     antigo_town.town(Part, KIT, MATS, put)  # first, because downtown uses its trees
     antigo_civic.build(Part, put, KIT, MATS)
     antigo_works.build(antigo_civic.site_class(Part), put)
+    antigo_parks.build(antigo_civic.site_class(Part), put)
     antigo.furniture(Part, put)
     for name, x, y, z, yaw, a, b, c in antigo_town.SPOTS:
         put(name, x, y, z, yaw, (a, b, c))

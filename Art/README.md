@@ -13,6 +13,7 @@ The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from E
 | ![Middle school](Previews/middle_school.jpg) | ![Stadium](Previews/stadium.jpg) |
 | ![Library](Previews/library.jpg) | ![Post office](Previews/post_office.jpg) |
 | ![Glove works](Previews/glove_works.jpg) | ![Feed mill](Previews/feed_mill.jpg) |
+| ![Motel](Previews/motel.jpg) | ![Lake park](Previews/lake_park.jpg) |
 | ![Truck terminal](Previews/truck_terminal.jpg) | ![Row of shops](Previews/shop_row.jpg) |
 
 These are Blender renders. The game will look different until its lighting is tuned.
@@ -27,7 +28,8 @@ These are Blender renders. The game will look different until its lighting is tu
 | Courthouse, museum, water tower | Position and general look | Details |
 | Hospital, schools, churches, library, post office, fairgrounds | Position, footprint and rough layout. Two churches also follow the style in public historical records | Fronts, colors, windows, heights, every name |
 | The 11 biggest factories and warehouses | Mapped outlines | What they make, names, fronts, stacks, tanks, trucks |
-| Stadium and ball fields | Position | Layout, stands, team name |
+| Stadium, ball fields, courts and picnic shelters | Position | Layout, stands, team name, playgrounds, piers, gazebo |
+| Motel, care home | Mapped outline or position | Everything else, including which building is the motel |
 | Big stores on US 45 and Highway 64 | Mapped outlines and parking lots | Fronts, names, colors |
 | Houses, trees, cars, poles | Some house positions | Everything else. No house copies a real home |
 
@@ -66,6 +68,7 @@ python Art/Source/build_kit.py main_street
 | `antigo.py` | The two hand-built blocks of 5th Avenue |
 | `antigo_civic.py` | The hospital, schools, churches, library, post office, fairgrounds and playing fields |
 | `antigo_works.py` | The biggest factories, mills and warehouses, and the trucks at their docks |
+| `antigo_parks.py` | The motel, the care home, and the parks: shelters, playgrounds, courts, piers |
 | `antigo_town.py` | The rest of town, including the lists of made-up shop names |
 | `build_kit.py` | The store and props, then the export and previews. Its `VIEWS` list has the camera names |
 
@@ -75,6 +78,6 @@ python Art/Source/build_kit.py main_street
 
 - People: bodies, clothes and animation (the NPCs are still cylinders)
 - A drivable car
-- The motel, sales center and home plot
+- The sales center, the home plot, and rooms inside the motel
 - Insides for more 5th Avenue buildings
 - Dirt decals, litter, night lighting
