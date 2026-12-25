@@ -6,7 +6,7 @@ namespace Town
 {
 struct WorldEvent
 {
-	enum class Kind { Crackdown, Revenge, JobOffer };
+	enum class Kind { Crackdown, Revenge, JobOffer, GoalReached };
 	Kind What = Kind::JobOffer;
 	PersonId Who = Nobody;    // NPC who acts
 	PersonId Against = Nobody;
@@ -50,10 +50,29 @@ public:
 	bool Direct(WorldEvent& Out);
 
 	// Money
-	void PickUpLoot(PersonId PlayerId, int Value);
+	int PickUpLoot(PersonId PlayerId, int Value); // crew in the city help carry more; returns the amount
 	int Extract(PersonId PlayerId);              // carried -> stashed, returns the amount
 	int LoseCarried(PersonId PlayerId);          // death
 	int Arrest(PersonId PlayerId, int JailHours); // arrest
+
+	// Growing: skills improve by using them.
+	int SkillLevel(PersonId PlayerId, Skill What) const; // 0..5
+	int PunchDamage(PersonId PlayerId) const;
+	float SightFactor(PersonId PlayerId) const;          // how far away people notice this player, 1 is normal
+	int WantedLevel(PersonId PlayerId) const;            // 0..3, only from what living cops know
+	std::string Reputation(PersonId PlayerId) const;
+
+	// Dealings. Each returns the line to show the player. The caller checks distance.
+	std::string DoBusiness(PersonId PlayerId, PersonId NpcId); // hand over, collect pay, accept, or ask for work
+	std::string GetToKnow(PersonId PlayerId, PersonId NpcId);
+	std::string Pressure(PersonId PlayerId, PersonId NpcId);   // bribe a cop who is after you, or use a secret
+	std::string Recruit(PersonId PlayerId, PersonId NpcId);    // hire, or let go
+	const std::vector<Gig>& Gigs() const { return OpenGigs; }
+	int CrewSize(PersonId PlayerId) const;
+	int CrewLimit(PersonId PlayerId) const;
+
+	std::string StatusText(PersonId PlayerId) const;           // a few lines for the screen
+	std::vector<std::string> TakeMessages(PersonId PlayerId);  // news for this player since the last call
 
 	std::string Save() const;
 	bool Load(const std::string& Text);
@@ -61,12 +80,25 @@ public:
 private:
 	void Learn(Npc& Who, const Memory& What);
 	void Feel(Npc& Who, const Memory& What);
+	bool IsHotLead(const Memory& Known, PersonId About) const;
+	bool WillDeal(PersonId NpcId, PersonId PlayerId) const;
+	void Shift(Npc& Who, PersonId About, float Trust, float Fear, float Respect);
+	void Practise(PersonId PlayerId, Skill What, int Amount);
+	void Tell(PersonId PlayerId, const std::string& Text);
+	bool Pay(Player& Who, int Amount); // pocket first, then the stash
+	void CheckGigs(Deed What, PersonId Actor, PersonId Target);
+	bool MakeOffer(PersonId PlayerId, Npc& Giver);
+	void UpdateGigs();
+	void UpdateCrew();
 	float Roll(); // 0..1, same sequence for the same seed
 
 	std::vector<Npc> People;
 	std::vector<Player> Humans;
 	std::vector<TruthEvent> Log;
+	std::vector<Gig> OpenGigs;
+	std::map<PersonId, std::vector<std::string>> Messages; // shown once, not saved
 	int NextId = 1;
+	int NextGigId = 1;
 	int Clock = 8;
 	int LastDirectedEvent = 0;
 	int LastDirectedHour = 0;

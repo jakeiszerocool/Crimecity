@@ -16,6 +16,7 @@ const char* const DeedNames[] = {"was kind to", "insulted", "threatened", "robbe
 const char* const RoleNames[] = {"civilian", "store clerk", "cop", "gangster"};
 const char* const NeedNames[] = {"money", "safety", "food", "company"};
 const char* const ReactionNames[] = {"normal", "friendly", "refuses to deal", "flees", "fights", "tries to arrest"};
+const char* const SkillNames[] = {"muscle", "sneaking", "charm"};
 
 // How a deed feels to the person it was done to: trust, fear, respect.
 const Opinion DeedImpact[] = {
@@ -54,6 +55,19 @@ std::vector<std::string> Split(const std::string& Text, char Mark)
 int Int(const std::string& Text) { return std::atoi(Text.c_str()); }
 float Real(const std::string& Text) { return static_cast<float>(std::atof(Text.c_str())); }
 bool InRange(int Value, int Count) { return Value >= 0 && Value < Count; }
+
+std::string PackGig(const Gig& J)
+{
+	return Num(J.Id) + "\t" + Num(static_cast<int>(J.Kind)) + "\t" + Num(static_cast<int>(J.State)) + "\t" + Num(J.Giver) + "\t" + Num(J.Target)
+		+ "\t" + Num(J.Taker) + "\t" + Num(J.Pay) + "\t" + Num(J.Due) + "\t" + Clean(J.Text);
+}
+bool UnpackGig(const std::vector<std::string>& F, Gig& J)
+{
+	if (F.size() != 10 || !InRange(Int(F[2]), static_cast<int>(GigKind::Count)) || !InRange(Int(F[3]), static_cast<int>(GigState::Count))) { return false; }
+	J.Id = Int(F[1]); J.Kind = static_cast<GigKind>(Int(F[2])); J.State = static_cast<GigState>(Int(F[3])); J.Giver = Int(F[4]); J.Target = Int(F[5]);
+	J.Taker = Int(F[6]); J.Pay = Int(F[7]); J.Due = Int(F[8]); J.Text = F[9];
+	return true;
+}
 }
 
 const char* ToText(Place Value) { return PlaceNames[static_cast<int>(Value)]; }
@@ -61,6 +75,7 @@ const char* ToText(Deed Value) { return DeedNames[static_cast<int>(Value)]; }
 const char* ToText(Role Value) { return RoleNames[static_cast<int>(Value)]; }
 const char* ToText(Need Value) { return NeedNames[static_cast<int>(Value)]; }
 const char* ToText(Reaction Value) { return ReactionNames[static_cast<int>(Value)]; }
+const char* ToText(Skill Value) { return SkillNames[static_cast<int>(Value)]; }
 
 Sim::Sim(unsigned Seed) : RandomState(Seed * 2654435761ULL + 1ULL) {}
 
@@ -156,6 +171,16 @@ int Sim::Commit(Deed What, PersonId Actor, PersonId Target, Place Where, const s
 		if (Witness->Memories.size() != Before || Before == MaxMemories) { ++Fact.Witnesses; }
 	}
 	Log.push_back(Fact);
+
+	switch (What)
+	{
+	case Deed::Kindness: Practise(Actor, Skill::Charm, 8); break;
+	case Deed::Threat: Practise(Actor, Skill::Muscle, 4); break;
+	case Deed::Robbery: Practise(Actor, Skill::Sneaking, Fact.Witnesses == 0 && Target == Nobody ? 25 : 8); break;
+	case Deed::Hurt: Practise(Actor, Skill::Muscle, 10); break;
+	default: break;
+	}
+	CheckGigs(What, Actor, Target);
 	return Fact.Id;
 }
 
@@ -189,11 +214,13 @@ void Sim::Feel(Npc& Who, const Memory& What)
 		if (Tie != Who.Ties.end()) { Weight = 0.7f + 0.5f * Who.Personality.Loyalty; }
 		else if (Liked != Who.Opinions.end() && Liked->second.Trust < -40.f) { Weight = 0.1f; } // had it coming
 		Weight *= What.Certainty;
+		if (Who.CrewOf == What.Actor) { Weight *= 0.4f; } // crew knew what they signed up for
 	}
 	Opinion& View = Who.Opinions[What.Actor];
 	const float Skittish = 1.4f - 0.9f * Who.Personality.Bravery;
 	const float Touchy = What.What == Deed::Insult ? 0.6f + 1.2f * Who.Personality.Temper : 1.f;
-	View.Trust = Clamp(View.Trust + Impact.Trust * Weight * Touchy, -100.f, 100.f);
+	const float Charming = What.What == Deed::Kindness ? 1.f + 0.1f * SkillLevel(What.Actor, Skill::Charm) : 1.f;
+	View.Trust = Clamp(View.Trust + Impact.Trust * Weight * Touchy * Charming, -100.f, 100.f);
 	View.Fear = Clamp(View.Fear + Impact.Fear * Weight * (Impact.Fear > 0.f ? Skittish : 1.f), -100.f, 100.f);
 	View.Respect = Clamp(View.Respect + Impact.Respect * Weight, -100.f, 100.f);
 	if (What.What >= Deed::Threat)
@@ -215,6 +242,7 @@ bool Sim::Gossip(PersonId Teller, PersonId Listener)
 		const bool Known = std::any_of(To->Memories.begin(), To->Memories.end(),
 			[&Story](const Memory& Theirs) { return Theirs.EventId == Story.EventId; });
 		if (Known || Story.Actor == Listener) { continue; }
+		if (Story.Actor != Nobody && Story.Actor == From->CrewOf) { continue; } // crew do not talk about the boss
 		if (Story.Certainty * RetellCertainty < 0.2f) { continue; } // too worn out to repeat
 		if (!Best || Story.What > Best->What || (Story.What == Best->What && Story.Hour > Best->Hour)) { Best = &Story; }
 	}
@@ -237,6 +265,12 @@ Opinion Sim::OpinionOf(PersonId NpcId, PersonId About) const
 	return Found == Person->Opinions.end() ? Opinion() : Found->second;
 }
 
+bool Sim::IsHotLead(const Memory& Known, PersonId About) const
+{
+	// Cops need a fresh, solid lead, not a third-hand story.
+	return Known.Actor == About && Known.What >= Deed::Robbery && Known.Certainty >= 0.6f && Clock - Known.Hour < 48;
+}
+
 Reaction Sim::ReactTo(PersonId NpcId, PersonId About) const
 {
 	const Npc* Person = FindNpc(NpcId);
@@ -245,11 +279,7 @@ Reaction Sim::ReactTo(PersonId NpcId, PersonId About) const
 	{
 		for (const Memory& Known : Person->Memories)
 		{
-			// Cops need a fresh, solid lead, not a third-hand story.
-			if (Known.Actor == About && Known.What >= Deed::Robbery && Known.Certainty >= 0.6f && Clock - Known.Hour < 48)
-			{
-				return Reaction::Arrest;
-			}
+			if (IsHotLead(Known, About)) { return Reaction::Arrest; }
 		}
 	}
 	const Opinion View = OpinionOf(NpcId, About);
@@ -318,10 +348,27 @@ void Sim::AdvanceHour()
 		}
 	}
 	for (Player& Human : Humans) { if (Human.JailHours > 0) { --Human.JailHours; } }
+	UpdateGigs();
+	UpdateCrew();
 }
 
 bool Sim::Direct(WorldEvent& Out)
 {
+	// A dream come true changes that person, whatever else is going on.
+	for (Npc& Person : People)
+	{
+		if (!Person.Alive || Person.GoalDone || Person.GoalNews.empty() || Person.GoalProgress < 1.f) { continue; }
+		Person.GoalDone = true;
+		Person.GoalProgress = 0.f;
+		Person.Goal = Person.NextGoal;
+		Person.Job = Person.NextJob;
+		Out = WorldEvent();
+		Out.What = WorldEvent::Kind::GoalReached;
+		Out.Who = Person.Id;
+		Out.Where = Person.Where;
+		Out.Text = Person.GoalNews;
+		return true;
+	}
 	if (Clock - LastDirectedHour < 6) { return false; }
 
 	// Revenge: someone close to a victim, who really knows who did it, and has the nerve.
@@ -377,10 +424,15 @@ bool Sim::Direct(WorldEvent& Out)
 	return false;
 }
 
-void Sim::PickUpLoot(PersonId PlayerId, int Value)
+int Sim::PickUpLoot(PersonId PlayerId, int Value)
 {
 	Player* Human = FindPlayer(PlayerId);
-	if (Human && Value > 0) { Human->Carried += Value; }
+	if (!Human || Value <= 0) { return 0; }
+	int Helpers = 0;
+	for (const Npc& Person : People) { if (Person.Alive && Person.CrewOf == PlayerId && Person.Where == Place::City) { ++Helpers; } }
+	const int Amount = Value + Value * Helpers / 5;
+	Human->Carried += Amount;
+	return Amount;
 }
 int Sim::Extract(PersonId PlayerId)
 {
@@ -414,10 +466,13 @@ int Sim::Arrest(PersonId PlayerId, int Hours)
 
 std::string Sim::Save() const
 {
-	std::string Out = "TOWN\t1\t" + Num(NextId) + "\t" + Num(Clock) + "\t" + Num(LastDirectedEvent) + "\t" + Num(LastDirectedHour) + "\t" + std::to_string(RandomState) + "\n";
+	std::string Out = "TOWN\t2\t" + Num(NextId) + "\t" + Num(Clock) + "\t" + Num(LastDirectedEvent) + "\t" + Num(LastDirectedHour) + "\t" + std::to_string(RandomState) + "\t" + Num(NextGigId) + "\n";
 	for (const Player& P : Humans)
 	{
-		Out += "PLAYER\t" + Num(P.Id) + "\t" + Clean(P.Name) + "\t" + Num(P.Carried) + "\t" + Num(P.Stashed) + "\t" + Num(P.JailHours) + "\n";
+		Out += "PLAYER\t" + Num(P.Id) + "\t" + Clean(P.Name) + "\t" + Num(P.Carried) + "\t" + Num(P.Stashed) + "\t" + Num(P.JailHours);
+		for (int Amount : P.Practice) { Out += "\t" + Num(Amount); }
+		Out += "\n";
+		for (const auto& Known : P.Secrets) { Out += "SECRET\t" + Num(Known.first) + "\t" + Num(Known.second ? 1 : 0) + "\n"; }
 	}
 	for (const Npc& N : People)
 	{
@@ -426,6 +481,10 @@ std::string Sim::Save() const
 			+ "\t" + Clean(N.Likes) + "\t" + Clean(N.Dislikes) + "\t" + Clean(N.Goal) + "\t" + Num(N.GoalProgress);
 		for (float Level : N.Needs) { Out += "\t" + Num(Level); }
 		Out += "\n";
+		Out += "STORY\t" + Clean(N.Backstory) + "\t" + Clean(N.Secret) + "\t" + Num(N.SecretWorth) + "\t" + Clean(N.Voice) + "\t" + Clean(N.GoalNews) + "\t" + Clean(N.NextGoal)
+			+ "\t" + Num(static_cast<int>(N.NextJob)) + "\t" + Num(N.GoalDone ? 1 : 0) + "\t" + Num(N.CrewOf) + "\n";
+		for (const auto& Line : N.Lines) { Out += "LINE\t" + Num(static_cast<int>(Line.first)) + "\t" + Clean(Line.second) + "\n"; }
+		for (const Gig& J : N.Work) { Out += "WORK\t" + PackGig(J) + "\n"; }
 		for (const auto& Tie : N.Ties) { Out += "TIE\t" + Num(Tie.first) + "\t" + Clean(Tie.second) + "\n"; }
 		for (const auto& View : N.Opinions)
 		{
@@ -441,6 +500,7 @@ std::string Sim::Save() const
 	{
 		Out += "TRUTH\t" + Num(T.Id) + "\t" + Num(static_cast<int>(T.What)) + "\t" + Num(T.Actor) + "\t" + Num(T.Target) + "\t" + Num(static_cast<int>(T.Where)) + "\t" + Num(T.Hour) + "\t" + Num(T.Witnesses) + "\n";
 	}
+	for (const Gig& J : OpenGigs) { Out += "JOB\t" + PackGig(J) + "\n"; }
 	return Out + "END\n";
 }
 
@@ -453,18 +513,39 @@ bool Sim::Load(const std::string& Text)
 		if (Line.empty()) { continue; }
 		const std::vector<std::string> F = Split(Line, '\t');
 		const std::string& Kind = F[0];
-		if (Kind == "TOWN" && F.size() == 7 && F[1] == "1")
+		if (Kind == "TOWN" && F.size() == 8 && F[1] == "2")
 		{
 			Started = true;
 			Fresh.NextId = Int(F[2]); Fresh.Clock = Int(F[3]); Fresh.LastDirectedEvent = Int(F[4]); Fresh.LastDirectedHour = Int(F[5]);
 			Fresh.RandomState = std::strtoull(F[6].c_str(), nullptr, 10);
+			Fresh.NextGigId = Int(F[7]);
 		}
 		else if (!Started) { return false; }
-		else if (Kind == "PLAYER" && F.size() == 6)
+		else if (Kind == "PLAYER" && F.size() == 6 + static_cast<size_t>(Skill::Count))
 		{
 			Player P;
 			P.Id = Int(F[1]); P.Name = F[2]; P.Carried = Int(F[3]); P.Stashed = Int(F[4]); P.JailHours = Int(F[5]);
+			for (int Index = 0; Index < static_cast<int>(Skill::Count); ++Index) { P.Practice[Index] = Int(F[6 + Index]); }
 			Fresh.Humans.push_back(P);
+		}
+		else if (Kind == "SECRET" && F.size() == 3 && !Fresh.Humans.empty()) { Fresh.Humans.back().Secrets[Int(F[1])] = F[2] == "1"; }
+		else if (Kind == "STORY" && F.size() == 10 && !Fresh.People.empty())
+		{
+			if (!InRange(Int(F[7]), static_cast<int>(Role::Count))) { return false; }
+			Npc& N = Fresh.People.back();
+			N.Backstory = F[1]; N.Secret = F[2]; N.SecretWorth = Int(F[3]); N.Voice = F[4]; N.GoalNews = F[5]; N.NextGoal = F[6];
+			N.NextJob = static_cast<Role>(Int(F[7])); N.GoalDone = F[8] == "1"; N.CrewOf = Int(F[9]);
+		}
+		else if (Kind == "LINE" && F.size() == 3 && !Fresh.People.empty())
+		{
+			if (!InRange(Int(F[1]), static_cast<int>(Reaction::Count))) { return false; }
+			Fresh.People.back().Lines[static_cast<Reaction>(Int(F[1]))] = F[2];
+		}
+		else if (Kind == "WORK" || Kind == "JOB")
+		{
+			Gig Read;
+			if (!UnpackGig(F, Read) || (Kind == "WORK" && Fresh.People.empty())) { return false; }
+			(Kind == "WORK" ? Fresh.People.back().Work : Fresh.OpenGigs).push_back(Read);
 		}
 		else if (Kind == "NPC" && F.size() == 18)
 		{

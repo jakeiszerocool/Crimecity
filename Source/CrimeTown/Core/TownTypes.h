@@ -14,13 +14,17 @@ enum class Deed { Kindness, Insult, Threat, Robbery, Hurt, Kill, Count };
 enum class Source { DoneToMe, Saw, Heard };
 enum class Role { Civilian, Clerk, Cop, Gangster, Count };
 enum class Need { Money, Safety, Food, Company, Count };
-enum class Reaction { Normal, Friendly, Refuse, Flee, Fight, Arrest };
+enum class Reaction { Normal, Friendly, Refuse, Flee, Fight, Arrest, Count };
+enum class Skill { Muscle, Sneaking, Charm, Count };
+enum class GigKind { Rob, Scare, Deliver, Count };
+enum class GigState { Offered, Taken, Done, Count };
 
 const char* ToText(Place Value);
 const char* ToText(Deed Value);
 const char* ToText(Role Value);
 const char* ToText(Need Value);
 const char* ToText(Reaction Value);
+const char* ToText(Skill Value);
 
 // All traits run 0..1.
 struct Traits
@@ -52,6 +56,20 @@ struct Memory
 	float Certainty = 1.f; // drops every time a story is retold
 };
 
+// Work someone wants done. Finished, failed and refused jobs are removed.
+struct Gig
+{
+	int Id = 0;
+	GigKind Kind = GigKind::Rob;
+	GigState State = GigState::Offered;
+	PersonId Giver = Nobody;
+	PersonId Target = Nobody; // who to scare or deliver to
+	PersonId Taker = Nobody;  // the player it was offered to
+	int Pay = 0;
+	int Due = 0;              // hour the offer or the job runs out
+	std::string Text;         // what the giver says
+};
+
 struct Npc
 {
 	PersonId Id = Nobody;
@@ -68,6 +86,22 @@ struct Npc
 	std::map<PersonId, Opinion> Opinions;
 	std::map<PersonId, std::string> Ties;  // person -> "brother", "friend"...
 	std::vector<Memory> Memories;
+
+	// Who they are underneath
+	std::string Backstory;                 // told to people they trust a little
+	std::string Secret;                    // told only to people they trust a lot
+	int SecretWorth = 0;                   // what they would pay to keep it quiet
+	std::string Voice;                     // how they talk
+	std::map<Reaction, std::string> Lines; // their own words when the online AI is off
+
+	// What they do when their goal comes true
+	std::string GoalNews;
+	std::string NextGoal;
+	Role NextJob = Role::Civilian;
+	bool GoalDone = false;
+
+	std::vector<Gig> Work;                 // personal jobs, handed out in order
+	PersonId CrewOf = Nobody;              // the player they work for
 };
 
 struct Player
@@ -77,6 +111,8 @@ struct Player
 	int Carried = 0; // lost on death or arrest
 	int Stashed = 0; // safe unless raided
 	int JailHours = 0;
+	int Practice[static_cast<int>(Skill::Count)] = {0, 0, 0};
+	std::map<PersonId, bool> Secrets; // whose secret they know -> already used against them
 };
 
 // The game master's full record. NPCs must never be given this.
