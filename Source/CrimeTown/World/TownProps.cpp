@@ -10,6 +10,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Core/TownSim.h"
 #include "CrimeTown.h"
+#include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
@@ -117,6 +118,23 @@ ATownTestBlock::ATownTestBlock()
 		Tube->SetAttenuationRadius(700.f);
 		Tube->SetSourceLength(110.f);
 	}
+}
+
+void ATownTestBlock::AddBox(const TCHAR* Name, const FVector& Center, const FVector& Size, bool bSeeThrough)
+{
+	UStaticMeshComponent* Box = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+	Box->SetupAttachment(RootComponent);
+	Box->SetMobility(EComponentMobility::Static);
+	Box->SetStaticMesh(CubeMesh());
+	Box->SetRelativeLocation(Center);
+	Box->SetRelativeScale3D(Size / 100.f); // the engine cube is 100 units wide
+	if (bSeeThrough)
+	{
+		// Glass: people can't walk through it, but witnesses can look through it.
+		Box->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
+		Box->SetVisibility(false);
+	}
+	Boxes.Add(Box);
 }
 
 void ATownTestBlock::BeginPlay()
