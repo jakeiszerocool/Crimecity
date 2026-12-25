@@ -19,6 +19,7 @@
 #include "UI/STownChatBox.h"
 #include "UObject/ConstructorHelpers.h"
 #include "World/TownGameMode.h"
+#include "World/TownInterior.h"
 #include "World/TownProps.h"
 #include "World/TownSubsystem.h"
 
@@ -76,6 +77,7 @@ void ATownPlayer::PossessedBy(AController* NewController)
 	}
 	PersonId = GetGameInstance()->GetSubsystem<UTownSubsystem>()->FindOrAddPlayer(Name);
 	RefreshFromTown();
+	CameFrom = FVector::ZeroVector; // a saved game can start indoors
 	Health = MaxHealth;
 }
 
@@ -237,6 +239,20 @@ Town::Nearby ATownPlayer::LookAround() const
 {
 	Town::Nearby Here;
 	const FVector Me = GetActorLocation();
+	const Town::Player* Self = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().FindPlayer(PersonId);
+	if (Self && Self->Inside != -1)
+	{
+		if (const ATownNpc* Person = FindNpc()) { Here.Who = Person->GetPersonId(); }
+		Here.AtDoor = ATownInterior::IsAtDoor(Self->Inside, Me);
+		Here.Item = ATownInterior::ItemNear(Self->Inside, Me);
+		for (int32 Index = 0; Index < static_cast<int32>(Town::Spots().size()); ++Index)
+		{
+			const Town::Spot& Known = Town::Spots()[Index];
+			if (Known.What == Town::Spot::Kind::Bed && Self->Inside == Town::Sim::HomeInside(static_cast<int32>(Known.Bed))) { Here.Spot = Index; }
+		}
+		if (const ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Here.Witnesses = Mode->WitnessesOf(this); }
+		return Here;
+	}
 	const auto IsWithin = [&Me](float X, float Y, float Reach) { return FVector::DistSquared2D(Me, FVector(X, Y, 0.0)) < FMath::Square(static_cast<double>(Reach)); };
 	if (const ATownNpc* Person = FindNpc()) { Here.Who = Person->GetPersonId(); }
 	for (int32 Index = 0; Index < static_cast<int32>(Town::Workplaces().size()); ++Index)
@@ -305,8 +321,28 @@ void ATownPlayer::RefreshFromTown()
 	Health = FMath::Min(Health, MaxHealth);
 	Status = ToUnreal(Sim.StatusText(PersonId));
 	for (const std::string& News : Sim.TakeMessages(PersonId)) { ClientNotice(ToUnreal(News)); }
+	GoThroughDoors();
 	GoWhereTheLawSays();
 	if (const int32 Harm = Sim.TakeHarm(PersonId)) { TakeHit(Harm); }
+}
+
+void ATownPlayer::GoThroughDoors()
+{
+	const Town::Player* Me = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().FindPlayer(PersonId);
+	if (!Me || Me->Inside == InsideNow) { return; }
+	const int32 Left = InsideNow;
+	InsideNow = Me->Inside;
+	if (InsideNow == -1)
+	{
+		// After loading a game nobody remembers where you came from, so a house lets you out at its front.
+		const FVector Out = !CameFrom.IsZero() ? CameFrom : Left >= 0 ? HouseFront(Left) : ATownGameMode::PlayerSpawn().GetLocation();
+		TeleportTo(Out, GetActorRotation());
+		CameFrom = FVector::ZeroVector;
+		return;
+	}
+	if (Left == -1) { CameFrom = GetActorLocation(); }
+	if (ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SyncPeople(); } // the rooms have to be there first
+	TeleportTo(ATownInterior::EntrySpot(InsideNow), FRotator(0.0, 90.0, 0.0), false, true);
 }
 
 void ATownPlayer::GoWhereTheLawSays()
@@ -341,7 +377,9 @@ void ATownPlayer::TakeHit(int32 Damage)
 {
 	Health -= Damage;
 	if (Health > 0) { return; }
-	const int32 Lost = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().LoseCarried(PersonId);
+	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	const int32 Lost = Sim.LoseCarried(PersonId);
+	Sim.StepOutside(PersonId);
 	BackToStart();
 	ClientNotice(FString::Printf(TEXT("You died and lost the $%d you were carrying."), Lost));
 }

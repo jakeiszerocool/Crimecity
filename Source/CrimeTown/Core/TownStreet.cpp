@@ -23,7 +23,6 @@ const Product& About(int What)
 }
 constexpr float TipTrust = 20.f;
 constexpr float BulkTrust = 45.f;
-constexpr int HouseRest = 7 * 24; // hours before a house is worth another visit
 constexpr int RansomHours = 12;
 
 std::string Bucks(int Amount) { return "$" + std::to_string(Amount); }
@@ -146,7 +145,8 @@ void Sim::StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choic
 {
 	const auto Offer = [&Out](Act What, int Extra, const std::string& Label) { Choice Next; Next.What = What; Next.Extra = Extra; Next.Label = Label; Out.push_back(Next); };
 	const Npc* Person = FindNpc(Here.Who);
-	if (Person && Person->Alive && Person->HeldBy == Nobody)
+	const bool bSleeping = Person && IsSleeping(Person->Id);
+	if (Person && Person->Alive && Person->HeldBy == Nobody && !bSleeping)
 	{
 		if (Person->Sells >= 0 && Who.Leads.count(Person->Id))
 		{
@@ -158,20 +158,17 @@ void Sim::StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choic
 		{
 			if (Who.Goods[Index] >= About(Index).Sale && Person->Sells != Index) { Offer(Act::OfferGoods, Index, std::string("Offer them ") + ToText(static_cast<Drug>(Index))); }
 		}
-		if (Person->Job != Role::Cop && Person->Where == Place::City) { Offer(Act::Kidnap, 0, "Kidnap them"); }
 	}
-	if (Here.House >= 0)
+	if (Person && Person->Alive && Person->HeldBy == Nobody && Person->Job != Role::Cop && Person->Where == Place::City) { Offer(Act::Kidnap, 0, "Kidnap them"); }
+	if (bSleeping) { Offer(Act::WakeThem, 0, "Wake them up"); }
+	if (Here.House >= 0 && Who.Inside == -1)
 	{
 		Offer(Act::LookInside, 0, "Look in the windows");
-		Offer(Act::Burgle, 0, "Break in quietly");
+		Offer(Act::Knock, 0, "Knock on the door");
+		Offer(Act::Burgle, 0, "Sneak in");
 		Offer(Act::RobHouse, 0, "Force your way in");
-		const auto Seen = Who.Cased.find(Here.House);
-		if (Seen != Who.Cased.end() && Clock - Seen->second < 3)
-		{
-			for (const Npc& Resident : People) { if (Resident.House == Here.House && IsHome(Resident.Id)) { Offer(Act::KidnapFromHouse, Resident.Id, "Take " + Resident.Name + " from the house"); } }
-		}
 	}
-	if (!Person)
+	if (!Person || Person->HeldBy == Who.Id)
 	{
 		for (const Npc& Victim : People)
 		{
@@ -261,10 +258,7 @@ std::string Sim::DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int E
 		Practise(PlayerId, Skill::Sneaking, 4);
 		return Text;
 	}
-	case Act::Burgle: return BreakIn(Who, Here, false);
-	case Act::RobHouse: return BreakIn(Who, Here, true);
 	case Act::Kidnap: return Grab(Who, Here.Who, Here);
-	case Act::KidnapFromHouse: return Grab(Who, Extra, Here);
 	case Act::DemandRansom:
 		FindNpc(Extra)->RansomDue = Clock + RansomHours;
 		return "You make the call. They have " + std::to_string(RansomHours) + " hours.";
@@ -273,53 +267,6 @@ std::string Sim::DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int E
 		return "You let " + NameOf(Extra) + " go. They know who you are.";
 	default: return std::string();
 	}
-}
-
-std::string Sim::BreakIn(Player& Who, const Nearby& Here, bool bByForce)
-{
-	const auto Last = Burgled.find(Here.House);
-	if (Last != Burgled.end() && Clock - Last->second < HouseRest) { return "The locks are new and the neighbors are watching. Leave this one alone for a while."; }
-	const HouseFacts Facts = LookUpHouse(Here.House);
-	const auto Look = Who.Cased.find(Here.House);
-	const bool bCased = Look != Who.Cased.end() && Clock - Look->second < 24;
-	const int HourOfDay = Clock % 24;
-	const bool bNight = HourOfDay >= 22 || HourOfDay < 6;
-
-	std::vector<PersonId> Inside, Noticed;
-	for (PersonId Id : MeetHousehold(Here.House)) { if (IsHome(Id)) { Inside.push_back(Id); } }
-	const float Chance = 0.6f - 0.05f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking)) + (Facts.Dog ? 0.25f : 0.f) - (bNight ? 0.2f : 0.f) - (bCased ? 0.1f : 0.f);
-	for (PersonId Id : Inside) { if (bByForce || Roll() < Chance) { Noticed.push_back(Id); } }
-	Burgled[Here.House] = Clock;
-
-	float Value = static_cast<float>(Facts.Wealth) * (70.f + 80.f * Roll());
-	std::string Text;
-	if (bByForce && !Noticed.empty())
-	{
-		// Everyone inside is made to hand things over, so there is more to take and more people who saw it.
-		Value *= 1.8f;
-		for (PersonId Id : Noticed)
-		{
-			const Npc& Resident = *FindNpc(Id);
-			if (Resident.Personality.Bravery > 0.7f && Roll() < 0.6f) { Who.Harm += 25; Text += Resident.Name + " fights back. "; }
-			Commit(Deed::Threat, Who.Id, Id, Place::City, {});
-		}
-		std::vector<PersonId> Seen = Here.Witnesses;
-		Seen.insert(Seen.end(), Noticed.begin(), Noticed.end());
-		Commit(Deed::Robbery, Who.Id, Noticed.front(), Place::City, Seen);
-	}
-	else
-	{
-		if (Facts.Alarm && SkillLevel(Who.Id, Skill::Streetwise) < 3 && Who.Traits[static_cast<int>(Base::Smarts)] < 5)
-		{
-			Value *= 0.4f;
-			Text += "The alarm goes off, so you grab what you can. ";
-		}
-		if (!Noticed.empty()) { Value *= 0.5f; Text += NameOf(Noticed.front()) + " catches you in the act. "; }
-		std::vector<PersonId> Seen = Here.Witnesses;
-		Seen.insert(Seen.end(), Noticed.begin(), Noticed.end());
-		Commit(Deed::Burglary, Who.Id, Noticed.empty() ? Nobody : Noticed.front(), Place::City, Seen);
-	}
-	return Text + "You get away with " + Bucks(PickUpLoot(Who.Id, static_cast<int>(Value))) + " worth of cash and valuables.";
 }
 
 // Kidnapping
@@ -343,6 +290,7 @@ std::string Sim::Grab(Player& Who, PersonId Victim, const Nearby& Here)
 	Held.HeldSince = Clock;
 	Held.RansomDue = 0;
 	Held.Where = Place::Home;
+	Held.Reporting = 0;
 	return "You take " + Name + " back to your place. Nobody can keep this up for long.";
 }
 
