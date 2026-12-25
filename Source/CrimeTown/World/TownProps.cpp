@@ -63,6 +63,99 @@ UStaticMesh* FindKitMesh(const FString& Name)
 	return Asset ? Cast<UStaticMesh>(Asset->GetAsset()) : nullptr;
 }
 
+namespace
+{
+struct FHousePlace
+{
+	int32 Index;
+	FVector Where;
+	float Yaw;
+};
+const TArray<FHousePlace>& AllHouses()
+{
+	static const TArray<FHousePlace> Houses = []()
+	{
+		TArray<FHousePlace> Out;
+		for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(KitPieces)); ++Index)
+		{
+			const FKitPiece& Piece = KitPieces[Index];
+			bool bTaken = false; // your parents live in one of them
+			for (const Town::Spot& Known : Town::Spots()) { bTaken = bTaken || FVector::DistSquared2D(FVector(Known.X, Known.Y, 0.0), FVector(Piece.X, Piece.Y, 0.0)) < 90000.0; }
+			if (!bTaken && FCString::Strncmp(Piece.Mesh, TEXT("SM_House"), 8) == 0) { Out.Add({Index, FVector(Piece.X, Piece.Y, Piece.Z), Piece.Yaw}); }
+		}
+		return Out;
+	}();
+	return Houses;
+}
+}
+
+int32 FindHouse(const FVector& Near, double Reach)
+{
+	int32 Best = INDEX_NONE;
+	double Closest = Reach * Reach;
+	for (const FHousePlace& House : AllHouses())
+	{
+		const double Distance = FVector::DistSquared2D(House.Where, Near);
+		if (Distance < Closest) { Closest = Distance; Best = House.Index; }
+	}
+	return Best;
+}
+
+FVector HouseFront(int32 House)
+{
+	if (House < 0 || House >= static_cast<int32>(UE_ARRAY_COUNT(KitPieces))) { return FVector(0.0, -1200.0, 110.0); }
+	const FKitPiece& Piece = KitPieces[House];
+	return FVector(Piece.X, Piece.Y, 110.0) + FRotator(0.0, Piece.Yaw, 0.0).RotateVector(FVector(0.0, -950.0, 0.0));
+}
+
+TArray<int32> ClosestHouses(const FVector& To, int32 Count)
+{
+	TArray<FHousePlace> Sorted = AllHouses();
+	Sorted.Sort([&To](const FHousePlace& A, const FHousePlace& B) { return FVector::DistSquared2D(A.Where, To) < FVector::DistSquared2D(B.Where, To); });
+	TArray<int32> Out;
+	for (int32 Index = 0; Index < FMath::Min(Count, Sorted.Num()); ++Index) { Out.Add(Sorted[Index].Index); }
+	return Out;
+}
+
+FVector LockupSpot(bool bPrison) { return bPrison ? FVector(330000.0, 330000.0, 110.0) : FVector(330000.0, 300000.0, 110.0); }
+
+ATownLockup::ATownLockup()
+{
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent->SetMobility(EComponentMobility::Static);
+	for (const bool bPrison : {false, true})
+	{
+		const FString Prefix = bPrison ? TEXT("Prison") : TEXT("Jail");
+		const FVector Center(LockupSpot(bPrison).X, LockupSpot(bPrison).Y, 0.0);
+		const double Half = bPrison ? 2400.0 : 900.0, High = bPrison ? 700.0 : 450.0;
+		AddWall(*(Prefix + TEXT("North")), Center + FVector(0.0, Half, High / 2.0), FVector(Half * 2.0, 40.0, High));
+		AddWall(*(Prefix + TEXT("South")), Center + FVector(0.0, -Half, High / 2.0), FVector(Half * 2.0, 40.0, High));
+		AddWall(*(Prefix + TEXT("East")), Center + FVector(Half, 0.0, High / 2.0), FVector(40.0, Half * 2.0, High));
+		AddWall(*(Prefix + TEXT("West")), Center + FVector(-Half, 0.0, High / 2.0), FVector(40.0, Half * 2.0, High));
+		// A row of open cells along the north wall, each with a bunk.
+		const int32 Cells = bPrison ? 12 : 4;
+		const double Width = Half * 2.0 / Cells;
+		for (int32 Cell = 0; Cell < Cells; ++Cell)
+		{
+			const double Left = -Half + Width * Cell;
+			if (Cell > 0) { AddWall(*FString::Printf(TEXT("%sCell%d"), *Prefix, Cell), Center + FVector(Left, Half - 200.0, 150.0), FVector(20.0, 380.0, 300.0)); }
+			AddWall(*FString::Printf(TEXT("%sBunk%d"), *Prefix, Cell), Center + FVector(Left + 80.0, Half - 130.0, 25.0), FVector(90.0, 200.0, 50.0));
+		}
+	}
+}
+
+void ATownLockup::AddWall(const TCHAR* Name, const FVector& Center, const FVector& Size)
+{
+	UStaticMeshComponent* Wall = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+	Wall->SetupAttachment(RootComponent);
+	Wall->SetMobility(EComponentMobility::Static);
+	Wall->SetStaticMesh(CubeMesh());
+	Wall->SetRelativeLocation(Center);
+	Wall->SetRelativeScale3D(Size / 100.0);
+}
+
 ATownTestBlock::ATownTestBlock()
 {
 	bReplicates = true;
@@ -244,11 +337,12 @@ void ATownLoot::Grab(ATownPlayer* Thief)
 		const Town::Npc* Person = Sim.FindNpc(Id);
 		if (Person && Person->Job == Town::Role::Clerk) { Victim = Id; }
 	}
-	Sim.PickUpLoot(Thief->GetPersonId(), Value);
+	const int32 Taken = Sim.PickUpLoot(Thief->GetPersonId(), Value);
 	Sim.Commit(Town::Deed::Robbery, Thief->GetPersonId(), Victim, Town::Place::City, Seen);
 	Value = 0;
 	EmptiedAtHour = Sim.Hour();
-	Thief->RefreshMoney();
+	Thief->RefreshFromTown();
+	Thief->ClientNotice(FString::Printf(TEXT("You grab $%d. It's yours once you get out of town."), Taken));
 }
 
 ATownExit::ATownExit()
@@ -275,7 +369,7 @@ void ATownExit::NotifyActorBeginOverlap(AActor* OtherActor)
 	const int32 Amount = TownData->GetSim().Extract(Human->GetPersonId());
 	if (Amount > 0)
 	{
-		Human->RefreshMoney();
+		Human->RefreshFromTown();
 		Human->ClientNotice(FString::Printf(TEXT("You got out with $%d."), Amount));
 		TownData->SaveTown();
 	}

@@ -1,6 +1,7 @@
 // Plain C++ on purpose: no Unreal includes, so this compiles and tests anywhere.
 #pragma once
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -8,19 +9,35 @@ namespace Town
 {
 using PersonId = int;
 constexpr PersonId Nobody = -1; // "someone", used when a rumor has lost the name
+constexpr int HoursPerChildYear = 48;
+constexpr int HoursPerJailMonth = 12;  // a month in the county jail takes half a day
+constexpr int HoursPerPrisonMonth = 4; // prison terms are long, so each month is shorter
 
-enum class Place { Home, Motel, City, SalesCenter, Count };
-enum class Deed { Kindness, Insult, Threat, Robbery, Hurt, Kill, Count };
+enum class Place { Home, Motel, City, SalesCenter, Jail, Prison, Count };
+enum class Deed { Kindness, Insult, Threat, Dealing, Burglary, Robbery, Hurt, Kidnap, Kill, Count }; // mildest first. From Dealing on, cops care
 enum class Source { DoneToMe, Saw, Heard };
-enum class Role { Civilian, Clerk, Cop, Gangster, Count };
+enum class Role { Civilian, Clerk, Cop, Gangster, Inmate, Guard, Count };
 enum class Need { Money, Safety, Food, Company, Count };
-enum class Reaction { Normal, Friendly, Refuse, Flee, Fight, Arrest };
+enum class Reaction { Normal, Friendly, Refuse, Flee, Fight, Arrest, Count };
+enum class Base { Strength, Toughness, Quickness, Smarts, Looks, Count };                      // chosen at the start, never change
+enum class Skill { Fighting, Sneaking, Charisma, Endurance, Work, Streetwise, Count };          // get better by doing
+enum class Crime { Theft, TheftFromPerson, Robbery, Battery, BatteryToOfficer, ReducedHomicide, Homicide, BailJumping, FelonyBailJumping,
+	Burglary, HomeBurglary, FalseImprisonment, Kidnapping, RansomKidnapping, Possession, DrugsI, DrugsH, DrugsG, DrugsF, DrugsE, DrugsD, DrugsC, Count };
+enum class Drug { Weed, Cocaine, Pills, Count };
+enum class Home { Street, Parents, Motel, Apartment, Count };
+enum class CourtStage { None, Report, Bond, Hearing, Offer, Trial, Count };
+enum class Romance { None, Dating, Married, Count };
+enum class GigKind { Rob, Scare, Deliver, Count };
+enum class GigState { Offered, Taken, Done, Count };
 
 const char* ToText(Place Value);
 const char* ToText(Deed Value);
 const char* ToText(Role Value);
 const char* ToText(Need Value);
 const char* ToText(Reaction Value);
+const char* ToText(Skill Value);
+const char* ToText(Base Value);
+const char* ToText(Drug Value);
 
 // All traits run 0..1.
 struct Traits
@@ -52,6 +69,20 @@ struct Memory
 	float Certainty = 1.f; // drops every time a story is retold
 };
 
+// Work someone wants done. Finished, failed and refused jobs are removed.
+struct Gig
+{
+	int Id = 0;
+	GigKind Kind = GigKind::Rob;
+	GigState State = GigState::Offered;
+	PersonId Giver = Nobody;
+	PersonId Target = Nobody; // who to scare or deliver to
+	PersonId Taker = Nobody;  // the player it was offered to
+	int Pay = 0;
+	int Due = 0;              // hour the offer or the job runs out
+	std::string Text;         // what the giver says
+};
+
 struct Npc
 {
 	PersonId Id = Nobody;
@@ -59,6 +90,8 @@ struct Npc
 	Role Job = Role::Civilian;
 	Place Where = Place::City;
 	bool Alive = true;
+	int Age = 30;       // everyone in Npcs() is an adult
+	bool Woman = false; // matters only for pregnancy
 	Traits Personality;
 	std::string Likes;
 	std::string Dislikes;
@@ -68,7 +101,128 @@ struct Npc
 	std::map<PersonId, Opinion> Opinions;
 	std::map<PersonId, std::string> Ties;  // person -> "brother", "friend"...
 	std::vector<Memory> Memories;
+
+	// Who they are underneath
+	std::string Backstory;                 // told to people they trust a little
+	std::string Secret;                    // told only to people they trust a lot
+	int SecretWorth = 0;                   // what they would pay to keep it quiet
+	std::string Voice;                     // how they talk
+	std::map<Reaction, std::string> Lines; // their own words when the online AI is off
+
+	// What they do when their goal comes true
+	std::string GoalNews;
+	std::string NextGoal;
+	Role NextJob = Role::Civilian;
+	bool GoalDone = false;
+
+	std::vector<Gig> Work;                 // personal jobs, handed out in order
+	PersonId CrewOf = Nobody;              // the player they work for
+
+	// The street side of life. See TownStreet.cpp.
+	int House = -1;                        // index of the house they live in, for people made by MeetHousehold
+	int Sells = -1;                        // a Drug, or -1
+	int Uses = -1;                         // a Drug, or -1
+	int LastBought = -48;
+	std::vector<PersonId> Tips;            // people they know to be selling
+	PersonId HeldBy = Nobody;              // kidnapped by this player
+	int HeldSince = 0;
+	int RansomDue = 0;                     // hour the family answers, 0 if not asked
 };
+
+struct Charge
+{
+	int EventId = 0;
+	Crime What = Crime::Theft;
+};
+
+struct Bond
+{
+	int Love = 0;  // 0..100
+	int Stage = 0; // Romance
+	int LastFlirt = -24;
+	int LastDate = -24;
+	int LastNight = -24;
+};
+
+// A pregnancy, or an adoption when With is Nobody.
+struct Expecting
+{
+	PersonId With = Nobody;
+	int Due = 0;
+	bool PlayerCarries = false;
+};
+
+// Children are kept apart from the townspeople on purpose: they can't be robbed, hurt, hired or dated.
+struct Child
+{
+	std::string Name;
+	PersonId OtherParent = Nobody;
+	int Born = 0;
+	int Care = 80; // 0..100
+};
+
+// Something the player can pick from the on-screen menu.
+enum class Act
+{
+	ChooseBody, AddPoint, StartOver, FinishSetup,
+	Business, GetToKnow, Pressure, Recruit,
+	Flirt, AskOut, GoOnDate, SpendNight, TryForBaby, Propose, BreakUp,
+	FamilyTime, Adopt,
+	Apply, StartShift, EndShift, Quit,
+	Eat, Sleep, SleepRough, WakeUp, Rent, HideGoods, TakeGoods,
+	BuySome, BuyBulk, OfferGoods, Kidnap, DemandRansom, Release,
+	DoTime, WorkDetail, WorkOut, AskGuard, LetIn, SendAway,
+	LookInside, Burgle, RobHouse, KidnapFromHouse,
+	PostBail, StayInJail, HireLawyer, Appear, TakePlea, GoToTrial
+};
+struct Choice
+{
+	Act What = Act::Business;
+	int Extra = 0;
+	std::string Label;
+};
+// What is close to the player right now. The game world fills this in.
+struct Nearby
+{
+	PersonId Who = Nobody;
+	int Work = -1;      // index into Workplaces()
+	int Spot = -1;      // index into Spots()
+	int House = -1;     // any house in town, by its place in the layout
+	bool Court = false;
+	std::vector<PersonId> Witnesses;
+};
+
+// Places that matter for staying alive.
+struct Spot
+{
+	enum class Kind { Food, Bed };
+	Kind What;
+	Home Bed;          // for beds
+	const char* Name;
+	float X, Y, Reach; // centimeters
+};
+const std::vector<Spot>& Spots();
+
+struct HouseFacts
+{
+	int Wealth = 1; // 1..5
+	bool Alarm = false;
+	bool Dog = false;
+};
+
+struct Workplace
+{
+	const char* Name;  // "the corner store"
+	const char* Title;
+	int Pay;           // dollars an hour
+	int Opens, Closes; // hour of the day
+	int Smarts;        // needed to get hired
+	int Skill;         // work level needed
+	bool NoFelons;
+	const char* Boss;  // a townsperson who decides, or null
+	float X, Y, Reach; // where it is in the world, in centimeters
+};
+const std::vector<Workplace>& Workplaces();
 
 struct Player
 {
@@ -77,6 +231,68 @@ struct Player
 	int Carried = 0; // lost on death or arrest
 	int Stashed = 0; // safe unless raided
 	int JailHours = 0;
+
+	// Who they are
+	int Traits[static_cast<int>(Base::Count)] = {1, 1, 1, 1, 1};
+	int Points = 10;  // left to hand out at the start
+	int Ready = 0;    // finished setting up
+	int Woman = 0;    // matters only for pregnancy
+	int Practice[static_cast<int>(Skill::Count)] = {0, 0, 0, 0, 0, 0};
+
+	// Honest work
+	int Employer = -1; // index into Workplaces()
+	int OnShift = 0;   // hours worked in this shift, plus one; 0 is off the clock
+	int LastWorked = 0;
+
+	// The law. See TownLaw.cpp.
+	int Stage = 0;             // CourtStage
+	int NextCourt = 0;         // hour the next step happens
+	int Bail = 0;
+	int OutOnBail = 0;
+	int BailPaid = 0;
+	int Lawyer = 0;            // paid for one, rather than a public defender
+	int Mistrials = 0;
+	int HeldHours = 0;         // counts toward the sentence
+	int OfferMonths = 0;
+	int OfferCrime = 0;
+	int Warrant = 0;
+	int MissedCourt = 0;
+	int Convictions = 0;
+	int Felonies = 0;
+	int InPrison = 0;          // serving in state prison rather than county jail
+	int SupervisionWaiting = 0; // starts on release
+	int SupervisedUntil = 0;
+	int Revoked = 0;           // hours to serve for breaking supervision
+	int Skipping = 0;          // chose to let the time pass
+	int LastDetail = -24;
+	int LastWorkOut = -24;
+	int Visitor = Nobody;      // a guard at the cell door
+	std::vector<Charge> Charges;
+	std::set<int> Settled;     // events that already went to court
+
+	// Staying alive. 0 is fine, 100 is desperate.
+	int Hunger = 20;
+	int Tired = 10;
+	int Lonely = 20;
+	int Lives = static_cast<int>(Home::Parents);
+	int RentLate = 0;          // days
+	int Asleep = 0;            // hours left
+	int Harm = 0;              // injuries the game world still has to apply
+
+	// The street side
+	int Goods[static_cast<int>(Drug::Count)] = {0, 0, 0};  // on you: ounces, grams, pills
+	int Hidden[static_cast<int>(Drug::Count)] = {0, 0, 0}; // at home
+	std::set<PersonId> Leads;  // people you know to be selling
+	std::map<int, int> Cased;  // house -> hour you last looked it over
+
+	// Family
+	int LastFamilyTime = -24;
+	std::map<PersonId, int> LastTalks;
+	std::map<PersonId, Bond> Bonds;
+	std::vector<Expecting> Babies;
+	std::vector<Child> Children;
+
+	std::map<PersonId, bool> Secrets; // whose secret they know -> already used against them
 };
 
 // The game master's full record. NPCs must never be given this.

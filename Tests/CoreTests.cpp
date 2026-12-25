@@ -19,14 +19,21 @@ static bool Knows(const Sim& World, PersonId Who, int Event)
 }
 struct Setup
 {
-	Sim World{7};
-	PersonId Jake, Marcus, Dee, Ruiz, Tomas, Joy, Walt, Sal;
-	Setup()
+	Sim World;
+	PersonId Jake, Marcus, Dee, Ruiz, Hanley, Tomas, Joy, Walt, Sal, Nix;
+	explicit Setup(unsigned Seed = 7) : World(Seed)
 	{
 		BuildStarterTown(World);
 		Jake = World.AddPlayer("Player One");
 		Marcus = Id(World, "Marcus Bell"); Dee = Id(World, "Dee Bell"); Ruiz = Id(World, "Officer Ruiz");
 		Tomas = Id(World, "Tomas Vega"); Joy = Id(World, "Joy Okafor"); Walt = Id(World, "Walt Emmerich"); Sal = Id(World, "Sal Greco");
+		Hanley = Id(World, "Officer Hanley"); Nix = Id(World, "Nix");
+	}
+	void Begin() { World.FindPlayer(Jake)->Ready = 1; } // skip handing out points
+	bool Can(const Nearby& Here, Act What) const
+	{
+		for (const Choice& Next : World.Choices(Jake, Here)) { if (Next.What == What) { return true; } }
+		return false;
 	}
 };
 
@@ -71,9 +78,9 @@ int main()
 		CHECK(T.World.Gossip(T.Marcus, T.Ruiz)); // Marcus reports it
 		CHECK(T.World.ReactTo(T.Ruiz, T.Jake) == Reaction::Arrest);
 		T.World.PickUpLoot(T.Jake, 500);
-		CHECK(T.World.Arrest(T.Jake, 4) == 500);
+		CHECK(T.World.Arrest(T.Jake) == 500);
 		CHECK(T.World.FindPlayer(T.Jake)->Carried == 0);
-		CHECK(T.World.FindPlayer(T.Jake)->JailHours == 4);
+		CHECK(T.World.InCustody(T.Jake));
 		CHECK(T.World.ReactTo(T.Ruiz, T.Jake) != Reaction::Arrest);
 	}
 	{ // Loot is only yours once you get out.
@@ -150,8 +157,524 @@ int main()
 		CHECK(Guard.Spent() > 0.00017 && Guard.Spent() < 0.00019);
 		CHECK(Guard.CanAfford(2000, 300));
 	}
+	{ // Everyone has a past, a secret, a voice, a next step and work, and the jobs point at real people.
+		Setup T;
+		for (const Npc& Person : T.World.Npcs())
+		{
+			CHECK(!Person.Backstory.empty() && !Person.Secret.empty() && Person.SecretWorth > 0 && !Person.Voice.empty());
+			CHECK(!Person.GoalNews.empty() && !Person.NextGoal.empty() && !Person.Work.empty() && Person.Lines.size() >= 4);
+			CHECK((Person.Job == Role::Cop) == (Person.Lines.count(Reaction::Arrest) == 1));
+			for (const Gig& Wanted : Person.Work) { CHECK(Wanted.Target != Person.Id && (Wanted.Kind == GigKind::Rob || T.World.FindNpc(Wanted.Target))); }
+		}
+		CHECK(FallbackTalk(T.World, T.Walt, T.Jake, "hello").Say != FallbackTalk(T.World, T.Nix, T.Jake, "hello").Say);
+	}
+	{ // Trust opens people up, and a secret stays out of the AI prompt until it is shared.
+		Setup T;
+		const std::string Secret = T.World.FindNpc(T.Walt)->Secret, Past = T.World.FindNpc(T.Walt)->Backstory;
+		CHECK(T.World.GetToKnow(T.Jake, T.Walt).find(Past) == std::string::npos);
+		T.World.FindNpc(T.Walt)->Opinions[T.Jake].Trust = 20.f;
+		CHECK(T.World.GetToKnow(T.Jake, T.Walt).find(Past) != std::string::npos);
+		T.World.FindNpc(T.Walt)->Opinions[T.Jake].Trust = 45.f;
+		CHECK(BuildNpcPrompt(T.World, T.Walt, T.Jake).find(Secret) == std::string::npos);
+		CHECK(T.World.GetToKnow(T.Jake, T.Walt).find(Secret) != std::string::npos);
+		CHECK(BuildNpcPrompt(T.World, T.Walt, T.Jake).find(Secret) != std::string::npos);
+		CHECK(BuildNpcPrompt(T.World, T.Joy, T.Jake).find(Secret) == std::string::npos);
+		const PersonId Guest = T.World.AddPlayer("Player 2");
+		CHECK(BuildNpcPrompt(T.World, T.Walt, Guest).find(Secret) == std::string::npos);
+		// Blackmail pays once and costs the friendship.
+		T.World.Pressure(T.Jake, T.Walt);
+		CHECK(T.World.FindPlayer(T.Jake)->Carried == T.World.FindNpc(T.Walt)->SecretWorth);
+		CHECK(T.World.OpinionOf(T.Walt, T.Jake).Trust < 25.f);
+		T.World.Pressure(T.Jake, T.Walt);
+		CHECK(T.World.FindPlayer(T.Jake)->Carried == T.World.FindNpc(T.Walt)->SecretWorth);
+	}
+	{ // A job: offered, accepted, done, paid once.
+		Setup T;
+		CHECK(T.World.DoBusiness(T.Jake, T.Marcus).find("know you") != std::string::npos); // strangers get no favors
+		CHECK(T.World.Gigs().empty());
+		T.World.DoBusiness(T.Jake, T.Sal);
+		CHECK(T.World.Gigs().size() == 1 && T.World.Gigs()[0].State == GigState::Offered);
+		T.World.Commit(Deed::Threat, T.Jake, T.Tomas, Place::City, {});
+		CHECK(T.World.Gigs()[0].State == GigState::Offered); // does not count before you accept
+		T.World.DoBusiness(T.Jake, T.Sal);
+		CHECK(T.World.Gigs()[0].State == GigState::Taken);
+		T.World.Commit(Deed::Threat, T.Jake, T.Walt, Place::City, {});
+		CHECK(T.World.Gigs()[0].State == GigState::Taken); // wrong person
+		T.World.Commit(Deed::Threat, T.Jake, T.Tomas, Place::City, {});
+		CHECK(T.World.Gigs()[0].State == GigState::Done);
+		CHECK(T.World.TakeMessages(T.Jake).size() == 1);
+		CHECK(T.World.TakeMessages(T.Jake).empty());
+		const float Before = T.World.FindNpc(T.Sal)->GoalProgress;
+		T.World.DoBusiness(T.Jake, T.Sal);
+		CHECK(T.World.FindPlayer(T.Jake)->Carried == 130);
+		CHECK(T.World.Gigs().empty());
+		CHECK(T.World.FindNpc(T.Sal)->GoalProgress > Before);
+		CHECK(T.World.OpinionOf(T.Sal, T.Jake).Trust > 0.f);
+		T.World.DoBusiness(T.Jake, T.Sal); // the next one: rob the store
+		T.World.DoBusiness(T.Jake, T.Sal);
+		T.World.Commit(Deed::Robbery, T.Jake, Nobody, Place::City, {});
+		CHECK(T.World.Gigs()[0].State == GigState::Done);
+		T.World.DoBusiness(T.Jake, T.Sal);
+		CHECK(T.World.FindPlayer(T.Jake)->Carried == 310);
+		T.World.DoBusiness(T.Jake, T.Sal); // out of personal jobs, but a gangster always has work
+		CHECK(T.World.Gigs().size() == 1);
+	}
+	{ // Deliveries, offers that lapse, jobs that run out, and givers who die.
+		Setup T;
+		T.World.FindNpc(T.Marcus)->Opinions[T.Jake].Trust = 20.f;
+		T.World.DoBusiness(T.Jake, T.Marcus);
+		const size_t Left = T.World.FindNpc(T.Marcus)->Work.size();
+		for (int Hour = 0; Hour < 6; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.World.Gigs().empty());
+		CHECK(T.World.FindNpc(T.Marcus)->Work.size() == Left + 1);
+		T.World.DoBusiness(T.Jake, T.Marcus);
+		T.World.DoBusiness(T.Jake, T.Marcus);
+		T.World.DoBusiness(T.Jake, T.Dee);
+		CHECK(T.World.Gigs()[0].State == GigState::Done);
+		T.World.DoBusiness(T.Jake, T.Marcus);
+		CHECK(T.World.FindPlayer(T.Jake)->Carried == 40);
+		T.World.DoBusiness(T.Jake, T.Marcus);
+		T.World.DoBusiness(T.Jake, T.Marcus);
+		const float Before = T.World.OpinionOf(T.Marcus, T.Jake).Trust;
+		for (int Hour = 0; Hour < 48; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.World.Gigs().empty());
+		CHECK(T.World.OpinionOf(T.Marcus, T.Jake).Trust < Before);
+		CHECK(!T.World.TakeMessages(T.Jake).empty());
+		T.World.DoBusiness(T.Jake, T.Nix);
+		T.World.DoBusiness(T.Jake, T.Nix);
+		T.World.Commit(Deed::Kill, T.Jake, T.Nix, Place::City, {});
+		T.World.AdvanceHour();
+		CHECK(T.World.Gigs().empty());
+		CHECK(T.World.DoBusiness(T.Jake, T.Nix).empty());
+	}
+	{ // Wanted level comes only from what cops know. One cop can be bought, the other can't.
+		Setup T;
+		T.World.Commit(Deed::Robbery, T.Jake, T.Marcus, Place::City, {T.Dee});
+		CHECK(T.World.WantedLevel(T.Jake) == 0);
+		T.World.Commit(Deed::Robbery, T.Jake, T.Marcus, Place::City, {T.Ruiz, T.Hanley});
+		CHECK(T.World.WantedLevel(T.Jake) == 1); // two cops, one crime
+		T.World.Pressure(T.Jake, T.Hanley);
+		CHECK(T.World.ReactTo(T.Hanley, T.Jake) == Reaction::Arrest); // no money, no deal
+		T.World.PickUpLoot(T.Jake, 60);
+		T.World.Extract(T.Jake);
+		T.World.PickUpLoot(T.Jake, 60);
+		T.World.Pressure(T.Jake, T.Hanley);
+		CHECK(T.World.ReactTo(T.Hanley, T.Jake) != Reaction::Arrest);
+		CHECK(T.World.FindPlayer(T.Jake)->Carried == 0 && T.World.FindPlayer(T.Jake)->Stashed == 20);
+		CHECK(T.World.WantedLevel(T.Jake) == 1); // the honest one still knows
+		T.World.Pressure(T.Jake, T.Ruiz);
+		CHECK(T.World.ReactTo(T.Ruiz, T.Jake) == Reaction::Arrest);
+		CHECK(T.World.FindPlayer(T.Jake)->Stashed == 20);
+	}
+	{ // Skills grow with use and do something.
+		Setup T;
+		CHECK(T.World.PunchDamage(T.Jake) == 25 && T.World.MaxHealth(T.Jake) == 100 && T.World.SightFactor(T.Jake) == 1.f);
+		for (int Time = 0; Time < 4; ++Time) { T.World.Commit(Deed::Robbery, T.Jake, Nobody, Place::City, {}); }
+		CHECK(T.World.SkillLevel(T.Jake, Skill::Sneaking) == 2);
+		CHECK(T.World.SightFactor(T.Jake) < 1.f);
+		for (int Time = 0; Time < 60; ++Time) { T.World.Commit(Deed::Hurt, T.Jake, T.Marcus, Place::City, {}); }
+		CHECK(T.World.SkillLevel(T.Jake, Skill::Fighting) == 5);
+		CHECK(T.World.PunchDamage(T.Jake) == 40);
+		T.World.Ran(T.Jake, 1500);
+		CHECK(T.World.SkillLevel(T.Jake, Skill::Endurance) == 1);
+		CHECK(!T.World.TakeMessages(T.Jake).empty());
+		CHECK(T.World.Reputation(T.Jake) == "unknown"); // only Marcus knows
+		T.World.Commit(Deed::Hurt, T.Jake, T.Tomas, Place::City, {T.Dee, T.Joy});
+		CHECK(T.World.Reputation(T.Jake) == "feared");
+	}
+	{ // Crew need trust and wages, keep quiet, and help carry.
+		Setup T;
+		T.World.Recruit(T.Jake, T.Dee);
+		CHECK(T.World.CrewSize(T.Jake) == 0);
+		T.World.FindNpc(T.Dee)->Opinions[T.Jake].Trust = 60.f;
+		T.World.FindNpc(T.Tomas)->Opinions[T.Jake].Trust = 60.f;
+		T.World.FindNpc(T.Ruiz)->Opinions[T.Jake].Trust = 90.f;
+		T.World.Recruit(T.Jake, T.Ruiz);
+		T.World.Recruit(T.Jake, T.Dee);
+		T.World.Recruit(T.Jake, T.Tomas); // one at a time until you have more charm
+		CHECK(T.World.CrewSize(T.Jake) == 1);
+		CHECK(T.World.PickUpLoot(T.Jake, 100) == 120);
+		T.World.Commit(Deed::Robbery, T.Jake, Nobody, Place::City, {T.Dee});
+		CHECK(!T.World.Gossip(T.Dee, T.Ruiz));
+		T.World.Extract(T.Jake);
+		for (int Hour = 0; Hour < 24; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.World.FindPlayer(T.Jake)->Stashed == 80);
+		CHECK(T.World.StatusText(T.Jake).find("Crew: Dee Bell") != std::string::npos);
+		for (int Hour = 0; Hour < 24 * 5; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.World.FindPlayer(T.Jake)->Stashed == 0);
+		CHECK(T.World.CrewSize(T.Jake) == 0); // unpaid, so gone
+	}
+	{ // Goals come true, and that changes the person once.
+		Setup T;
+		WorldEvent Event;
+		T.World.FindNpc(T.Hanley)->GoalProgress = 1.f;
+		CHECK(T.World.Direct(Event) && Event.What == WorldEvent::Kind::GoalReached && Event.Who == T.Hanley);
+		CHECK(T.World.FindNpc(T.Hanley)->Job == Role::Civilian);
+		T.World.FindNpc(T.Hanley)->GoalProgress = 1.f;
+		CHECK(!T.World.Direct(Event));
+		int Hours = 0, Reached = 0;
+		for (; Hours < 24 * 30; ++Hours) { T.World.AdvanceHour(); if (T.World.Direct(Event) && Event.What == WorldEvent::Kind::GoalReached) { ++Reached; } }
+		std::printf("goals reached in 30 quiet days: %d of 9\n", Reached);
+		CHECK(Reached >= 1);
+	}
+	{ // Starting out: points are handed out once, never past the limit, and they matter.
+		Setup T;
+		Nearby Here;
+		CHECK(!T.Can(Here, Act::FinishSetup));
+		for (int Time = 0; Time < 5; ++Time) { T.World.Do(T.Jake, Here, Act::AddPoint, 0); }
+		CHECK(T.World.BaseOf(T.Jake, Base::Strength) == 6);
+		T.World.Do(T.Jake, Here, Act::AddPoint, 0);
+		CHECK(T.World.BaseOf(T.Jake, Base::Strength) == 6);
+		T.World.Do(T.Jake, Here, Act::StartOver, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Points == 10 && T.World.BaseOf(T.Jake, Base::Strength) == 1);
+		for (int Time = 0; Time < 5; ++Time) { T.World.Do(T.Jake, Here, Act::AddPoint, 0); T.World.Do(T.Jake, Here, Act::AddPoint, 1); }
+		CHECK(T.World.PunchDamage(T.Jake) == 45 && T.World.MaxHealth(T.Jake) == 175);
+		T.World.Do(T.Jake, Here, Act::AddPoint, 2);
+		CHECK(T.World.BaseOf(T.Jake, Base::Quickness) == 1); // no points left
+		T.World.Do(T.Jake, Here, Act::FinishSetup, 0);
+		CHECK(!T.Can(Here, Act::AddPoint) && !T.Can(Here, Act::FinishSetup));
+	}
+	{ // Honest work pays into the bank by the hour, and showing up matters.
+		Setup T;
+		T.Begin();
+		Nearby Store; Store.Work = 0;
+		Nearby Hospital; Hospital.Work = 3;
+		T.World.Do(T.Jake, Hospital, Act::Apply, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Employer == -1); // not qualified
+		CHECK(!T.Can(Store, Act::StartShift));
+		T.World.Do(T.Jake, Store, Act::Apply, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Employer == 0);
+		T.World.Do(T.Jake, Store, Act::StartShift, 0);
+		for (int Hour = 0; Hour < 10; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.World.FindPlayer(T.Jake)->Stashed >= 72 && T.World.FindPlayer(T.Jake)->Stashed <= 90); // eight hours, not ten
+		CHECK(T.World.FindPlayer(T.Jake)->OnShift == 0 && T.World.SkillLevel(T.Jake, Skill::Work) >= 1);
+		for (int Hour = 0; Hour < 80; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.World.FindPlayer(T.Jake)->Employer == -1);
+		T.World.Commit(Deed::Robbery, T.Jake, T.Marcus, Place::City, {});
+		T.World.Do(T.Jake, Store, Act::Apply, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Employer == -1); // Marcus remembers
+	}
+	{ // Quiet theft is a misdemeanor. A threat turns it into robbery. No willing witness, no charges.
+		Setup T;
+		T.Begin();
+		T.World.Commit(Deed::Robbery, T.Jake, T.Marcus, Place::City, {T.Ruiz});
+		T.World.Arrest(T.Jake);
+		CHECK(T.World.FindPlayer(T.Jake)->Charges.size() == 1 && T.World.FindPlayer(T.Jake)->Charges[0].What == Crime::Theft);
+		Setup U;
+		U.Begin();
+		U.World.Commit(Deed::Threat, U.Jake, U.Marcus, Place::City, {});
+		U.World.Commit(Deed::Robbery, U.Jake, U.Marcus, Place::City, {U.Ruiz});
+		U.World.Arrest(U.Jake);
+		CHECK(U.World.FindPlayer(U.Jake)->Charges[0].What == Crime::Robbery);
+		Charge Robbery = U.World.FindPlayer(U.Jake)->Charges[0];
+		const float Before = U.World.CaseStrength(U.Jake, Robbery);
+		U.World.FindNpc(U.Marcus)->Opinions[U.Jake].Fear = 100.f; // too scared to testify
+		CHECK(U.World.CaseStrength(U.Jake, Robbery) < Before);
+		U.World.FindNpc(U.Ruiz)->Alive = false;
+		U.World.AdvanceHour();
+		CHECK(!U.World.InCustody(U.Jake)); // the D.A. declined
+		Setup V;
+		V.Begin();
+		V.World.Commit(Deed::Robbery, V.Jake, V.Marcus, Place::City, {});
+		V.World.Gossip(V.Marcus, V.Ruiz);
+		Charge Heard; Heard.EventId = 1; Heard.What = Crime::Theft;
+		const float WithMarcus = V.World.CaseStrength(V.Jake, Heard);
+		V.World.FindNpc(V.Marcus)->Alive = false;
+		CHECK(WithMarcus > 0.f && V.World.CaseStrength(V.Jake, Heard) == 0.f); // hearsay is not evidence
+	}
+	{ // Bail, a hearing you have to show up for, a plea, and a first offense that ends in probation.
+		Setup T;
+		T.Begin();
+		Nearby Court; Court.Court = true;
+		Nearby Away;
+		T.World.Commit(Deed::Robbery, T.Jake, T.Marcus, Place::City, {T.Ruiz});
+		T.World.Arrest(T.Jake);
+		T.World.AdvanceHour();
+		CHECK(T.Can(Away, Act::PostBail) && !T.Can(Away, Act::GoOnDate));
+		T.World.Do(T.Jake, Away, Act::PostBail, 0);
+		CHECK(!T.World.InCustody(T.Jake));
+		CHECK(!T.Can(Court, Act::Appear)); // too early
+		for (int Hour = 0; Hour < 35; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.Can(Court, Act::Appear) && !T.Can(Away, Act::Appear));
+		T.World.Do(T.Jake, Court, Act::Appear, 0);
+		CHECK(T.Can(Away, Act::TakePlea));
+		T.World.Do(T.Jake, Away, Act::TakePlea, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Convictions == 1 && T.World.FindPlayer(T.Jake)->Felonies == 0);
+		CHECK(!T.World.InCustody(T.Jake) && T.World.FindPlayer(T.Jake)->SupervisedUntil > T.World.Hour());
+		CHECK(T.World.ReactTo(T.Ruiz, T.Jake) != Reaction::Arrest);
+	}
+	{ // Skipping court costs the bail and brings a warrant and another charge.
+		Setup T;
+		T.Begin();
+		Nearby Away;
+		T.World.FindPlayer(T.Jake)->Stashed = 5000;
+		T.World.Commit(Deed::Threat, T.Jake, T.Marcus, Place::City, {});
+		T.World.Commit(Deed::Robbery, T.Jake, T.Marcus, Place::City, {T.Ruiz});
+		T.World.Arrest(T.Jake);
+		T.World.AdvanceHour();
+		T.World.Do(T.Jake, Away, Act::PostBail, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->BailPaid > 0);
+		for (int Hour = 0; Hour < 45; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.World.FindPlayer(T.Jake)->Warrant == 1 && T.World.FindPlayer(T.Jake)->BailPaid == 0);
+		CHECK(T.World.ReactTo(T.Hanley, T.Jake) == Reaction::Arrest);
+		T.World.Arrest(T.Jake);
+		CHECK(T.World.FindPlayer(T.Jake)->Charges.size() == 2 && T.World.FindPlayer(T.Jake)->Charges.back().What == Crime::FelonyBailJumping);
+	}
+	{ // Killing a witnessed victim: prison for a long time, with people to meet and a guard who can fall for you.
+		Setup T;
+		T.Begin();
+		Nearby Cell;
+		T.World.Commit(Deed::Kill, T.Jake, T.Marcus, Place::City, {T.Ruiz, T.Hanley, T.Dee, T.Tomas});
+		CHECK(T.World.Arrest(T.Jake) == 0 && T.World.InCustody(T.Jake));
+		CHECK(T.World.FindPlayer(T.Jake)->Charges[0].What == Crime::Homicide);
+		for (int Hour = 0; Hour < 200 && T.World.FindPlayer(T.Jake)->JailHours == 0; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.World.FindPlayer(T.Jake)->InPrison == 1 && T.World.FindPlayer(T.Jake)->JailHours > 400);
+		const PersonId Guard = Id(T.World, "Officer Tessa Rourke"), Crowe = Id(T.World, "Silas Crowe");
+		CHECK(Guard != Nobody && Crowe != Nobody && Id(T.World, "Sylvia Crowe") == Nobody);
+		CHECK(!T.World.CanSkipTime(T.Jake)); // you choose when to let time pass
+		T.World.Do(T.Jake, Cell, Act::DoTime, 0);
+		CHECK(T.World.CanSkipTime(T.Jake));
+		Cell.Who = Guard;
+		CHECK(T.Can(Cell, Act::GetToKnow) && T.Can(Cell, Act::Flirt) && !T.Can(Cell, Act::SpendNight) && !T.Can(Cell, Act::Kidnap));
+		Nearby Outside; Outside.Who = T.Dee;
+		CHECK(!T.Can(Outside, Act::GetToKnow));
+		CHECK(T.World.GetToKnow(T.Jake, T.Dee).empty());
+		for (int Hour = 0; Hour < 24 * 20; ++Hour)
+		{
+			T.World.AdvanceHour();
+			T.World.Do(T.Jake, Cell, Act::WorkDetail, 0);
+			T.World.Do(T.Jake, Cell, Act::Flirt, 0);
+			T.World.Do(T.Jake, Cell, Act::AskOut, 0);
+			if (T.World.FindPlayer(T.Jake)->Visitor != Nobody) { break; }
+		}
+		CHECK(T.World.FindPlayer(T.Jake)->Visitor == Guard);
+		CHECK(!T.World.CanSkipTime(T.Jake) && T.Can(Cell, Act::LetIn) && T.Can(Cell, Act::SendAway));
+		T.World.Do(T.Jake, Cell, Act::LetIn, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Visitor == Nobody);
+		int Smuggled = 0;
+		for (int Hour = 0; Hour < 100 && Smuggled == 0 && T.World.FindNpc(Guard)->Job == Role::Guard; ++Hour)
+		{
+			T.World.Do(T.Jake, Cell, Act::AskGuard, 0);
+			Smuggled = T.World.FindPlayer(T.Jake)->Goods[0];
+			T.World.AdvanceHour();
+		}
+		CHECK(Smuggled > 0 || T.World.FindNpc(Guard)->Job == Role::Civilian);
+	}
+	{ // Needs: food, sleep, and a month at your parents' house.
+		Setup T;
+		T.Begin();
+		Nearby Bed; Bed.Spot = 1;
+		Nearby Store; Store.Spot = 0;
+		for (int Hour = 0; Hour < 14; ++Hour) { T.World.AdvanceHour(); }
+		const int Hungry = T.World.FindPlayer(T.Jake)->Hunger;
+		T.World.Do(T.Jake, Store, Act::Eat, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Hunger == Hungry); // no money
+		T.World.Do(T.Jake, Bed, Act::Eat, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Hunger < Hungry);
+		T.World.Do(T.Jake, Bed, Act::Sleep, 0);
+		CHECK(T.World.IsAsleep(T.Jake) && T.World.CanSkipTime(T.Jake) && T.Can(Bed, Act::WakeUp) && !T.Can(Bed, Act::Eat));
+		for (int Hour = 0; Hour < 8; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(!T.World.IsAsleep(T.Jake) && T.World.FindPlayer(T.Jake)->Tired < 20);
+		for (int Hour = 0; Hour < 24 * 3; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.World.TakeHarm(T.Jake) > 0 && T.World.TakeHarm(T.Jake) == 0); // starving
+		for (int Hour = 0; Hour < 24 * 30; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.World.FindPlayer(T.Jake)->Lives == static_cast<int>(Home::Street));
+		Nearby Flat; Flat.Spot = 2;
+		T.World.FindPlayer(T.Jake)->Stashed = 1000;
+		T.World.Do(T.Jake, Flat, Act::Rent, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Lives == static_cast<int>(Home::Street)); // no job
+		T.World.FindPlayer(T.Jake)->Asleep = 0; // passed out by now
+		T.World.FindPlayer(T.Jake)->Employer = 0;
+		T.World.FindPlayer(T.Jake)->LastWorked = T.World.Hour();
+		T.World.Do(T.Jake, Flat, Act::Rent, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Lives == static_cast<int>(Home::Apartment) && T.World.FindPlayer(T.Jake)->Stashed == 600);
+	}
+	{ // Finding a hookup takes trust and the right question. Bulk takes more trust. Getting caught holding it is a felony by weight.
+		Setup T;
+		T.Begin();
+		CHECK(T.World.AskAround(T.Jake, T.Tomas, "know anyone with weed?").empty());
+		T.World.FindNpc(T.Tomas)->Opinions[T.Jake].Trust = 30.f;
+		CHECK(T.World.AskAround(T.Jake, T.Tomas, "nice weather").empty());
+		CHECK(BuildNpcPrompt(T.World, T.Tomas, T.Jake).find("Walt Emmerich sells") == std::string::npos);
+		CHECK(T.World.AskAround(T.Jake, T.Tomas, "know anyone with weed?").find("Walt") != std::string::npos);
+		CHECK(BuildNpcPrompt(T.World, T.Tomas, T.Jake).find("Walt Emmerich sells weed") != std::string::npos);
+		Nearby Walt; Walt.Who = T.Walt;
+		Nearby Sal; Sal.Who = T.Sal;
+		CHECK(T.Can(Walt, Act::BuySome) && !T.Can(Walt, Act::BuyBulk) && !T.Can(Sal, Act::BuySome));
+		T.World.FindPlayer(T.Jake)->Stashed = 5000;
+		T.World.Do(T.Jake, Walt, Act::BuySome, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Goods[0] == 1);
+		T.World.FindNpc(T.Walt)->Opinions[T.Jake].Trust = 50.f;
+		T.World.Do(T.Jake, Walt, Act::BuyBulk, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Goods[0] == 17 && T.World.FindPlayer(T.Jake)->Stashed == 5000 - 120 - 1280);
+		Nearby Tomas; Tomas.Who = T.Tomas;
+		T.World.Do(T.Jake, Tomas, Act::OfferGoods, 0);
+		T.World.Do(T.Jake, Tomas, Act::OfferGoods, 0); // once a day
+		CHECK(T.World.FindPlayer(T.Jake)->Carried == 170 && T.World.FindPlayer(T.Jake)->Goods[0] == 16);
+		Nearby Ruiz; Ruiz.Who = T.Ruiz;
+		T.World.Do(T.Jake, Ruiz, Act::OfferGoods, 0);
+		CHECK(T.World.ReactTo(T.Ruiz, T.Jake) == Reaction::Arrest);
+		T.World.Arrest(T.Jake);
+		bool bWeight = false;
+		for (const Charge& Of : T.World.FindPlayer(T.Jake)->Charges) { bWeight = bWeight || Of.What == Crime::DrugsH; } // 448 grams
+		CHECK(bWeight && T.World.FindPlayer(T.Jake)->Goods[0] == 0);
+	}
+	{ // Any house: the same people every time, a look inside, a burglary, and a ransom.
+		int Paid = 0, Caught = 0, Taken = 0, Couples = 0, Alarms = 0, Awake = 0;
+		for (int House = 0; House < 300; ++House)
+		{
+			Setup T(static_cast<unsigned>(House) + 1);
+			T.Begin();
+			Nearby Here; Here.House = House;
+			const std::vector<PersonId> Family = T.World.MeetHousehold(House);
+			CHECK(!Family.empty() && Family.size() <= 2 && T.World.MeetHousehold(House) == Family);
+			for (PersonId Who : Family) { CHECK(T.World.FindNpc(Who)->Age >= 21 && !T.World.FindNpc(Who)->Name.empty()); Awake += T.World.IsHome(Who); }
+			Couples += Family.size() == 2;
+			Alarms += Sim::LookUpHouse(House).Alarm;
+			CHECK(!T.World.Do(T.Jake, Here, Act::LookInside, 0).empty());
+			T.World.Do(T.Jake, Here, Act::Burgle, 0);
+			CHECK(T.World.FindPlayer(T.Jake)->Carried > 0);
+			const int Haul = T.World.FindPlayer(T.Jake)->Carried;
+			T.World.Do(T.Jake, Here, Act::Burgle, 0);
+			CHECK(T.World.FindPlayer(T.Jake)->Carried == Haul); // not twice in a week
+			if (Family.size() < 2) { continue; }
+			Nearby Victim; Victim.Who = Family[0];
+			T.World.Do(T.Jake, Victim, Act::Kidnap, 0);
+			CHECK(T.World.FindNpc(Family[0])->HeldBy == Nobody); // not at your parents' house
+			T.World.FindPlayer(T.Jake)->Lives = static_cast<int>(Home::Motel);
+			T.World.FindPlayer(T.Jake)->Stashed = 500;
+			T.World.Do(T.Jake, Victim, Act::Kidnap, 0);
+			if (T.World.FindNpc(Family[0])->HeldBy != T.Jake) { continue; }
+			++Taken;
+			Nearby Alone;
+			CHECK(!T.World.Gossip(Family[0], Family[1]));
+			T.World.Do(T.Jake, Alone, Act::DemandRansom, Family[0]);
+			for (int Hour = 0; Hour < 12; ++Hour) { T.World.AdvanceHour(); }
+			CHECK(T.World.FindNpc(Family[0])->HeldBy == Nobody);
+			if (T.World.ReactTo(T.Ruiz, T.Jake) == Reaction::Arrest) { ++Caught; } else { ++Paid; }
+			CHECK(T.World.FindNpc(Family[0])->Memories.size() > 0);
+		}
+		std::printf("300 houses: %d couples, %d alarms, %d people home at 8:00, %d taken, %d paid, %d called the police\n", Couples, Alarms, Awake, Taken, Paid, Caught);
+		CHECK(Paid > 0 && Caught > 0);
+	}
+	{ // Letting a victim go is what separates the two kidnapping charges, and being caught with one is enough.
+		Setup T;
+		T.Begin();
+		T.World.FindPlayer(T.Jake)->Lives = static_cast<int>(Home::Motel);
+		T.World.FindPlayer(T.Jake)->Stashed = 9000;
+		Nearby Tomas; Tomas.Who = T.Tomas;
+		for (int Time = 0; Time < 50 && T.World.FindNpc(T.Tomas)->HeldBy == Nobody; ++Time) { T.World.FindNpc(T.Tomas)->Where = Place::City; T.World.Do(T.Jake, Tomas, Act::Kidnap, 0); }
+		CHECK(T.World.FindNpc(T.Tomas)->HeldBy == T.Jake);
+		CHECK(T.World.GetToKnow(T.Jake, T.Tomas) != "" && !T.Can(Tomas, Act::Kidnap));
+		T.World.Arrest(T.Jake);
+		CHECK(T.World.FindNpc(T.Tomas)->HeldBy == Nobody);
+		CHECK(T.World.FindPlayer(T.Jake)->Charges.size() == 1 && T.World.FindPlayer(T.Jake)->Charges[0].What == Crime::Kidnapping);
+	}
+	{ // Nobody saw it, but a string of killings gets solved. One alone usually does not.
+		int OneSolved = 0, ManySolved = 0, Scares = 0;
+		for (unsigned Seed = 1; Seed <= 40; ++Seed)
+		{
+			for (int Victims : {1, 6})
+			{
+				Sim World(Seed);
+				BuildStarterTown(World);
+				const PersonId Me = World.AddPlayer("Player One");
+				for (int House = 0; House < Victims; ++House) { World.Commit(Deed::Kill, Me, World.MeetHousehold(House * 7)[0], Place::City, {}); }
+				WorldEvent Event;
+				for (int Hour = 0; Hour < 24 * 14; ++Hour)
+				{
+					World.AdvanceHour();
+					if (World.Direct(Event) && Event.What == WorldEvent::Kind::KillerScare) { ++Scares; CHECK(Victims == 6); }
+				}
+				if (World.WantedLevel(Me) > 0) { ++(Victims == 1 ? OneSolved : ManySolved); }
+			}
+		}
+		std::printf("killings solved within 2 weeks: %d of 40 single, %d of 40 with six victims\n", OneSolved, ManySolved);
+		CHECK(OneSolved < 20 && ManySolved > 30 && Scares >= 40);
+	}
+	{ // Love: it takes time and trust, both people have to want it, and a family needs looking after.
+		Setup T;
+		T.Begin();
+		Nearby Dee; Dee.Who = T.Dee;
+		T.World.FindPlayer(T.Jake)->Stashed = 20000;
+		CHECK(T.Can(Dee, Act::Flirt) && !T.Can(Dee, Act::AskOut) && !T.Can(Dee, Act::SpendNight));
+		T.World.FindNpc(T.Dee)->Opinions[T.Jake].Trust = 60.f;
+		for (int Hour = 0; Hour < 24 * 30 && T.World.FindPlayer(T.Jake)->Bonds[T.Dee].Stage != static_cast<int>(Romance::Married); ++Hour)
+		{
+			T.World.AdvanceHour();
+			for (Act What : {Act::Flirt, Act::AskOut, Act::GoOnDate, Act::Propose}) { T.World.Do(T.Jake, Dee, What, 0); }
+		}
+		CHECK(T.World.FindPlayer(T.Jake)->Bonds[T.Dee].Stage == static_cast<int>(Romance::Married));
+		CHECK(BuildNpcPrompt(T.World, T.Dee, T.Jake).find("married") != std::string::npos);
+		for (int Hour = 0; Hour < 24 * 30 && T.World.FindPlayer(T.Jake)->Babies.empty(); ++Hour) { T.World.AdvanceHour(); T.World.Do(T.Jake, Dee, Act::TryForBaby, 0); }
+		CHECK(T.World.FindPlayer(T.Jake)->Babies.size() == 1);
+		for (int Hour = 0; Hour < 9 * 24; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.World.FindPlayer(T.Jake)->Children.size() == 1 && T.World.FindPlayer(T.Jake)->Babies.empty());
+		Nearby House;
+		CHECK(T.Can(House, Act::FamilyTime));
+		const int Money = T.World.FindPlayer(T.Jake)->Stashed;
+		T.World.Do(T.Jake, Dee, Act::BreakUp, 0);
+		CHECK(T.World.FindPlayer(T.Jake)->Stashed == Money - Money / 2);
+		T.World.FindPlayer(T.Jake)->Stashed = 0;
+		T.World.FindPlayer(T.Jake)->Carried = 0;
+		for (int Hour = 0; Hour < 24 * 14; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(T.World.FindPlayer(T.Jake)->Children.empty()); // nobody looked after them
+	}
+	{ // A long random life must never break a rule, and must save and load exactly.
+		for (unsigned Seed = 1; Seed <= 6; ++Seed)
+		{
+			Sim World(Seed);
+			BuildStarterTown(World);
+			const PersonId Me = World.AddPlayer("Player One");
+			unsigned Dice = Seed * 7919u;
+			const auto Next = [&Dice](unsigned Count) { Dice = Dice * 1103515245u + 12345u; return (Dice >> 16) % Count; };
+			for (int Step = 0; Step < 3000; ++Step)
+			{
+				Nearby Here;
+				if (Next(3)) { Here.Who = World.Npcs()[Next(static_cast<unsigned>(World.Npcs().size()))].Id; }
+				if (!Next(4)) { Here.Work = static_cast<int>(Next(6)); }
+				if (!Next(4)) { Here.Spot = static_cast<int>(Next(4)); }
+				if (!Next(6)) { Here.House = static_cast<int>(Next(40)); }
+				Here.Court = !Next(3);
+				if (!Next(3)) { Here.Witnesses.push_back(World.Npcs()[Next(10)].Id); }
+				const std::vector<Choice> Offered = World.Choices(Me, Here);
+				if (!Offered.empty()) { const Choice Pick = Offered[Next(static_cast<unsigned>(Offered.size()))]; CHECK(!Pick.Label.empty()); World.Do(Me, Here, Pick.What, Pick.Extra); }
+				const PersonId Other = World.Npcs()[Next(static_cast<unsigned>(World.Npcs().size()))].Id;
+				if (!Next(3)) { World.HadTalk(Me, Other); World.AskAround(Me, Other, "drugs"); }
+				if (!Next(40) && !World.InCustody(Me)) { World.Commit(Next(3) ? Deed::Hurt : Deed::Kill, Me, Other, Place::City, Here.Witnesses); }
+				for (const Npc& Officer : World.Npcs())
+				{
+					if (Officer.Job == Role::Cop && !World.InCustody(Me) && World.ReactTo(Officer.Id, Me) == Reaction::Arrest && !Next(30)) { World.Arrest(Me); break; }
+				}
+				World.AdvanceHour();
+				WorldEvent Event;
+				World.Direct(Event);
+				World.TakeMessages(Me);
+				World.TakeHarm(Me);
+				const Player& P = *World.FindPlayer(Me);
+				CHECK(P.Carried >= 0 && P.Stashed >= 0 && P.JailHours >= 0 && P.Goods[0] >= 0 && P.Goods[1] >= 0 && P.Goods[2] >= 0);
+				CHECK(P.Hunger >= 0 && P.Hunger <= 100 && P.Points >= 0);
+				if (Step % 500 == 499)
+				{
+					const std::string Text = World.Save();
+					Sim Loaded;
+					CHECK(Loaded.Load(Text));
+					CHECK(Loaded.Save() == Text);
+					CHECK(Loaded.StatusText(Me) == World.StatusText(Me));
+					World = Loaded;
+				}
+			}
+			const Player& P = *World.FindPlayer(Me);
+			std::printf("random life %u: %d days, %d people, %d convictions, %d children, $%d\n", Seed, World.Hour() / 24, static_cast<int>(World.Npcs().size()), P.Convictions, static_cast<int>(P.Children.size()), P.Stashed);
+		}
+	}
 	{ // Saving and loading brings back the exact same town, and the same future.
 		Setup T;
+		T.World.FindNpc(T.Joy)->Opinions[T.Jake].Trust = 90.f;
+		T.World.GetToKnow(T.Jake, T.Joy);
+		T.World.Recruit(T.Jake, T.Joy);
+		T.World.DoBusiness(T.Jake, T.Nix);
+		T.World.DoBusiness(T.Jake, T.Nix);
 		T.World.Commit(Deed::Hurt, T.Jake, T.Marcus, Place::City, {T.Dee, T.Tomas});
 		for (int Hour = 0; Hour < 30; ++Hour) { T.World.AdvanceHour(); }
 		const std::string Text = T.World.Save();
@@ -159,6 +682,12 @@ int main()
 		CHECK(Loaded.Load(Text));
 		CHECK(Loaded.Save() == Text);
 		CHECK(Loaded.ReactTo(T.Dee, T.Jake) == T.World.ReactTo(T.Dee, T.Jake));
+		CHECK(Loaded.StatusText(T.Jake) == T.World.StatusText(T.Jake));
+		CHECK(Loaded.Gigs().size() == 1 && Loaded.CrewSize(T.Jake) == 1 && Loaded.FindPlayer(T.Jake)->Secrets.count(T.Joy) == 1);
+		CHECK(BuildNpcPrompt(Loaded, T.Joy, T.Jake) == BuildNpcPrompt(T.World, T.Joy, T.Jake));
+		for (int Hour = 0; Hour < 30; ++Hour) { Loaded.AdvanceHour(); T.World.AdvanceHour(); }
+		CHECK(Loaded.Save() == T.World.Save());
+		CHECK(Loaded.Load(Text));
 		CHECK(!Loaded.Load("junk"));
 		CHECK(!Loaded.Load(Text.substr(0, Text.size() / 2)));
 		CHECK(Loaded.Save() == Text); // a bad file must not wreck the town in memory

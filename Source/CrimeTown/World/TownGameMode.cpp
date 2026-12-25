@@ -26,9 +26,13 @@ void ATownGameMode::StartPlay()
 	World->SpawnActor<ATownTestBlock>();
 	World->SpawnActor<ATownLoot>(ATownLoot::StaticClass(), FTransform(FVector(0.f, 1150.f, 60.f)));
 	World->SpawnActor<ATownExit>(ATownExit::StaticClass(), FTransform(FVector(13000.f, -490.f, 100.f)));
+	World->SpawnActor<ATownLockup>();
+	// The people from the houses around downtown are out and about from the start. Everyone else exists once somebody cares.
+	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	for (const int32 House : ClosestHouses(FVector::ZeroVector, 14)) { Sim.MeetHousehold(House); }
 	SyncPeople();
 	Super::StartPlay();
-	GetWorldTimerManager().SetTimer(Clock, this, &ATownGameMode::PassHour, SecondsPerHour, true);
+	SetClockSpeed();
 	if (ATownGameState* State = GetGameState<ATownGameState>()) { State->TownHour = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Hour(); }
 }
 
@@ -68,45 +72,90 @@ void ATownGameMode::PassHour()
 {
 	UTownSubsystem* TownData = GetGameInstance()->GetSubsystem<UTownSubsystem>();
 	Town::Sim& Sim = TownData->GetSim();
+
+	// Leaving work early ends the shift.
+	for (TActorIterator<ATownPlayer> It(GetWorld()); It; ++It)
+	{
+		const Town::Player* Human = Sim.FindPlayer(It->GetPersonId());
+		if (Human && Human->OnShift && It->LookAround().Work != Human->Employer)
+		{
+			Sim.EndShift(Human->Id);
+			It->ClientNotice(TEXT("You walked off the job, so your shift is over."));
+		}
+	}
 	Sim.AdvanceHour();
 
 	ATownGameState* State = GetGameState<ATownGameState>();
 	Town::WorldEvent Event;
 	if (Sim.Direct(Event))
 	{
-		if (Event.What == Town::WorldEvent::Kind::Crackdown) { CrackdownUntil = Sim.Hour() + 12; }
+		if (Event.What == Town::WorldEvent::Kind::Crackdown || Event.What == Town::WorldEvent::Kind::KillerScare) { CrackdownUntil = Sim.Hour() + 12; }
 		if (Event.What == Town::WorldEvent::Kind::Revenge) { Grudges.Add(Event.Who, Event.Against); }
 		if (State) { State->News = ToUnreal(Event.Text); }
 	}
 	if (State) { State->TownHour = Sim.Hour(); }
 	SyncPeople();
+	for (TActorIterator<ATownPlayer> It(GetWorld()); It; ++It) { It->HourPassed(); }
+	SetClockSpeed();
 	TownData->SaveTown();
+}
+
+void ATownGameMode::SetClockSpeed()
+{
+	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	int32 Humans = 0, Skipping = 0;
+	for (TActorIterator<ATownPlayer> It(GetWorld()); It; ++It)
+	{
+		++Humans;
+		if (Sim.CanSkipTime(It->GetPersonId())) { ++Skipping; }
+	}
+	const float Wanted = Humans > 0 && Skipping == Humans ? SecondsPerSkippedHour : SecondsPerHour;
+	if (Wanted == ClockSpeed) { return; }
+	ClockSpeed = Wanted;
+	GetWorldTimerManager().SetTimer(Clock, this, &ATownGameMode::PassHour, Wanted, true);
+}
+
+FVector ATownGameMode::SpotFor(const Town::Npc& Person, int32 Number) const
+{
+	if (Person.Where == Town::Place::Jail || Person.Where == Town::Place::Prison)
+	{
+		return LockupSpot(Person.Where == Town::Place::Prison) + FVector(-500.0 + 250.0 * (Number % 5), -350.0 + 220.0 * (Number % 3), 0.0);
+	}
+	if (Person.Where == Town::Place::Motel) { return FVector(112100.0 - 700.0 + 280.0 * (Number % 6), -221400.0 - 3200.0, 110.0); }
+	if (Person.House >= 0) { return HouseFront(Person.House) + FVector(120.0 * (Number % 2), 0.0, 0.0); }
+	// The clerk stands behind the counter; everyone else is spread along both sidewalks.
+	return Person.Job == Town::Role::Clerk ? FVector(0.0, 1265.0, 105.0) : FVector(-1500.0 + 330.0 * Number, (Number % 2) ? -1560.0 : 610.0, 110.0);
 }
 
 void ATownGameMode::SyncPeople()
 {
-	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
-	int32 Index = 0;
+	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	int32 Number = 0;
 	for (const Town::Npc& Person : Sim.Npcs())
 	{
-		++Index;
-		const bool bHere = Person.Alive && Person.Where == Town::Place::City;
+		++Number;
 		TObjectPtr<ATownNpc>* Body = Bodies.Find(Person.Id);
-		if (!bHere)
+		if (!Person.Alive)
 		{
-			if (Body && IsValid(*Body) && Person.Alive) { (*Body)->Destroy(); }
-			if (Body && Person.Alive) { Bodies.Remove(Person.Id); }
+			// Bodies on the ground stay for a while. See ATownNpc::TakeHit.
 			continue;
 		}
-		if (Body && IsValid(*Body)) { continue; }
+		const bool bHere = Person.HeldBy == Town::Nobody && Person.Where != Town::Place::Home && Person.Where != Town::Place::SalesCenter && !Sim.IsHome(Person.Id);
+		const uint8* PutIn = BodyPlaces.Find(Person.Id);
+		if (Body && (!bHere || !IsValid(*Body) || !PutIn || *PutIn != static_cast<uint8>(Person.Where)))
+		{
+			if (IsValid(*Body)) { (*Body)->Destroy(); }
+			Bodies.Remove(Person.Id);
+			Body = nullptr;
+		}
+		if (!bHere || Body) { continue; }
 
-		// The clerk stands behind the counter; everyone else is spread along both sidewalks.
-		const FVector Spot = Person.Job == Town::Role::Clerk ? FVector(0.f, 1265.f, 105.f)
-			: FVector(-1500.f + 330.f * Index, (Index % 2) ? -1560.f : 610.f, 110.f);
-		ATownNpc* Fresh = GetWorld()->SpawnActorDeferred<ATownNpc>(ATownNpc::StaticClass(), FTransform(Spot), nullptr, nullptr,
+		const FTransform Spot(SpotFor(Person, Number));
+		ATownNpc* Fresh = GetWorld()->SpawnActorDeferred<ATownNpc>(ATownNpc::StaticClass(), Spot, nullptr, nullptr,
 			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
 		Fresh->Setup(Person.Id, ToUnreal(Person.Name), Person.Job);
-		Fresh->FinishSpawning(FTransform(Spot));
+		Fresh->FinishSpawning(Spot);
 		Bodies.Add(Person.Id, Fresh);
+		BodyPlaces.Add(Person.Id, static_cast<uint8>(Person.Where));
 	}
 }

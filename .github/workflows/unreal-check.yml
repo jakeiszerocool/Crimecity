@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -47,6 +47,20 @@ jobs:
             echo "::error::The repository secret UNREAL_IMAGE_TOKEN is not set, so Unreal was not checked."
             exit 1
           fi
+          # Say which part of the setup is wrong. Only the status, account and permissions are printed, never the token.
+          code=$(curl -sS -o who.json -D who.txt -w '%{http_code}' -H "Authorization: Bearer $TOKEN" https://api.github.com/user || true)
+          scopes=$(grep -i '^x-oauth-scopes:' who.txt | cut -d: -f2- | tr -d '\r' || true)
+          who=$(jq -r '.login // empty' who.json || true); rm -f who.json who.txt
+          echo "Token: HTTP $code, account '${who}', permissions '${scopes}'"
+          if [ "$code" != 200 ]; then
+            echo "::error::GitHub does not accept the saved token (HTTP $code). It may be cut short, expired or mistyped. Make a new classic token and save it again."
+            exit 1
+          fi
+          if ! grep -q 'packages' <<< "$scopes"; then
+            echo "::error::The saved token works but lacks read:packages (it has:${scopes:- none listed, so it may be a fine-grained token}). Make a classic token with read:packages ticked."
+            exit 1
+          fi
+          LOGIN=${who:-$LOGIN}
           pass=$(curl -sS -u "$LOGIN:$TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:epicgames/unreal-engine:pull" | jq -r '.token // empty' || true)
           [ -n "$pass" ] && echo "::add-mask::$pass"
           tags="" last=""
@@ -57,7 +71,18 @@ jobs:
             last=$(tail -n 1 <<< "$got")
           done
           if [ -z "$tags" ]; then
-            echo "::error::GitHub refused access to Epic's image. Check that the Epic and GitHub accounts are linked, that the EpicGames invitation was accepted, and that the token is a classic one with read:packages."
+            curl -sS -w '\nTag list: HTTP %{http_code}\n' -H "Authorization: Bearer $pass" "https://ghcr.io/v2/epicgames/unreal-engine/tags/list" | cut -c1-400 || true
+            curl -sS -w '\nPackage page: HTTP %{http_code}\n' -H "Authorization: Bearer $TOKEN" https://api.github.com/orgs/EpicGames/packages/container/unreal-engine | cut -c1-400 || true
+            # Listing tags can be refused even where downloading works, so ask for known tags directly.
+            docker login ghcr.io -u "$LOGIN" --password-stdin <<< "$TOKEN" || true
+            for t in dev-slim-5.8.5 dev-slim-5.8.4 dev-slim-5.8.3; do
+              echo "Trying $t"
+              if docker manifest inspect "$IMAGE:$t" > /dev/null; then tags=$t; break; fi
+            done
+            docker logout ghcr.io > /dev/null
+          fi
+          if [ -z "$tags" ]; then
+            echo "::error::The token is fine, but $LOGIN cannot open Epic's image. Link that GitHub account to an Epic account and accept the EpicGames invitation at https://github.com/orgs/EpicGames/invitation."
             exit 1
           fi
           echo "5.8 tags:"; grep '5\.8' <<< "$tags" | sort -V || true
@@ -139,7 +164,7 @@ jobs:
           done
           df -h / /mnt || true
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: unreal-logs
