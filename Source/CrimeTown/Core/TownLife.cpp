@@ -115,6 +115,7 @@ void Sim::NeedChoices(const Player& Who, const Nearby& Here, std::vector<Choice>
 	{
 		const Spot& Around = Spots()[static_cast<size_t>(Here.Spot)];
 		if (Around.What == Spot::Kind::Food) { Add(Out, Act::Eat, "Buy a meal (" + Cash(MealCost) + ")"); }
+		else if (static_cast<int>(Around.Bed) == Who.Lives && Who.Inside == -1) { Add(Out, Act::GoIn, "Go inside"); }
 		else if (static_cast<int>(Around.Bed) == Who.Lives)
 		{
 			Add(Out, Act::Sleep, "Go to bed");
@@ -125,7 +126,7 @@ void Sim::NeedChoices(const Player& Who, const Nearby& Here, std::vector<Choice>
 		else if (Around.Bed == Home::Motel) { Add(Out, Act::Rent, "Take a room (" + Cash(MotelRent) + " a day)"); }
 		else if (Around.Bed == Home::Apartment) { Add(Out, Act::Rent, "Rent the apartment (" + Cash(ApartmentRent) + " a day, " + Cash(Deposit) + " deposit)"); }
 	}
-	else if (Who.Tired >= 50) { Add(Out, Act::SleepRough, "Sleep rough"); }
+	else if (Who.Tired >= 50 && Who.Inside == -1) { Add(Out, Act::SleepRough, "Sleep rough"); }
 }
 
 std::string Sim::DoNeed(Player& Who, const Nearby& Here, Act What)
@@ -216,6 +217,7 @@ void Sim::UpdateNeeds(Player& Who)
 		Tell(Who.Id, Bed == Home::Motel ? "You couldn't pay for the room. The motel locks you out." : "You've been evicted.");
 	}
 	else { return; }
+	if (Who.Inside == HomeInside(Who.Lives)) { StepOutside(Who.Id); }
 	Who.Lives = static_cast<int>(Home::Street);
 	Who.RentLate = 0;
 	for (int& Amount : Who.Hidden) { Amount = 0; }
@@ -526,6 +528,7 @@ std::vector<Choice> Sim::Choices(PersonId PlayerId, const Nearby& Here) const
 		else if (Person->Job != Role::Cop && OpinionOf(Here.Who, PlayerId).Trust >= 50.f) { Add(Out, Act::Recruit, "Hire them for your crew"); }
 		RomanceChoices(*Human, *Person, Out);
 	}
+	InsideHouseChoices(*Human, Here, Out);
 	StreetChoices(*Human, Here, Out);
 	NeedChoices(*Human, Here, Out);
 	WorkChoices(*Human, Here.Work, Out);
@@ -557,9 +560,10 @@ std::string Sim::Do(PersonId PlayerId, const Nearby& Here, Act What, int Extra)
 	case Act::Apply: case Act::StartShift: case Act::EndShift: case Act::Quit: return DoWork(Human, Here.Work, What);
 	case Act::Eat: case Act::Sleep: case Act::SleepRough: case Act::WakeUp: case Act::Rent: case Act::HideGoods: case Act::TakeGoods: return DoNeed(Human, Here, What);
 	case Act::BuySome: case Act::BuyBulk: case Act::OfferGoods: case Act::Kidnap: case Act::DemandRansom: case Act::Release:
-	case Act::LookInside: case Act::Burgle: case Act::RobHouse: case Act::KidnapFromHouse:
+	case Act::LookInside:
 		return DoStreet(PlayerId, Here, What, Extra);
 	case Act::DoTime: case Act::WorkDetail: case Act::WorkOut: case Act::AskGuard: case Act::LetIn: case Act::SendAway: return DoInside(Human, Here, What);
+	case Act::Burgle: case Act::RobHouse: case Act::Knock: case Act::GoIn: case Act::TakeItem: case Act::Leave: return DoHouse(Human, Here, What);
 	default: return DoCourt(Human, What);
 	}
 }

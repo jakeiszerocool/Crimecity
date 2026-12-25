@@ -127,6 +127,8 @@ struct Npc
 	PersonId HeldBy = Nobody;              // kidnapped by this player
 	int HeldSince = 0;
 	int RansomDue = 0;                     // hour the family answers, 0 if not asked
+	int AwakeUntil = 0;                    // woken in the night
+	int Reporting = 0;                     // the event they are about to call the police over
 };
 
 struct Charge
@@ -172,7 +174,7 @@ enum class Act
 	Eat, Sleep, SleepRough, WakeUp, Rent, HideGoods, TakeGoods,
 	BuySome, BuyBulk, OfferGoods, Kidnap, DemandRansom, Release,
 	DoTime, WorkDetail, WorkOut, AskGuard, LetIn, SendAway,
-	LookInside, Burgle, RobHouse, KidnapFromHouse,
+	LookInside, Burgle, RobHouse, Knock, GoIn, TakeItem, Leave,
 	PostBail, StayInJail, HireLawyer, Appear, TakePlea, GoToTrial
 };
 struct Choice
@@ -188,6 +190,7 @@ struct Nearby
 	int Work = -1;      // index into Workplaces()
 	int Spot = -1;      // index into Spots()
 	int House = -1;     // any house in town, by its place in the layout
+	int Item = -1;      // something worth taking, while inside a house
 	bool Court = false;
 	std::vector<PersonId> Witnesses;
 };
@@ -202,6 +205,13 @@ struct Spot
 	float X, Y, Reach; // centimeters
 };
 const std::vector<Spot>& Spots();
+
+struct HouseItem
+{
+	const char* Name;
+	int Value;
+	bool Locked; // a safe
+};
 
 struct HouseFacts
 {
@@ -283,6 +293,11 @@ struct Player
 	int Goods[static_cast<int>(Drug::Count)] = {0, 0, 0};  // on you: ounces, grams, pills
 	int Hidden[static_cast<int>(Drug::Count)] = {0, 0, 0}; // at home
 	std::set<PersonId> Leads;  // people you know to be selling
+	int Inside = -1;           // the house you are in, HomeInside() for your own place, -1 for outdoors
+	int Invited = 0;
+	int BreakIn = 0;           // the event, once there is one
+	int AlarmHour = 0;         // when the police arrive, 0 if no alarm went off
+	int Taken = 0;             // things picked up on this visit
 	std::map<int, int> Cased;  // house -> hour you last looked it over
 
 	// Family
