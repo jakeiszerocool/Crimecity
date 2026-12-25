@@ -12,6 +12,8 @@ The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from E
 | ![Stone church](Previews/stone_church.jpg) | ![Wood church](Previews/wood_church.jpg) |
 | ![Middle school](Previews/middle_school.jpg) | ![Stadium](Previews/stadium.jpg) |
 | ![Library](Previews/library.jpg) | ![Post office](Previews/post_office.jpg) |
+| ![Glove works](Previews/glove_works.jpg) | ![Feed mill](Previews/feed_mill.jpg) |
+| ![Truck terminal](Previews/truck_terminal.jpg) | ![Row of shops](Previews/shop_row.jpg) |
 
 These are Blender renders. The game will look different until its lighting is tuned.
 
@@ -24,6 +26,7 @@ These are Blender renders. The game will look different until its lighting is tu
 | Larger buildings | Mapped outlines | Height, walls, windows, roofs |
 | Courthouse, museum, water tower | Position and general look | Details |
 | Hospital, schools, churches, library, post office, fairgrounds | Position, footprint and rough layout. Two churches also follow the style in public historical records | Fronts, colors, windows, heights, every name |
+| The 11 biggest factories and warehouses | Mapped outlines | What they make, names, fronts, stacks, tanks, trucks |
 | Stadium and ball fields | Position | Layout, stands, team name |
 | Big stores on US 45 and Highway 64 | Mapped outlines and parking lots | Fronts, names, colors |
 | Houses, trees, cars, poles | Some house positions | Everything else. No house copies a real home |
@@ -43,7 +46,7 @@ The brick lodge at 737 5th Avenue is included even though the real one came down
 2. Pick `Content/Python/import_city_kit.py`.
 3. Press Play. The kit replaces the plain cubes, which stay as invisible collision.
 
-If the script fails, make a folder called `CityKit` in the Content Browser and drag `Export/CityKit.glb` into it. This import has not been tried in Unreal yet.
+If the script fails, make a folder called `CityKit` in the Content Browser and drag every `CityKit` file from `Export` into it. The town is split over four files because GitHub refuses any file over 100 MB. This import has not been tried in Unreal yet.
 
 ## Change it
 
@@ -62,16 +65,16 @@ python Art/Source/build_kit.py main_street
 | `scan_textures.py` | The real-world surfaces: brick, siding, shingles, asphalt, concrete, grass, gravel, bark, leaves |
 | `antigo.py` | The two hand-built blocks of 5th Avenue |
 | `antigo_civic.py` | The hospital, schools, churches, library, post office, fairgrounds and playing fields |
-| `antigo_town.py` | The rest of town |
+| `antigo_works.py` | The biggest factories, mills and warehouses, and the trucks at their docks |
+| `antigo_town.py` | The rest of town, including the lists of made-up shop names |
 | `build_kit.py` | The store and props, then the export and previews. Its `VIEWS` list has the camera names |
 
-`build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. On Linux, install the `fonts-liberation-sans-narrow` package first, or every sign comes out in the wrong font. A mesh whose name starts with `SM_Blocks` collides with its real shape in the game. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.
+`build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. On Linux, install the `fonts-liberation-sans-narrow` package first, or every sign comes out in the wrong font. The export is split by `kit_file()`: ground, ordinary buildings, landmarks, and everything else. The build stops if a file gets too big for GitHub. A mesh whose name starts with `SM_Blocks` collides with its real shape in the game. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.
 
 ## Wanted next
 
 - People: bodies, clothes and animation (the NPCs are still cylinders)
 - A drivable car
 - The motel, sales center and home plot
-- The bigger factories by hand, and more kinds of small shops
 - Insides for more 5th Avenue buildings
 - Dirt decals, litter, night lighting
