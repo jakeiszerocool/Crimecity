@@ -97,9 +97,10 @@ public:
 	bool IsHome(PersonId NpcId) const;
 	bool IsSleeping(PersonId NpcId) const;
 	static int HomeInside(int Lives) { return -10 - Lives; } // the inside of your own place, next to house numbers
-	std::vector<HouseItem> ItemsIn(int House) const;          // fixed for each house
+	static std::vector<HouseItem> ItemsIn(int House);         // fixed for each house
 	bool IsTaken(int House, int Item) const;
-	void Spotted(PersonId PlayerId, PersonId NpcId);          // a resident saw the player in their house
+	bool Spotted(PersonId PlayerId, PersonId NpcId);          // a resident saw the player in their house. True the first time
+	void WakeUp(PersonId NpcId);
 	void StepOutside(PersonId PlayerId);
 
 	// Work and family

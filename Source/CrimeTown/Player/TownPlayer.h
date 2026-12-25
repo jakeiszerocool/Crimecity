@@ -57,6 +57,7 @@ private:
 	void StopRunning() { ServerRun(false); }
 	void UpdateRunning(float DeltaSeconds);
 	void RefreshMenu();
+	void GoThroughDoors();
 	void GoWhereTheLawSays();
 	void Punch();
 	void Grab();
@@ -89,6 +90,8 @@ private:
 	double NextChoice = 0.0;
 	double NextMenu = 0.0;
 	int32 MenuPage = 0;
+	int32 InsideNow = -1;    // the interior this body was last put in
+	FVector CameFrom = FVector::ZeroVector;
 	int32 HeldIn = 0;        // 0 free, 1 jail, 2 prison
 	bool bWantsRun = false;
 	float Breath = 6.f;      // seconds of sprinting left

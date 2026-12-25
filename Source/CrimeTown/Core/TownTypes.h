@@ -174,7 +174,7 @@ enum class Act
 	Eat, Sleep, SleepRough, WakeUp, Rent, HideGoods, TakeGoods,
 	BuySome, BuyBulk, OfferGoods, Kidnap, DemandRansom, Release,
 	DoTime, WorkDetail, WorkOut, AskGuard, LetIn, SendAway,
-	LookInside, Burgle, RobHouse, Knock, GoIn, TakeItem, Leave,
+	LookInside, Burgle, RobHouse, Knock, GoIn, TakeItem, Leave, WakeThem,
 	PostBail, StayInJail, HireLawyer, Appear, TakePlea, GoToTrial
 };
 struct Choice
@@ -191,6 +191,7 @@ struct Nearby
 	int Spot = -1;      // index into Spots()
 	int House = -1;     // any house in town, by its place in the layout
 	int Item = -1;      // something worth taking, while inside a house
+	bool AtDoor = false; // close enough to walk out
 	bool Court = false;
 	std::vector<PersonId> Witnesses;
 };

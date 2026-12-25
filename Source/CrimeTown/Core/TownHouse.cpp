@@ -20,7 +20,7 @@ unsigned Stir(int House, unsigned Salt)
 }
 }
 
-std::vector<HouseItem> Sim::ItemsIn(int House) const
+std::vector<HouseItem> Sim::ItemsIn(int House)
 {
 	std::vector<HouseItem> Out;
 	if (House < 0) { return Out; }
@@ -47,6 +47,11 @@ bool Sim::IsSleeping(PersonId NpcId) const
 	return IsHome(NpcId) && (HourOfDay >= 23 || HourOfDay < 6) && Clock >= FindNpc(NpcId)->AwakeUntil;
 }
 
+void Sim::WakeUp(PersonId NpcId)
+{
+	if (Npc* Person = FindNpc(NpcId)) { Person->AwakeUntil = std::max(Person->AwakeUntil, Clock + 2); }
+}
+
 void Sim::InsideHouseChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const
 {
 	if (Who.Inside == -1) { return; }
@@ -57,7 +62,7 @@ void Sim::InsideHouseChoices(const Player& Who, const Nearby& Here, std::vector<
 		const HouseItem& Item = Items[static_cast<size_t>(Here.Item)];
 		Offer(Act::TakeItem, std::string("Take ") + Item.Name + " (worth $" + std::to_string(Item.Value) + ")");
 	}
-	Offer(Act::Leave, "Go outside");
+	if (Here.AtDoor) { Offer(Act::Leave, "Go outside"); }
 }
 
 std::string Sim::DoHouse(Player& Who, const Nearby& Here, Act What)
@@ -69,6 +74,10 @@ std::string Sim::DoHouse(Player& Who, const Nearby& Here, Act What)
 		Who.Inside = HomeInside(Who.Lives);
 		return std::string();
 	case Act::Leave: StepOutside(Who.Id); return std::string();
+	case Act::WakeThem:
+		WakeUp(Here.Who);
+		Shift(*FindNpc(Here.Who), Who.Id, -2.f, 0.f, 0.f);
+		return FindNpc(Here.Who)->Name + " wakes up.";
 	case Act::TakeItem: return TakeItem(Who, Here.Item);
 	case Act::Knock:
 	{
@@ -155,13 +164,13 @@ std::string Sim::TakeItem(Player& Who, int Item)
 }
 
 // Seeing the thief is what turns a missing television into a case. It also makes it burglary of an occupied home.
-void Sim::Spotted(PersonId PlayerId, PersonId NpcId)
+bool Sim::Spotted(PersonId PlayerId, PersonId NpcId)
 {
 	Player* Who = FindPlayer(PlayerId);
 	Npc* Resident = FindNpc(NpcId);
-	if (!Who || !Resident || !Resident->Alive || Who->Inside < 0 || Resident->House != Who->Inside || Who->BreakIn == 0 || IsSleeping(NpcId)) { return; }
+	if (!Who || !Resident || !Resident->Alive || Who->Inside < 0 || Resident->House != Who->Inside || Who->BreakIn == 0 || IsSleeping(NpcId)) { return false; }
 	const int Id = Who->BreakIn;
-	if (std::any_of(Resident->Memories.begin(), Resident->Memories.end(), [Id](const Memory& Known) { return Known.EventId == Id; })) { return; }
+	if (std::any_of(Resident->Memories.begin(), Resident->Memories.end(), [Id](const Memory& Known) { return Known.EventId == Id; })) { return false; }
 	TruthEvent& Fact = Log[static_cast<size_t>(Id - 1)];
 	if (Fact.Target == Nobody) { Fact.Target = NpcId; }
 	++Fact.Witnesses;
@@ -170,6 +179,7 @@ void Sim::Spotted(PersonId PlayerId, PersonId NpcId)
 	Learn(*Resident, Seen);
 	Report(NpcId, Id);
 	Tell(PlayerId, Resident->Name + " caught you.");
+	return true;
 }
 
 // People who are scared enough, or on your side, don't call.

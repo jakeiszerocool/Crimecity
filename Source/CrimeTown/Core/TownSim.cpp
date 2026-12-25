@@ -506,7 +506,7 @@ int Sim::LoseCarried(PersonId PlayerId)
 }
 std::string Sim::Save() const
 {
-	std::string Out = "TOWN\t2\t" + Num(NextId) + "\t" + Num(Clock) + "\t" + Num(LastDirectedEvent) + "\t" + Num(LastDirectedHour) + "\t" + std::to_string(RandomState) + "\t" + Num(NextGigId) + "\t" + Num(LastScare) + "\n";
+	std::string Out = "TOWN\t3\t" + Num(NextId) + "\t" + Num(Clock) + "\t" + Num(LastDirectedEvent) + "\t" + Num(LastDirectedHour) + "\t" + std::to_string(RandomState) + "\t" + Num(NextGigId) + "\t" + Num(LastScare) + "\n";
 	for (Player P : Humans) // a copy, because PlayerNumbers hands out writable pointers
 	{
 		Out += "PLAYER\t" + Num(P.Id) + "\t" + Clean(P.Name);
@@ -569,7 +569,7 @@ bool Sim::Load(const std::string& Text)
 		if (Line.empty()) { continue; }
 		const std::vector<std::string> F = Split(Line, '\t');
 		const std::string& Kind = F[0];
-		if (Kind == "TOWN" && F.size() == 9 && F[1] == "2")
+		if (Kind == "TOWN" && F.size() == 9 && F[1] == "3")
 		{
 			Started = true;
 			Fresh.NextId = Int(F[2]); Fresh.Clock = Int(F[3]); Fresh.LastDirectedEvent = Int(F[4]); Fresh.LastDirectedHour = Int(F[5]);

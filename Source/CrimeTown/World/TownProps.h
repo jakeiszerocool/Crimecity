@@ -15,6 +15,7 @@ UStaticMesh* FindKitMesh(const FString& Name);
 
 // Houses are known by their place in the kit layout. INDEX_NONE when none is that close.
 int32 FindHouse(const FVector& Near, double Reach);
+int32 HouseRank(int32 House);                    // its place among the houses only, INDEX_NONE if it isn't one
 FVector HouseFront(int32 House);                 // the spot outside the front door
 TArray<int32> ClosestHouses(const FVector& To, int32 Count);
 

@@ -544,6 +544,8 @@ int main()
 			const int Haul = T.World.FindPlayer(T.Jake)->Carried;
 			CHECK(Haul > 0);
 			for (int Item = 0; Item < static_cast<int>(Items.size()); ++Item) { if (T.World.IsTaken(House, Item)) { Room.Item = Item; CHECK(!T.Can(Room, Act::TakeItem)); } }
+			CHECK(!T.Can(Room, Act::Leave));
+			Room.AtDoor = true;
 			T.World.Do(T.Jake, Room, Act::Leave, 0);
 			CHECK(T.World.FindPlayer(T.Jake)->Inside == -1);
 			T.World.Do(T.Jake, Here, Act::Burgle, 0);
@@ -585,6 +587,17 @@ int main()
 		T.World.Do(T.Jake, Door, Act::Knock, 0);
 		CHECK(T.World.FindPlayer(T.Jake)->Inside == -1); // it's one in the morning
 		T.World.Do(T.Jake, Door, Act::Burgle, 0);
+		T.World.FindNpc(Family[0])->AwakeUntil = 0;
+		Nearby Bedside; Bedside.Who = Family[0];
+		T.World.FindPlayer(T.Jake)->Bonds[Family[0]].Love = 100;
+		T.World.FindPlayer(T.Jake)->Bonds[Family[0]].Stage = static_cast<int>(Romance::Married);
+		for (const bool bAwake : {false, true})
+		{
+			if (bAwake) { T.World.WakeUp(Family[0]); }
+			for (const Choice& Next : T.World.Choices(T.Jake, Bedside)) { CHECK(Next.What < Act::Flirt || Next.What > Act::BreakUp); }
+		}
+		CHECK(!T.World.IsSleeping(Family[0]));
+		T.World.FindPlayer(T.Jake)->Bonds.clear();
 		T.World.FindNpc(Family[0])->AwakeUntil = 0;
 		T.World.Spotted(T.Jake, Family[0]);
 		CHECK(T.World.FindNpc(Family[0])->Memories.empty());
@@ -694,6 +707,7 @@ int main()
 				if (!Next(4)) { Here.Spot = static_cast<int>(Next(4)); }
 				if (!Next(6)) { Here.House = static_cast<int>(Next(40)); }
 				if (!Next(2)) { Here.Item = static_cast<int>(Next(8)); }
+				Here.AtDoor = Next(4) == 0;
 				if (World.FindPlayer(Me)->Inside != -1) { Here.House = -1; if (!Next(3)) { World.Spotted(Me, World.Npcs()[Next(static_cast<unsigned>(World.Npcs().size()))].Id); } }
 				Here.Court = !Next(3);
 				if (!Next(3)) { Here.Witnesses.push_back(World.Npcs()[Next(10)].Id); }

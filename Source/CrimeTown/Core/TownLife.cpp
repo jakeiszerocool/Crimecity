@@ -517,7 +517,8 @@ std::vector<Choice> Sim::Choices(PersonId PlayerId, const Nearby& Here) const
 	if (Human->Asleep > 0) { Out.clear(); Add(Out, Act::WakeUp, "Wake up"); return Out; }
 	// Court first, then the person in front of you, then the place you're in.
 	const Npc* Person = FindNpc(Here.Who);
-	if (Person && Person->Alive)
+	// Nobody deals, talks or dates while asleep or held captive.
+	if (Person && Person->Alive && Person->HeldBy == Nobody && !IsSleeping(Here.Who))
 	{
 		Add(Out, Act::Business, "Business");
 		Add(Out, Act::GetToKnow, "Get to know them");
@@ -526,7 +527,7 @@ std::vector<Choice> Sim::Choices(PersonId PlayerId, const Nearby& Here) const
 		else if (ReactTo(Here.Who, PlayerId) == Reaction::Arrest) { Add(Out, Act::Pressure, "Offer a bribe"); }
 		if (Person->CrewOf == PlayerId) { Add(Out, Act::Recruit, "Let them go from your crew"); }
 		else if (Person->Job != Role::Cop && OpinionOf(Here.Who, PlayerId).Trust >= 50.f) { Add(Out, Act::Recruit, "Hire them for your crew"); }
-		RomanceChoices(*Human, *Person, Out);
+		if (Human->BreakIn == 0) { RomanceChoices(*Human, *Person, Out); } // nor with somebody who broke in
 	}
 	InsideHouseChoices(*Human, Here, Out);
 	StreetChoices(*Human, Here, Out);
@@ -563,7 +564,7 @@ std::string Sim::Do(PersonId PlayerId, const Nearby& Here, Act What, int Extra)
 	case Act::LookInside:
 		return DoStreet(PlayerId, Here, What, Extra);
 	case Act::DoTime: case Act::WorkDetail: case Act::WorkOut: case Act::AskGuard: case Act::LetIn: case Act::SendAway: return DoInside(Human, Here, What);
-	case Act::Burgle: case Act::RobHouse: case Act::Knock: case Act::GoIn: case Act::TakeItem: case Act::Leave: return DoHouse(Human, Here, What);
+	case Act::Burgle: case Act::RobHouse: case Act::Knock: case Act::GoIn: case Act::TakeItem: case Act::Leave: case Act::WakeThem: return DoHouse(Human, Here, What);
 	default: return DoCourt(Human, What);
 	}
 }

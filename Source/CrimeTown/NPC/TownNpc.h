@@ -40,6 +40,7 @@ private:
 	UPROPERTY(Replicated) FString LastLine;
 	UPROPERTY(ReplicatedUsing = OnRep_Down) bool bDown = false;
 	UPROPERTY(Replicated) uint8 JobIndex = 0;
+	UPROPERTY(Replicated) bool bLying = false; // asleep in bed
 	UFUNCTION() void OnRep_Down();
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;

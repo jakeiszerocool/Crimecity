@@ -8,6 +8,7 @@
 #include "TimerManager.h"
 #include "UI/TownHud.h"
 #include "World/TownGameState.h"
+#include "World/TownInterior.h"
 #include "World/TownProps.h"
 #include "World/TownSubsystem.h"
 
@@ -127,8 +128,33 @@ FVector ATownGameMode::SpotFor(const Town::Npc& Person, int32 Number) const
 	return Person.Job == Town::Role::Clerk ? FVector(0.0, 1265.0, 105.0) : FVector(-1500.0 + 330.0 * Number, (Number % 2) ? -1560.0 : 610.0, 110.0);
 }
 
+void ATownGameMode::SyncInteriors()
+{
+	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	TSet<int32> Wanted;
+	for (TActorIterator<ATownPlayer> It(GetWorld()); It; ++It)
+	{
+		const Town::Player* Human = Sim.FindPlayer(It->GetPersonId());
+		if (Human && Human->Inside != -1) { Wanted.Add(Human->Inside); }
+	}
+	for (auto It = Interiors.CreateIterator(); It; ++It)
+	{
+		if (Wanted.Contains(It->Key) && IsValid(It->Value)) { It->Value->ShowTaken(); Wanted.Remove(It->Key); continue; }
+		if (IsValid(It->Value)) { It->Value->Destroy(); }
+		It.RemoveCurrent();
+	}
+	for (const int32 House : Wanted)
+	{
+		ATownInterior* Fresh = GetWorld()->SpawnActorDeferred<ATownInterior>(ATownInterior::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		Fresh->Setup(House);
+		Fresh->FinishSpawning(FTransform::Identity);
+		Interiors.Add(House, Fresh);
+	}
+}
+
 void ATownGameMode::SyncPeople()
 {
+	SyncInteriors();
 	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 	int32 Number = 0;
 	for (const Town::Npc& Person : Sim.Npcs())
@@ -140,9 +166,20 @@ void ATownGameMode::SyncPeople()
 			// Bodies on the ground stay for a while. See ATownNpc::TakeHit.
 			continue;
 		}
-		const bool bHere = Person.HeldBy == Town::Nobody && Person.Where != Town::Place::Home && Person.Where != Town::Place::SalesCenter && !Sim.IsHome(Person.Id);
+		// Someone at home, or held at a player's place, has a body only while a player is in there with them.
+		int32 Room = -1;
+		if (Person.HeldBy != Town::Nobody)
+		{
+			const Town::Player* Keeper = Sim.FindPlayer(Person.HeldBy);
+			if (Keeper) { Room = Town::Sim::HomeInside(Keeper->Lives); }
+		}
+		else if (Sim.IsHome(Person.Id)) { Room = Person.House; }
+		const bool bIndoors = Room != -1 && Interiors.Contains(Room);
+		const bool bSleeping = Sim.IsSleeping(Person.Id);
+		const uint8 Wanted = static_cast<uint8>(bIndoors ? (bSleeping ? 101 : 100) : static_cast<int32>(Person.Where));
+		const bool bHere = bIndoors || (Person.HeldBy == Town::Nobody && Person.Where != Town::Place::Home && Person.Where != Town::Place::SalesCenter && !Sim.IsHome(Person.Id));
 		const uint8* PutIn = BodyPlaces.Find(Person.Id);
-		if (Body && (!bHere || !IsValid(*Body) || !PutIn || *PutIn != static_cast<uint8>(Person.Where)))
+		if (Body && (!bHere || !IsValid(*Body) || !PutIn || !(*PutIn == Wanted || (*PutIn == 101 && Wanted == 100))))
 		{
 			if (IsValid(*Body)) { (*Body)->Destroy(); }
 			Bodies.Remove(Person.Id);
@@ -150,12 +187,12 @@ void ATownGameMode::SyncPeople()
 		}
 		if (!bHere || Body) { continue; }
 
-		const FTransform Spot(SpotFor(Person, Number));
+		const FTransform Spot(bIndoors ? ATownInterior::PersonSpot(Room, Number, bSleeping) : SpotFor(Person, Number));
 		ATownNpc* Fresh = GetWorld()->SpawnActorDeferred<ATownNpc>(ATownNpc::StaticClass(), Spot, nullptr, nullptr,
 			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
 		Fresh->Setup(Person.Id, ToUnreal(Person.Name), Person.Job);
 		Fresh->FinishSpawning(Spot);
 		Bodies.Add(Person.Id, Fresh);
-		BodyPlaces.Add(Person.Id, static_cast<uint8>(Person.Where));
+		BodyPlaces.Add(Person.Id, Wanted);
 	}
 }

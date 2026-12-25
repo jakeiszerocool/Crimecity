@@ -145,7 +145,8 @@ void Sim::StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choic
 {
 	const auto Offer = [&Out](Act What, int Extra, const std::string& Label) { Choice Next; Next.What = What; Next.Extra = Extra; Next.Label = Label; Out.push_back(Next); };
 	const Npc* Person = FindNpc(Here.Who);
-	if (Person && Person->Alive && Person->HeldBy == Nobody)
+	const bool bSleeping = Person && IsSleeping(Person->Id);
+	if (Person && Person->Alive && Person->HeldBy == Nobody && !bSleeping)
 	{
 		if (Person->Sells >= 0 && Who.Leads.count(Person->Id))
 		{
@@ -157,16 +158,17 @@ void Sim::StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choic
 		{
 			if (Who.Goods[Index] >= About(Index).Sale && Person->Sells != Index) { Offer(Act::OfferGoods, Index, std::string("Offer them ") + ToText(static_cast<Drug>(Index))); }
 		}
-		if (Person->Job != Role::Cop && Person->Where == Place::City) { Offer(Act::Kidnap, 0, "Kidnap them"); }
 	}
-	if (Here.House >= 0)
+	if (Person && Person->Alive && Person->HeldBy == Nobody && Person->Job != Role::Cop && Person->Where == Place::City) { Offer(Act::Kidnap, 0, "Kidnap them"); }
+	if (bSleeping) { Offer(Act::WakeThem, 0, "Wake them up"); }
+	if (Here.House >= 0 && Who.Inside == -1)
 	{
 		Offer(Act::LookInside, 0, "Look in the windows");
 		Offer(Act::Knock, 0, "Knock on the door");
 		Offer(Act::Burgle, 0, "Sneak in");
 		Offer(Act::RobHouse, 0, "Force your way in");
 	}
-	if (!Person)
+	if (!Person || Person->HeldBy == Who.Id)
 	{
 		for (const Npc& Victim : People)
 		{
