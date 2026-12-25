@@ -8,7 +8,7 @@
 
 AI-written code is fine. Say so in the pull request, and make sure you've run it.
 
-Only add art, sound or code you made or have the right to share, and note where it came from. Don't use names, maps or art from Rob Run or any other game. Install [Git LFS](https://git-lfs.com) before adding Unreal assets.
+Only add art, sound or code you made or have the right to share, and note where it came from. Fab and Megascans assets can't go in a public repo, even free ones. Don't use names, maps or art from Rob Run or any other game. Install [Git LFS](https://git-lfs.com) before adding Unreal assets.
 
 Good first jobs: get the first clean Unreal build, add more starter townspeople, improve the offline lines in `TownTalk.cpp`.
 

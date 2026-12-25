@@ -7,15 +7,23 @@ class ATownPlayer;
 class UBoxComponent;
 class UTextRenderComponent;
 
-// Stand-in street made of engine cubes: ground, a store, two buildings, sun and sky.
+class UStaticMesh;
+class UStaticMeshComponent;
+
+// Finds a mesh from the city kit by name. Null until Art/Export/CityKit.glb has been imported into /Game/CityKit.
+UStaticMesh* FindKitMesh(const FString& Name);
+
+// Antigo, with 5th Avenue downtown at its center. Plain cubes do the collision there and stand in for the art until the kit is imported.
 UCLASS()
 class ATownTestBlock : public AActor
 {
 	GENERATED_BODY()
 public:
 	ATownTestBlock();
+	virtual void BeginPlay() override;
 private:
-	void AddBox(const TCHAR* Name, const FVector& Center, const FVector& Size);
+	void AddBox(const TCHAR* Name, const FVector& Center, const FVector& Size, bool bSeeThrough = false);
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Boxes;
 };
 
 // The store's cash box. Grabbing it is a robbery.
@@ -25,6 +33,7 @@ class ATownLoot : public AActor
 	GENERATED_BODY()
 public:
 	ATownLoot();
+	virtual void BeginPlay() override;
 	void Grab(ATownPlayer* Thief); // host only
 	bool HasLoot() const { return Value > 0; }
 	virtual void Tick(float DeltaSeconds) override;
@@ -32,6 +41,7 @@ public:
 private:
 	UPROPERTY(Replicated) int32 Value = 250;
 	int32 EmptiedAtHour = 0;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Box;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Label;
 };
 

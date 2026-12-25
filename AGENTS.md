@@ -8,12 +8,15 @@ Read `docs/DESIGN.md` for what the game is meant to be. Read this for how the co
 | --- | --- |
 | `Source/CrimeTown/Core` | The NPC brain. Plain C++17, no Unreal includes, no exceptions |
 | `Source/CrimeTown/AI` | The only code that calls the online AI |
-| `Source/CrimeTown/World` | Clock, game master hookup, saving, test street, loot, exit |
+| `Source/CrimeTown/World` | Clock, game master hookup, saving, the town, loot, exit |
 | `Source/CrimeTown/NPC`, `Player`, `UI` | Bodies, controls, chat box, on-screen text |
+| `Art` | Scripts that make the textures and models, the exported kit, and previews |
 | `Tests` | Tests for `Core`; run them after every change there |
 
 ## Rules to keep
 
+- **Real town, invented people.** The streets are Antigo's, but businesses, signs, residents and crimes are made up. Never name a real business or person.
+- `CityKitLayout.inl` and `CityKitSolid.inl` are generated. Change `Art/Source`, not them.
 - **NPCs only know their own memories.** `Sim::Truth()` is for the game master. Never put it in an NPC prompt.
 - **The game decides outcomes.** AI text never changes money, damage or deaths. The AI returns words and one of four tones; anything else is ignored.
 - **The host is in charge.** Solo play is a one-player LAN match. Clients ask through `Server...` functions, and the host checks distance and timing.

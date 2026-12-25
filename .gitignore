@@ -14,3 +14,4 @@ Saved/
 # Never commit an AI key
 key.txt
 .env
+__pycache__/

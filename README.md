@@ -4,6 +4,10 @@ A cops and robbers game in Unreal Engine 5. You rob places, get out with the loo
 
 The code still uses the working title `CrimeTown` for its files and folders.
 
+![5th Avenue](Art/Previews/main_street.jpg)
+
+*Blender render of the art kit, not a game screenshot.*
+
 **Status: very early.** The NPC brain is tested. The Unreal code has not been compiled yet, so expect some build errors on the first try.
 
 ## What's here
@@ -13,16 +17,17 @@ The code still uses the working title `CrimeTown` for its files and folders.
 - One store to rob, cops, arrests, and a way out that makes the loot yours
 - Typed conversations through an online AI, with pre-written lines when it's off
 - A simple rule-based game master: revenge, police crackdowns, job offers
-- Placeholder cubes and cylinders for all art
+- A city modeled on Antigo, Wisconsin: two hand-built blocks of 5th Avenue, plus the rest of town from map data ([see it](Art/README.md)). People are still plain cylinders
 
-Not built yet: the home plot, motel and sales center maps, base building, driving, co-op testing, 3v3, real art, and an AI-driven game master. See [the design](docs/DESIGN.md).
+Not built yet: the home plot, motel and sales center maps, base building, driving, co-op testing, 3v3, character models, and an AI-driven game master. See [the design](docs/DESIGN.md).
 
 ## Run it (Windows)
 
 1. Install Unreal Engine 5.8, and Visual Studio 2022 with **Game development with C++**.
 2. Right-click `CrimeTown.uproject` and choose **Generate Visual Studio project files**.
 3. Double-click `CrimeTown.uproject` and say yes to building the missing modules.
-4. Press **Play**. The game builds its own test street, so an empty map is fine.
+4. To bring in the art, choose **Tools > Execute Python Script** and pick `Content/Python/import_city_kit.py`.
+5. Press **Play**. The game builds the town itself, so an empty map is fine.
 
 | Key | Does |
 | --- | --- |
@@ -31,7 +36,7 @@ Not built yet: the home plot, motel and sales center maps, base building, drivin
 | F | Grab the cash |
 | Left click | Punch |
 
-Reach the **WAY OUT** sign to bank what you're carrying. To start the town over, delete `Saved/Town`.
+Follow 5th Avenue east to the **US 45 - WAY OUT** sign to bank what you're carrying. To start the town over, delete `Saved/Town`.
 
 ## Turn on the AI
 
@@ -55,4 +60,4 @@ People and AI coding agents are both welcome: see [CONTRIBUTING.md](CONTRIBUTING
 
 ## License
 
-[MIT](LICENSE): use it, change it, share it, even in something you sell. Just keep the license notice. Unreal Engine is separate and has its own terms from Epic.
+[MIT](LICENSE): use it, change it, share it, even in something you sell. Just keep the license notice. The town layout uses map data (c) [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the Open Database License: see [Art/README.md](Art/README.md#licenses). Unreal Engine is separate and has its own terms from Epic.

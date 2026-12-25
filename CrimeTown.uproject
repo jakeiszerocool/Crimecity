@@ -3,5 +3,6 @@
 	"EngineAssociation": "5.8",
 	"Category": "Games",
 	"Description": "Loot, get out, and live with what the town remembers.",
-	"Modules": [ { "Name": "CrimeTown", "Type": "Runtime", "LoadingPhase": "Default" } ]
+	"Modules": [ { "Name": "CrimeTown", "Type": "Runtime", "LoadingPhase": "Default" } ],
+	"Plugins": [ { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] } ]
 }

@@ -28,5 +28,5 @@ Only the current map is loaded. The others move on through simple background upd
 3. The robbery: store, witnesses, cops, driving out **(first pass, on foot, not yet built in Unreal)**
 4. Home and motel maps, travel, building
 5. AI-driven game master
-6. Realistic art pass on the finished block
+6. Realistic art pass on the finished block **(started: Antigo, Wisconsin, with 5th Avenue built by hand)**
 7. Sales center, raids, more city, co-op, 3v3

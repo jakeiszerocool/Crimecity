@@ -24,7 +24,7 @@ void ATownGameMode::StartPlay()
 	UWorld* World = GetWorld();
 	World->SpawnActor<ATownTestBlock>();
 	World->SpawnActor<ATownLoot>(ATownLoot::StaticClass(), FTransform(FVector(0.f, 1150.f, 60.f)));
-	World->SpawnActor<ATownExit>(ATownExit::StaticClass(), FTransform(FVector(-2600.f, -1200.f, 100.f)));
+	World->SpawnActor<ATownExit>(ATownExit::StaticClass(), FTransform(FVector(13000.f, -490.f, 100.f)));
 	SyncPeople();
 	Super::StartPlay();
 	GetWorldTimerManager().SetTimer(Clock, this, &ATownGameMode::PassHour, SecondsPerHour, true);
@@ -99,9 +99,9 @@ void ATownGameMode::SyncPeople()
 		}
 		if (Body && IsValid(*Body)) { continue; }
 
-		// The clerk minds the store; everyone else is spread along the street.
-		const FVector Spot = Person.Job == Town::Role::Clerk ? FVector(150.f, 950.f, 100.f)
-			: FVector(-1500.f + 330.f * Index, (Index % 2) ? -300.f : 250.f, 100.f);
+		// The clerk stands behind the counter; everyone else is spread along both sidewalks.
+		const FVector Spot = Person.Job == Town::Role::Clerk ? FVector(0.f, 1265.f, 105.f)
+			: FVector(-1500.f + 330.f * Index, (Index % 2) ? -1560.f : 610.f, 110.f);
 		ATownNpc* Fresh = GetWorld()->SpawnActorDeferred<ATownNpc>(ATownNpc::StaticClass(), FTransform(Spot), nullptr, nullptr,
 			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
 		Fresh->Setup(Person.Id, ToUnreal(Person.Name), Person.Job);
