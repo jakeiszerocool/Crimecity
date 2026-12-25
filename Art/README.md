@@ -21,6 +21,8 @@ These are Blender renders. The game will look different until its lighting is tu
 | Big stores on US 45 and Highway 64 | Mapped outlines and parking lots | Fronts, names, colors |
 | Houses, trees, cars, poles | Some house positions | Everything else. No house copies a real home |
 
+Residential blocks use eight invented house plans with four deterministic facade-detail variants each. Mapped footprints guide placement and scale; the house designs are original combinations of siding, roof, trim, windows, porches, and chimneys.
+
 The brick lodge at 737 5th Avenue is included even though the real one came down in 2026.
 
 ## Licenses

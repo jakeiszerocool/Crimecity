@@ -24,8 +24,15 @@ from antigo import CURB, CURB_N, CURB_S, EAST, SOLID, WEST, arch, profile, quad,
 CORE = box(WEST, -48, EAST, 58)
 CHUNK = 420.0
 LAWNS = {"courthouse": 78, "museum": 34}  # grass around landmarks, no houses
+HOUSE_VARIANT_COUNT = 4
 rnd = random.Random(1878)
 SPOTS = []  # (mesh, x, y, z, yaw, scale x, y, z): the many repeated things
+
+
+def house_variant_name(style, x, y):
+    seed = f"{x:.2f}:{y:.2f}"
+    variant = random.Random(seed).randrange(HOUSE_VARIANT_COUNT)
+    return f"{style}_{variant}"
 
 
 def materials(textured, plain, leafy):
@@ -137,39 +144,89 @@ def side_windows(p, x0, x1, ys, z, w, h):
 def pane(p, x, z, w, h, y):
     p.box(x - w / 2 - 0.1, x + w / 2 + 0.1, y, y + 0.05, z - 0.1, z + h + 0.1, "PaintWhite")
     p.box(x - w / 2, x + w / 2, y, y + 0.07, z, z + h, "PaneDark")
-    p.box(x - w / 2, x + w / 2, y, y + 0.09, z + h / 2 - 0.03, z + h / 2 + 0.03, "PaintWhite")
+    bar = max(0.035, min(w, h) * 0.04)
+    p.box(x - bar / 2, x + bar / 2, y + 0.07, y + 0.11, z, z + h, "PaintWhite")
+    p.box(x - w / 2, x + w / 2, y + 0.07, y + 0.11, z + h / 2 - bar / 2, z + h / 2 + bar / 2, "PaintWhite")
+    p.box(x - w / 2 - 0.12, x + w / 2 + 0.12, y + 0.02, y + 0.22, z - 0.16, z - 0.07, "PaintWhite")
 
 
-def house(Part, name, siding, roof, floors, w, d, porch, along):
+def house(Part, name, siding, roof, floors, w, d, porch, along, variant=0):
     """Front faces +Y, centered on the origin."""
     p = Part(name)
+    style = name[5]
+    trim = ("PaintWhite", "PaintCream", "PaintWhite", "PaintGreen")[variant]
     a, b, y0, y1 = -w / 2, w / 2, -d / 2, d / 2
     eave = 0.5 + 2.75 * floors
     p.box(a - 0.03, b + 0.03, y0 - 0.03, y1 + 0.03, 0, 0.5, "Concrete")
     p.box(a, b, y0, y1, 0.5, eave, siding)
+    p.box(a - 0.07, b + 0.07, y0 - 0.07, y1 + 0.07, 0.42, 0.58, "Concrete")
+    for x in (a, b):
+        for y in (y0, y1):
+            p.box(x - 0.055, x + 0.055, y - 0.035, y + 0.035, 0.58, eave, trim)
+    if along == "y":
+        for x in (a - 0.08, b + 0.08):
+            p.box(x - 0.08, x + 0.08, y0 - 0.35, y1 + 0.35, eave - 0.16, eave + 0.04, trim)
+    else:
+        for y in (y0 - 0.08, y1 + 0.08):
+            p.box(a - 0.35, b + 0.35, y - 0.08, y + 0.08, eave - 0.16, eave + 0.04, trim)
     rise = (w if along == "y" else d) * (0.42 if floors == 1.5 or floors == 2 else 0.27)
     gable(p, a, b, y0, y1, eave, rise, roof, siding, along)
     for fl in range(int(floors)):
         z = 1.35 + fl * 2.75
         for u in (-0.3, 0.3) if fl == 0 else (-0.28, 0.28):
-            pane(p, u * w, z, 1.15, 1.35, y1)
-            pane(p, u * w, z, 0.95, 1.2, y0 - 0.07)
+            x, front_w, back_w = u * w, 1.15, 0.95
+            pane(p, x, z, front_w, 1.35, y1)
+            pane(p, x, z, back_w, 1.2, y0 - 0.07)
+            if variant in (1, 3) and fl == 0:
+                shutter = "PaintNavy" if variant == 1 else "PaintMaroon"
+                for face_y, width, height in ((y1 + 0.08, front_w, 1.35), (y0 - 0.15, back_w, 1.2)):
+                    for side in (-1, 1):
+                        sx = x + side * (width / 2 + 0.12)
+                        p.box(sx - 0.09, sx + 0.09, face_y, face_y + 0.08, z - 0.02, z + height + 0.02, shutter)
         side_windows(p, a, b, (-d * 0.28, d * 0.22), z, 1.0, 1.3)
     if along == "y":
-        pane(p, 0, eave + 0.45, 1.1, 1.15, y1)
+        if variant == 3:
+            vent_z = eave + rise * 0.48
+            p.box(-0.24, 0.24, y1 + 0.02, y1 + 0.09, vent_z, vent_z + 0.18, trim)
+            for z in (vent_z + 0.04, vent_z + 0.09, vent_z + 0.14):
+                p.box(-0.17, 0.17, y1 + 0.09, y1 + 0.11, z, z + 0.02, "Shade")
+        else:
+            pane(p, 0, eave + 0.45, 1.1, 1.15, y1)
     p.box(-0.55, 0.55, y1, y1 + 0.05, 0.5, 2.7, "PaintWhite")
-    p.box(-0.45, 0.45, y1, y1 + 0.08, 0.5, 2.6, "PaintMaroon" if name[-1] in "AD" else "PaintNavy" if name[-1] in "BF" else "Wood")
+    door = ("PaintMaroon", "PaintNavy", "PaintGreen", "Wood")[variant]
+    p.box(-0.45, 0.45, y1, y1 + 0.08, 0.5, 2.6, door)
+    for z in (0.68, 1.45):
+        p.box(-0.34, 0.34, y1 + 0.08, y1 + 0.11, z, z + 0.06, trim)
+    for x in (-0.34, 0.34):
+        p.box(x - 0.03, x + 0.03, y1 + 0.08, y1 + 0.11, 0.68, 1.51, trim)
+    p.ball((0.32, y1 + 0.13, 1.55), 0.045, "Chrome", detail=1)
     if porch:
         x0, x1 = (a, b) if porch == "wide" else (-1.6, 1.6)
         p.box(x0, x1, y1, y1 + 2.1, 0.2, 0.5, "Wood")
         for x in np.linspace(x0 + 0.1, x1 - 0.1, 4 if porch == "wide" else 2):
             p.box(x - 0.07, x + 0.07, y1 + 1.93, y1 + 2.07, 0.5, 2.85, "PaintWhite")
         quad(p, [(x0 - 0.2, y1, 3.45), (x0 - 0.2, y1 + 2.35, 2.85), (x1 + 0.2, y1 + 2.35, 2.85), (x1 + 0.2, y1, 3.45)], roof, 0.1)
-        p.box(-0.7, 0.7, y1 + 2.1, y1 + 2.5, 0, 0.25, "Concrete")
+        p.box(-0.7, 0.7, y1 + 2.1, y1 + 2.55, 0.12, 0.3, "Concrete")
+        p.box(-0.58, 0.58, y1 + 2.55, y1 + 2.88, 0.02, 0.14, "Concrete")
+        if variant in (2, 3):
+            rail_y = y1 + 1.92
+            for lo, hi in ((x0 + 0.12, -0.68), (0.68, x1 - 0.12)):
+                if lo < hi:
+                    p.box(lo, hi, rail_y - 0.04, rail_y + 0.04, 0.86, 0.95, trim)
+                    for x in np.linspace(lo + 0.06, hi - 0.06, max(2, int((hi - lo) / 0.32))):
+                        p.box(x - 0.025, x + 0.025, rail_y - 0.035, rail_y + 0.035, 0.5, 0.87, trim)
+        if variant == 2:
+            p.box(0.74, 0.88, y1 + 0.09, y1 + 0.16, 2.0, 2.32, "PaintGold")
+            p.box(0.77, 0.85, y1 + 0.16, y1 + 0.20, 2.04, 2.25, "Bulb")
     else:
-        p.box(-0.8, 0.8, y1, y1 + 0.9, 0, 0.42, "Concrete")
-    if name[-1] in "ACEG":
-        p.box(w * 0.2, w * 0.2 + 0.6, -0.4, 0.2, eave, eave + rise + 0.7, "BrickRed")
+        p.box(-0.8, 0.8, y1, y1 + 0.58, 0, 0.2, "Concrete")
+        p.box(-0.68, 0.68, y1 + 0.58, y1 + 0.92, 0, 0.12, "Concrete")
+    if style in "ACEG" or variant in (1, 3):
+        chimney_x = a + w * (0.68 if variant % 2 else 0.18)
+        chimney_y = y0 + d * (0.22 if variant < 2 else 0.72)
+        chimney_base = eave + rise * 0.52
+        p.box(chimney_x, chimney_x + 0.48, chimney_y, chimney_y + 0.48, chimney_base, eave + rise + 0.95, "BrickRed")
+        p.box(chimney_x - 0.08, chimney_x + 0.56, chimney_y - 0.08, chimney_y + 0.56, eave + rise + 0.9, eave + rise + 1.02, "BrickRed")
     p.done()
 
 
@@ -277,7 +334,8 @@ def repeated(Part, KIT, MATS):
               ("D", "SidingSage", "ShingleGrey", 1.5, 8.6, 10.0, "small", "y"), ("E", "SidingWhite", "ShingleGrey", 2, 9.5, 8.6, "small", "x"), ("F", "SidingSky", "RoofDark", 1, 11.8, 8.4, "small", "x"),
               ("G", "BrickRed", "RoofDark", 1, 13.0, 8.6, None, "x"), ("H", "SidingTan", "ShingleBrown", 1.5, 8.0, 11.0, "wide", "y"))
     for n, siding, roof, floors, w, d, porch, along in styles:
-        house(Part, "House" + n, siding, roof, floors, w, d, porch, along)
+        for variant in range(HOUSE_VARIANT_COUNT):
+            house(Part, f"House{n}_{variant}", siding, roof, floors, w, d, porch, along, variant)
     for n, siding, roof in (("A", "SidingWhite", "RoofDark"), ("B", "SidingGrey", "ShingleBrown")):
         p = Part("Garage" + n)
         p.box(-3, 3, -3.4, 3.4, 0, 2.6, siding)
@@ -643,6 +701,7 @@ def place_buildings(prints, land, roads, M, KIT, MATS, put, limits):
                 SPOTS.append((rnd.choice(("GarageA", "GarageB")), c.x, c.y, CURB, yaw, min(1.4, max(0.6, across / 6)), min(1.4, max(0.6, deep / 6.8)), 1))
             else:
                 name, w, d = rnd.choice((("HouseB", 12.5, 8.2), ("HouseF", 11.8, 8.4), ("HouseG", 13.0, 8.6)) if across > deep * 1.15 else (("HouseA", 8.2, 10.5), ("HouseD", 8.6, 10.0), ("HouseH", 8.0, 11.0), ("HouseC", 8.0, 9.5)))
+                name = house_variant_name(name, c.x, c.y)
                 SPOTS.append((name, c.x, c.y, CURB, yaw, min(1.7, max(0.7, across / w)), min(1.7, max(0.7, deep / d)), 1))
             continue
         n += 1
@@ -808,7 +867,7 @@ def fill_homes(M, roads, prints, pave, land):
                     if clear(g) and rnd.random() < 0.94:
                         claim(g)
                         taken.append((o[0], o[1], yaw, hd, hw))
-                        SPOTS.append((name, o[0], o[1], CURB, yaw, 1, 1, 1))
+                        SPOTS.append((house_variant_name(name, o[0], o[1]), o[0], o[1], CURB, yaw, 1, 1, 1))
                         drive = rnd.choice((-1, 1))
                         e = o + d * drive * (hw / 2 + 4.4) + n * (hd / 2 + 5)
                         f = Polygon([e + d * a * 3.4 + n * b * 3.8 for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
