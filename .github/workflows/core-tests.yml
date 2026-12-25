@@ -1,0 +1,15 @@
+name: Core tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  brain:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S Tests -B Tests/build
+      - run: cmake --build Tests/build --config Release
+      - run: ctest --test-dir Tests/build -C Release --output-on-failure
