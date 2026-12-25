@@ -1,6 +1,8 @@
-# CrimeTown (working title)
+# Crimecity
 
 A cops and robbers game in Unreal Engine 5. You rob places, get out with the loot, and build up a home base in a town where every NPC remembers what you did.
+
+The code still uses the working title `CrimeTown` for its files and folders.
 
 **Status: very early.** The NPC brain is tested. The Unreal code has not been compiled yet, so expect some build errors on the first try.
 
