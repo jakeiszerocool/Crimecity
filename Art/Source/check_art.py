@@ -1,8 +1,9 @@
 """Checks that generated art assets and UV mapping hooks are present."""
 
-import struct
+import ast
 import json
 import math
+import struct
 from pathlib import Path
 
 
@@ -135,6 +136,66 @@ def parse_glb(path):
     return document, binary
 
 
+def expected_house_meshes():
+    path = ART / "Source" / "antigo_town.py"
+    if not path.is_file():
+        return set(), [f"missing {path.relative_to(ROOT)}"]
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except (OSError, SyntaxError) as error:
+        return set(), [f"cannot parse {path.relative_to(ROOT)}: {error}"]
+
+    variant_count = None
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(target, ast.Name) and target.id == "HOUSE_VARIANT_COUNT"
+            for target in node.targets
+        ):
+            try:
+                variant_count = ast.literal_eval(node.value)
+            except ValueError:
+                pass
+            break
+    if not isinstance(variant_count, int) or variant_count < 1:
+        return set(), [f"{path.relative_to(ROOT)} has no positive HOUSE_VARIANT_COUNT"]
+
+    functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+    for caller in ("fill_homes", "place_buildings"):
+        function = functions.get(caller)
+        if function is None or not any(
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "house_variant_name"
+            for node in ast.walk(function)
+        ):
+            return set(), [f"{path.relative_to(ROOT)} does not assign facade variants in {caller}"]
+
+    repeated = functions.get("repeated")
+    styles = None
+    if repeated:
+        for node in repeated.body:
+            if isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == "styles"
+                for target in node.targets
+            ):
+                try:
+                    styles = ast.literal_eval(node.value)
+                except ValueError:
+                    pass
+                break
+    if not isinstance(styles, tuple) or not styles or any(
+        not isinstance(style, tuple) or not style or not isinstance(style[0], str)
+        for style in styles
+    ):
+        return set(), [f"{path.relative_to(ROOT)} has no readable house style list"]
+
+    return {
+        f"SM_House{style[0]}_{variant}"
+        for style in styles
+        for variant in range(variant_count)
+    }, []
+
+
 def check_glb_mapping():
     errors = []
     path = ART / "Export" / "CityKit.glb"
@@ -149,10 +210,21 @@ def check_glb_mapping():
     materials = document.get("materials", [])
     accessors = document.get("accessors", [])
     buffer_views = document.get("bufferViews", [])
+    expected_houses, house_errors = expected_house_meshes()
+    errors.extend(house_errors)
     if not meshes:
         errors.append("GLB has no meshes")
     if not materials:
         errors.append("GLB has no materials")
+    if expected_houses:
+        exported = {mesh.get("name") for mesh in meshes}
+        missing = sorted(expected_houses - exported)
+        if missing:
+            shown = ", ".join(missing[:4])
+            errors.append(
+                f"GLB is missing {len(missing)} of {len(expected_houses)} expected house variants; "
+                f"rebuild the city kit (for example: {shown})"
+            )
 
     checked_primitives = 0
     checked_uv_values = 0

@@ -56,7 +56,7 @@ python Art/Source/check_art.py
 | `antigo.py` | The two hand-built blocks of 5th Avenue |
 | `antigo_town.py` | The rest of town |
 | `build_kit.py` | The store and props, then the export and previews. Its `VIEWS` list has the camera names |
-| `check_art.py` | Texture completeness and GLB UV/material mapping |
+| `check_art.py` | Texture completeness, house prototype exports, and GLB UV/material mapping |
 
 `build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.
 
