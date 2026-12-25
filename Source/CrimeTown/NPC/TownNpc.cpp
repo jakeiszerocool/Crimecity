@@ -63,10 +63,10 @@ void ATownNpc::BeginPlay()
 {
 	Super::BeginPlay();
 	HomeSpot = WanderSpot = GetActorLocation();
-	const FLinearColor Colors[] = {FLinearColor(0.5f, 0.5f, 0.5f), FLinearColor(0.1f, 0.6f, 0.2f), FLinearColor(0.05f, 0.15f, 0.8f), FLinearColor(0.6f, 0.05f, 0.05f)};
+	const FLinearColor Colors[] = {FLinearColor(0.5f, 0.5f, 0.5f), FLinearColor(0.1f, 0.6f, 0.2f), FLinearColor(0.05f, 0.15f, 0.8f), FLinearColor(0.6f, 0.05f, 0.05f), FLinearColor(0.9f, 0.4f, 0.05f), FLinearColor(0.15f, 0.2f, 0.3f)};
 	if (UMaterialInstanceDynamic* Paint = Body->CreateDynamicMaterialInstance(0))
 	{
-		Paint->SetVectorParameterValue(TEXT("Color"), Colors[FMath::Clamp<int32>(JobIndex, 0, 3)]);
+		Paint->SetVectorParameterValue(TEXT("Color"), Colors[FMath::Clamp<int32>(JobIndex, 0, static_cast<int32>(UE_ARRAY_COUNT(Colors)) - 1)]);
 	}
 }
 
@@ -89,7 +89,9 @@ bool ATownNpc::CanSee(const AActor* Other) const
 {
 	if (!Other || bDown) { return false; }
 	const FVector From = GetPawnViewLocation(), To = Other->GetActorLocation();
-	if (FVector::DistSquared(From, To) > FMath::Square(2000.f)) { return false; }
+	double Sight = 2000.0;
+	if (const ATownPlayer* Human = Cast<ATownPlayer>(Other)) { Sight *= GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().SightFactor(Human->GetPersonId()); }
+	if (FVector::DistSquared(From, To) > FMath::Square(Sight)) { return false; }
 	FCollisionQueryParams Query;
 	Query.AddIgnoredActor(this);
 	Query.AddIgnoredActor(Other);
@@ -112,7 +114,7 @@ void ATownNpc::Act(float DeltaSeconds)
 	for (TActorIterator<ATownPlayer> It(GetWorld()); It; ++It)
 	{
 		const double Distance = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
-		if (Distance < Best && !It->IsJailed() && CanSee(*It)) { Best = Distance; Closest = *It; }
+		if (Distance < Best && !(It->IsJailed() && JobIndex == static_cast<uint8>(Town::Role::Cop)) && CanSee(*It)) { Best = Distance; Closest = *It; }
 	}
 
 	const ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>();
@@ -169,6 +171,7 @@ void ATownNpc::HearFrom(ATownPlayer* Speaker, const FString& Line)
 	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 	const std::string Clean = Town::TrimForPrompt(FromUnreal(Line));
 	const int32 SpeakerId = Speaker->GetPersonId();
+	const std::string Tip = Sim.AskAround(SpeakerId, PersonId, Clean); // decided by the game before the AI says a word
 
 	TArray<FTownChatLine>& Chat = Chats.FindOrAdd(SpeakerId);
 	Chat.Add({true, ToUnreal(Clean)});
@@ -179,7 +182,7 @@ void ATownNpc::HearFrom(ATownPlayer* Speaker, const FString& Line)
 	const FString Prompt = ToUnreal(Town::BuildNpcPrompt(Sim, PersonId, SpeakerId));
 	const TWeakObjectPtr<ATownNpc> Self(this);
 	const TWeakObjectPtr<ATownPlayer> Human(Speaker);
-	GetGameInstance()->GetSubsystem<UTownAiSubsystem>()->Ask(Prompt, Chat, [Self, Human, Clean, SpeakerId](const FTownAiReply& Reply)
+	GetGameInstance()->GetSubsystem<UTownAiSubsystem>()->Ask(Prompt, Chat, [Self, Human, Clean, Tip, SpeakerId](const FTownAiReply& Reply)
 	{
 		ATownNpc* Me = Self.Get();
 		if (!Me) { return; }
@@ -188,6 +191,7 @@ void ATownNpc::HearFrom(ATownPlayer* Speaker, const FString& Line)
 		Town::Sim& Brain = Me->GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 
 		Town::TalkResult Result = Town::FallbackTalk(Brain, Me->PersonId, SpeakerId, Clean);
+		if (!Tip.empty()) { Result.Say = Tip; }
 		if (Reply.bOk)
 		{
 			Result.Say = FromUnreal(Reply.Say);
@@ -199,6 +203,8 @@ void ATownNpc::HearFrom(ATownPlayer* Speaker, const FString& Line)
 			if (Human.IsValid()) { Seen = Mode->WitnessesOf(Human.Get()); }
 		}
 		Town::ApplyTone(Brain, Me->PersonId, SpeakerId, Result.PlayerTone, Seen);
+		if (Result.PlayerTone == "kind" || Result.PlayerTone == "neutral") { Brain.HadTalk(SpeakerId, Me->PersonId); }
+		if (Human.IsValid()) { Human->RefreshFromTown(); }
 		Me->Say(ToUnreal(Result.Say));
 		Me->Chats.FindOrAdd(SpeakerId).Add({false, Me->LastLine});
 	});
@@ -210,10 +216,13 @@ void ATownNpc::TakeHit(ATownPlayer* Attacker)
 	if (bDown || !Attacker || !Mode) { return; }
 	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 	const std::vector<Town::PersonId> Seen = Mode->WitnessesOf(Attacker);
-	Health -= 25;
+	const Town::Npc* Me = Sim.FindNpc(PersonId);
+	const Town::Place Here = Me ? Me->Where : Town::Place::City;
+	Health -= Sim.PunchDamage(Attacker->GetPersonId());
 	if (Health <= 0)
 	{
-		Sim.Commit(Town::Deed::Kill, Attacker->GetPersonId(), PersonId, Town::Place::City, Seen);
+		Sim.Commit(Town::Deed::Kill, Attacker->GetPersonId(), PersonId, Here, Seen);
+		Attacker->RefreshFromTown();
 		bDown = true;
 		LastLine.Empty();
 		OnRep_Down();
@@ -225,7 +234,8 @@ void ATownNpc::TakeHit(ATownPlayer* Attacker)
 	{
 		LastHurtHour = Sim.Hour();
 		LastHurtBy = Attacker->GetPersonId();
-		Sim.Commit(Town::Deed::Hurt, LastHurtBy, PersonId, Town::Place::City, Seen);
+		Sim.Commit(Town::Deed::Hurt, LastHurtBy, PersonId, Here, Seen);
+		Attacker->RefreshFromTown();
 	}
 }
 

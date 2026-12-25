@@ -13,6 +13,14 @@ class UStaticMeshComponent;
 // Finds a mesh from the city kit by name. Null until the CityKit files in Art/Export have been imported into /Game/CityKit.
 UStaticMesh* FindKitMesh(const FString& Name);
 
+// Houses are known by their place in the kit layout. INDEX_NONE when none is that close.
+int32 FindHouse(const FVector& Near, double Reach);
+FVector HouseFront(int32 House);                 // the spot outside the front door
+TArray<int32> ClosestHouses(const FVector& To, int32 Count);
+
+// Where people are held: a cell block with a yard, far outside town. Plain walls until it gets its own art.
+FVector LockupSpot(bool bPrison);
+
 // Antigo, with 5th Avenue downtown at its center. Plain cubes do the collision there and stand in for the art until the kit is imported.
 UCLASS()
 class ATownTestBlock : public AActor
@@ -43,6 +51,17 @@ private:
 	int32 EmptiedAtHour = 0;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Box;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Label;
+};
+
+// The county jail and the state prison.
+UCLASS()
+class ATownLockup : public AActor
+{
+	GENERATED_BODY()
+public:
+	ATownLockup();
+private:
+	void AddWall(const TCHAR* Name, const FVector& Center, const FVector& Size);
 };
 
 // The way out of the city. Reaching it is what makes loot yours.

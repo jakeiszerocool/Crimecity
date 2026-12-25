@@ -1,6 +1,8 @@
 # Crimecity
 
-A cops and robbers game in Unreal Engine 5. You rob places, get out with the loot, and build up a home base in a town where every NPC remembers what you did.
+A life and crime sim in Unreal Engine 5. You're 18 and just out of high school, in a town where every NPC remembers what you did. Go straight, go criminal, or anything in between.
+
+**For adults.** The game has crime, drugs, violence and relationships. Everybody in it is an adult except the children you can raise, who can't be harmed. Intimate scenes happen off screen.
 
 The code still uses the working title `CrimeTown` for its files and folders.
 
@@ -8,18 +10,23 @@ The code still uses the working title `CrimeTown` for its files and folders.
 
 *Blender render of the art kit, not a game screenshot.*
 
-**Status: very early.** The NPC brain is tested. The Unreal code has not been compiled yet, so expect some build errors on the first try.
+**Status: very early.** The rules are tested. The Unreal code compiles on Linux, but nobody has played it yet.
 
 ## What's here
 
-- 10 townspeople with their own personality, needs, goals, opinions and memories
+- 10 townspeople with a past, a secret, goals that can come true, opinions and memories, plus the people in 5,000 houses, who exist once you look in on them
+- **You:** points to hand out at the start, and skills that improve by doing: fighting, sneaking, charisma, endurance, work, streetwise
+- **Needs:** hunger, sleep, company, and a place to live. Your parents give you a month
+- **Straight life:** six workplaces with shifts and pay, dating, marriage, pregnancy, adoption, children
+- **Crime:** jobs from townspeople, drug deals once somebody trusts you, burglary, robbery, kidnapping for ransom, blackmail, bribes and a crew
+- **The law:** charges, bail, plea offers, jury trials, jail, prison and supervision, modeled on Wisconsin ([how it works](docs/LAW.md))
 - News that spreads only when someone who knows it meets someone else
 - One store to rob, cops, arrests, and a way out that makes the loot yours
 - Typed conversations through an online AI, with pre-written lines when it's off
 - A simple rule-based game master: revenge, police crackdowns, job offers
 - A city modeled on Antigo, Wisconsin: two hand-built blocks of 5th Avenue, hand-built public buildings, and the rest of town from map data ([see it](Art/README.md)). People are still plain cylinders
 
-Not built yet: the home plot, motel and sales center maps, base building, driving, co-op testing, 3v3, character models, and an AI-driven game master. See [the design](docs/DESIGN.md).
+Not built yet: interiors, the home plot and sales center maps, base building, driving, co-op testing, 3v3, character models, and an AI-driven game master. See [the design](docs/DESIGN.md).
 
 ## Run it (Windows)
 
@@ -35,8 +42,11 @@ Not built yet: the home plot, motel and sales center maps, base building, drivin
 | E | Talk to the nearest person |
 | F | Grab the cash |
 | Left click | Punch |
+| Shift | Run |
+| 1 to 8 | Pick from the list on the right, which changes with who and what is near you |
+| 9 | More choices |
 
-Follow 5th Avenue east to the **US 45 - WAY OUT** sign to bank what you're carrying. To start the town over, delete `Saved/Town`.
+Follow 5th Avenue east to the **US 45 - WAY OUT** sign to bank what you're carrying. To start the town over, delete `Saved/Town`. Towns saved by earlier versions can't be loaded; a copy is kept as `town.broken.txt`.
 
 ## Turn on the AI
 

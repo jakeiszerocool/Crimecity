@@ -1,6 +1,8 @@
 # Design summary
 
-**Idea:** loot, get out, build up a home, in a realistic UE5 world where NPCs remember you. Single-player first, built as a one-person LAN match so co-op and 3v3 can come later.
+**Idea:** a life sim where you can go straight or criminal, with everything in between. You start at 18, right after high school. Real needs (food, sleep, a home, company) push you to act, and the town goes on around you. Realism comes first.
+
+**Crime loop:** loot, get out, build up a home, in a realistic UE5 world where NPCs remember you. Single-player first, built as a one-person LAN match so co-op and 3v3 can come later.
 
 **Maps**
 
@@ -19,6 +21,16 @@ Only the current map is loaded. The others move on through simple background upd
 
 **Game master:** sees everything, starts events, and never hands NPCs its secrets.
 
+**You:** base skills (strength, toughness, quickness, smarts, looks) are points you hand out once. Everything else improves only by doing it.
+
+**The menu:** the number keys show what you can do with whoever and whatever is near. `Sim::Choices` lists it and `Sim::Do` refuses anything not on the list.
+
+**The law:** see [LAW.md](LAW.md). Only people who were there can testify, so witnesses matter: they can be scared, befriended, paid or lost.
+
+**Houses:** every house has made-up residents that come from its number, so nothing is saved until you get involved with them. From then on they are full townspeople.
+
+**Limits:** everyone who can be dated, hurt or taken is an adult. Children are kept in a separate list that no crime can reach. Intimate scenes happen off screen and both people have to want them.
+
 **Later modes:** co-op travels together and shares the host's town. 3v3 is cops against robbers in separate short matches.
 
 ## Build order
@@ -29,4 +41,6 @@ Only the current map is loaded. The others move on through simple background upd
 4. Home and motel maps, travel, building
 5. AI-driven game master
 6. Realistic art pass on the finished block **(started: Antigo, Wisconsin, with 5th Avenue built by hand)**
-7. Sales center, raids, more city, co-op, 3v3
+7. Life sim: skills, needs, jobs, courts, prison, family, drugs, houses **(rules done and tested; first pass in Unreal, not yet played)**
+8. Interiors, driving, character models
+9. Sales center, raids, more city, co-op, 3v3
