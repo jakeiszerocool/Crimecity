@@ -95,13 +95,6 @@ public:
 	static HouseFacts LookUpHouse(int House);
 	std::vector<PersonId> MeetHousehold(int House); // the people who live there, made up the first time they matter
 	bool IsHome(PersonId NpcId) const;
-	bool IsSleeping(PersonId NpcId) const;
-	static int HomeInside(int Lives) { return -10 - Lives; } // the inside of your own place, next to house numbers
-	static std::vector<HouseItem> ItemsIn(int House);         // fixed for each house
-	bool IsTaken(int House, int Item) const;
-	bool Spotted(PersonId PlayerId, PersonId NpcId);          // a resident saw the player in their house. True the first time
-	void WakeUp(PersonId NpcId);
-	void StepOutside(PersonId PlayerId);
 
 	// Work and family
 	int Wage(PersonId PlayerId) const;
@@ -143,13 +136,7 @@ private:
 	void UpdateNeeds(Player& Who);
 	void StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const; // TownStreet.cpp
 	std::string DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int Extra);
-	void InsideHouseChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const; // TownHouse.cpp
-	std::string DoHouse(Player& Who, const Nearby& Here, Act What);
 	std::string BreakIn(Player& Who, const Nearby& Here, bool bByForce);
-	std::string TakeItem(Player& Who, int Item);
-	void Report(PersonId NpcId, int EventId);
-	void UpdateHouse(Player& Who);
-	void UpdateReports();
 	std::string Grab(Player& Who, PersonId Victim, const Nearby& Here);
 	void SetFree(Npc& Victim);
 	void UpdateHostages();
@@ -180,8 +167,7 @@ private:
 	std::vector<Player> Humans;
 	std::vector<TruthEvent> Log;
 	std::vector<Gig> OpenGigs;
-	std::map<int, int> Burgled;  // house -> hour
-	std::map<int, int> Emptied;  // house -> one bit for each item taken
+	std::map<int, int> Burgled; // house -> hour
 	std::map<PersonId, std::vector<std::string>> Messages; // shown once, not saved
 	int NextId = 1;
 	int NextGigId = 1;

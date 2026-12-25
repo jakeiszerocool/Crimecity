@@ -469,8 +469,6 @@ int main()
 		const int Hungry = T.World.FindPlayer(T.Jake)->Hunger;
 		T.World.Do(T.Jake, Store, Act::Eat, 0);
 		CHECK(T.World.FindPlayer(T.Jake)->Hunger == Hungry); // no money
-		CHECK(!T.Can(Bed, Act::Sleep));
-		T.World.Do(T.Jake, Bed, Act::GoIn, 0);
 		T.World.Do(T.Jake, Bed, Act::Eat, 0);
 		CHECK(T.World.FindPlayer(T.Jake)->Hunger < Hungry);
 		T.World.Do(T.Jake, Bed, Act::Sleep, 0);
@@ -478,7 +476,6 @@ int main()
 		for (int Hour = 0; Hour < 8; ++Hour) { T.World.AdvanceHour(); }
 		CHECK(!T.World.IsAsleep(T.Jake) && T.World.FindPlayer(T.Jake)->Tired < 20);
 		for (int Hour = 0; Hour < 24 * 3; ++Hour) { T.World.AdvanceHour(); }
-		T.World.StepOutside(T.Jake);
 		CHECK(T.World.TakeHarm(T.Jake) > 0 && T.World.TakeHarm(T.Jake) == 0); // starving
 		for (int Hour = 0; Hour < 24 * 30; ++Hour) { T.World.AdvanceHour(); }
 		CHECK(T.World.FindPlayer(T.Jake)->Lives == static_cast<int>(Home::Street));
@@ -536,20 +533,10 @@ int main()
 			Alarms += Sim::LookUpHouse(House).Alarm;
 			CHECK(!T.World.Do(T.Jake, Here, Act::LookInside, 0).empty());
 			T.World.Do(T.Jake, Here, Act::Burgle, 0);
-			CHECK(T.World.FindPlayer(T.Jake)->Inside == House);
-			Nearby Room;
-			const std::vector<HouseItem> Items = T.World.ItemsIn(House);
-			for (int Item = 0; Item < static_cast<int>(Items.size()); ++Item) { Room.Item = Item; T.World.Do(T.Jake, Room, Act::TakeItem, 0); }
-			CHECK(T.World.FindPlayer(T.Jake)->Taken <= 3); // strength 1 carries three things
+			CHECK(T.World.FindPlayer(T.Jake)->Carried > 0);
 			const int Haul = T.World.FindPlayer(T.Jake)->Carried;
-			CHECK(Haul > 0);
-			for (int Item = 0; Item < static_cast<int>(Items.size()); ++Item) { if (T.World.IsTaken(House, Item)) { Room.Item = Item; CHECK(!T.Can(Room, Act::TakeItem)); } }
-			CHECK(!T.Can(Room, Act::Leave));
-			Room.AtDoor = true;
-			T.World.Do(T.Jake, Room, Act::Leave, 0);
-			CHECK(T.World.FindPlayer(T.Jake)->Inside == -1);
 			T.World.Do(T.Jake, Here, Act::Burgle, 0);
-			CHECK(T.World.FindPlayer(T.Jake)->Inside == -1); // not twice in a week
+			CHECK(T.World.FindPlayer(T.Jake)->Carried == Haul); // not twice in a week
 			if (Family.size() < 2) { continue; }
 			Nearby Victim; Victim.Who = Family[0];
 			T.World.Do(T.Jake, Victim, Act::Kidnap, 0);
@@ -569,64 +556,6 @@ int main()
 		}
 		std::printf("300 houses: %d couples, %d alarms, %d people home at 8:00, %d taken, %d paid, %d called the police\n", Couples, Alarms, Awake, Taken, Paid, Caught);
 		CHECK(Paid > 0 && Caught > 0);
-	}
-	{ // Inside a house: asleep people see nothing, seen means called in, and staying too long means caught.
-		int House = 0;
-		Setup T;
-		T.Begin();
-		std::vector<PersonId> Family;
-		for (;; ++House)
-		{
-			Family = T.World.MeetHousehold(House);
-			if (!Sim::LookUpHouse(House).Alarm && !Sim::LookUpHouse(House).Dog) { break; }
-		}
-		while (T.World.Hour() % 24 != 1) { T.World.AdvanceHour(); }
-		T.World.FindNpc(Family[0])->Where = Place::City;
-		CHECK(T.World.IsSleeping(Family[0]));
-		Nearby Door; Door.House = House;
-		T.World.Do(T.Jake, Door, Act::Knock, 0);
-		CHECK(T.World.FindPlayer(T.Jake)->Inside == -1); // it's one in the morning
-		T.World.Do(T.Jake, Door, Act::Burgle, 0);
-		T.World.FindNpc(Family[0])->AwakeUntil = 0;
-		Nearby Bedside; Bedside.Who = Family[0];
-		T.World.FindPlayer(T.Jake)->Bonds[Family[0]].Love = 100;
-		T.World.FindPlayer(T.Jake)->Bonds[Family[0]].Stage = static_cast<int>(Romance::Married);
-		for (const bool bAwake : {false, true})
-		{
-			if (bAwake) { T.World.WakeUp(Family[0]); }
-			for (const Choice& Next : T.World.Choices(T.Jake, Bedside)) { CHECK(Next.What < Act::Flirt || Next.What > Act::BreakUp); }
-		}
-		CHECK(!T.World.IsSleeping(Family[0]));
-		T.World.FindPlayer(T.Jake)->Bonds.clear();
-		T.World.FindNpc(Family[0])->AwakeUntil = 0;
-		T.World.Spotted(T.Jake, Family[0]);
-		CHECK(T.World.FindNpc(Family[0])->Memories.empty());
-		T.World.FindNpc(Family[0])->AwakeUntil = T.World.Hour() + 3;
-		T.World.Spotted(T.Jake, Family[0]);
-		T.World.Spotted(T.Jake, Family[0]);
-		CHECK(T.World.FindNpc(Family[0])->Memories.size() == 1);
-		T.World.AdvanceHour();
-		CHECK(T.World.WantedLevel(T.Jake) == 1 && !T.World.InCustody(T.Jake));
-		T.World.AdvanceHour();
-		CHECK(T.World.InCustody(T.Jake) && T.World.FindPlayer(T.Jake)->Inside == -1);
-		CHECK(T.World.FindPlayer(T.Jake)->Charges[0].What == Crime::HomeBurglary);
-	}
-	{ // A friend lets you in. Stealing from them is theft, and only counts if you do it.
-		Setup T;
-		T.Begin();
-		int House = 0;
-		std::vector<PersonId> Family = T.World.MeetHousehold(House);
-		while (!T.World.IsHome(Family[0]) || T.World.IsSleeping(Family[0])) { T.World.AdvanceHour(); T.World.FindNpc(Family[0])->Where = Place::City; }
-		Nearby Door; Door.House = House;
-		for (PersonId Who : Family) { T.World.FindNpc(Who)->Opinions[T.Jake].Trust = 30.f; }
-		T.World.Do(T.Jake, Door, Act::Knock, 0);
-		CHECK(T.World.FindPlayer(T.Jake)->Inside == House && T.World.FindPlayer(T.Jake)->Invited == 1);
-		T.World.Spotted(T.Jake, Family[0]);
-		CHECK(T.World.FindNpc(Family[0])->Memories.empty());
-		Nearby Room; Room.Item = 0;
-		T.World.Do(T.Jake, Room, Act::TakeItem, 0);
-		T.World.Spotted(T.Jake, Family[0]);
-		CHECK(T.World.FindNpc(Family[0])->Memories.size() == 1 && T.World.Truth().back().What == Deed::Robbery);
 	}
 	{ // Letting a victim go is what separates the two kidnapping charges, and being caught with one is enough.
 		Setup T;
@@ -706,9 +635,6 @@ int main()
 				if (!Next(4)) { Here.Work = static_cast<int>(Next(6)); }
 				if (!Next(4)) { Here.Spot = static_cast<int>(Next(4)); }
 				if (!Next(6)) { Here.House = static_cast<int>(Next(40)); }
-				if (!Next(2)) { Here.Item = static_cast<int>(Next(8)); }
-				Here.AtDoor = Next(4) == 0;
-				if (World.FindPlayer(Me)->Inside != -1) { Here.House = -1; if (!Next(3)) { World.Spotted(Me, World.Npcs()[Next(static_cast<unsigned>(World.Npcs().size()))].Id); } }
 				Here.Court = !Next(3);
 				if (!Next(3)) { Here.Witnesses.push_back(World.Npcs()[Next(10)].Id); }
 				const std::vector<Choice> Offered = World.Choices(Me, Here);

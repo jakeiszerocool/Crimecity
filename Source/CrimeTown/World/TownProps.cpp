@@ -101,8 +101,6 @@ int32 FindHouse(const FVector& Near, double Reach)
 	return Best;
 }
 
-int32 HouseRank(int32 House) { return AllHouses().IndexOfByPredicate([House](const FHousePlace& Known) { return Known.Index == House; }); }
-
 FVector HouseFront(int32 House)
 {
 	if (House < 0 || House >= static_cast<int32>(UE_ARRAY_COUNT(KitPieces))) { return FVector(0.0, -1200.0, 110.0); }

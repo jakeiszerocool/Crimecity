@@ -4,7 +4,6 @@
 #include "GameFramework/GameModeBase.h"
 #include "TownGameMode.generated.h"
 
-class ATownInterior;
 class ATownNpc;
 
 // Host only. Builds the test block, runs the clock and the game master.
@@ -32,11 +31,9 @@ public:
 
 private:
 	void PassHour();
-	void SyncInteriors(); // rooms exist only while a player is in them
 	FVector SpotFor(const Town::Npc& Person, int32 Number) const;
 
 	UPROPERTY() TMap<int32, TObjectPtr<ATownNpc>> Bodies;
-	UPROPERTY() TMap<int32, TObjectPtr<ATownInterior>> Interiors;
 	TMap<int32, uint8> BodyPlaces; // which place each body was put in
 	TMap<int32, int32> Grudges;
 	float ClockSpeed = 0.f;

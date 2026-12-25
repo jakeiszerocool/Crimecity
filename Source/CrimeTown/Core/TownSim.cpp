@@ -64,8 +64,7 @@ std::vector<int*> PlayerNumbers(Player& P)
 	std::vector<int*> Out = {&P.Carried, &P.Stashed, &P.JailHours, &P.Points, &P.Ready, &P.Woman, &P.Employer, &P.OnShift, &P.LastWorked,
 		&P.Stage, &P.NextCourt, &P.Bail, &P.OutOnBail, &P.BailPaid, &P.Lawyer, &P.Mistrials, &P.HeldHours, &P.OfferMonths, &P.OfferCrime,
 		&P.Warrant, &P.MissedCourt, &P.Convictions, &P.Felonies, &P.InPrison, &P.SupervisionWaiting, &P.SupervisedUntil, &P.Revoked, &P.LastFamilyTime,
-		&P.Hunger, &P.Tired, &P.Lonely, &P.Lives, &P.RentLate, &P.Asleep, &P.Harm, &P.Skipping, &P.LastDetail, &P.LastWorkOut, &P.Visitor,
-		&P.Inside, &P.Invited, &P.BreakIn, &P.AlarmHour, &P.Taken};
+		&P.Hunger, &P.Tired, &P.Lonely, &P.Lives, &P.RentLate, &P.Asleep, &P.Harm, &P.Skipping, &P.LastDetail, &P.LastWorkOut, &P.Visitor};
 	for (int& Value : P.Traits) { Out.push_back(&Value); }
 	for (int& Value : P.Practice) { Out.push_back(&Value); }
 	for (int& Value : P.Goods) { Out.push_back(&Value); }
@@ -374,10 +373,8 @@ void Sim::AdvanceHour()
 			Gossip(Here[A], Here[B]);
 		}
 	}
-	UpdateReports(); // before the players, so a call brings the police this hour
 	for (Player& Human : Humans)
 	{
-		UpdateHouse(Human);
 		UpdateNeeds(Human);
 		UpdateCourt(Human);
 		UpdateWork(Human);
@@ -506,7 +503,7 @@ int Sim::LoseCarried(PersonId PlayerId)
 }
 std::string Sim::Save() const
 {
-	std::string Out = "TOWN\t3\t" + Num(NextId) + "\t" + Num(Clock) + "\t" + Num(LastDirectedEvent) + "\t" + Num(LastDirectedHour) + "\t" + std::to_string(RandomState) + "\t" + Num(NextGigId) + "\t" + Num(LastScare) + "\n";
+	std::string Out = "TOWN\t2\t" + Num(NextId) + "\t" + Num(Clock) + "\t" + Num(LastDirectedEvent) + "\t" + Num(LastDirectedHour) + "\t" + std::to_string(RandomState) + "\t" + Num(NextGigId) + "\t" + Num(LastScare) + "\n";
 	for (Player P : Humans) // a copy, because PlayerNumbers hands out writable pointers
 	{
 		Out += "PLAYER\t" + Num(P.Id) + "\t" + Clean(P.Name);
@@ -535,7 +532,7 @@ std::string Sim::Save() const
 		Out += "\n";
 		Out += "STORY\t" + Clean(N.Backstory) + "\t" + Clean(N.Secret) + "\t" + Num(N.SecretWorth) + "\t" + Clean(N.Voice) + "\t" + Clean(N.GoalNews) + "\t" + Clean(N.NextGoal)
 			+ "\t" + Num(static_cast<int>(N.NextJob)) + "\t" + Num(N.GoalDone ? 1 : 0) + "\t" + Num(N.CrewOf) + "\t" + Num(N.Age) + "\t" + Num(N.Woman ? 1 : 0) + "\n";
-		Out += "STREET\t" + Num(N.House) + "\t" + Num(N.Sells) + "\t" + Num(N.Uses) + "\t" + Num(N.LastBought) + "\t" + Num(N.HeldBy) + "\t" + Num(N.HeldSince) + "\t" + Num(N.RansomDue) + "\t" + Num(N.AwakeUntil) + "\t" + Num(N.Reporting) + "\n";
+		Out += "STREET\t" + Num(N.House) + "\t" + Num(N.Sells) + "\t" + Num(N.Uses) + "\t" + Num(N.LastBought) + "\t" + Num(N.HeldBy) + "\t" + Num(N.HeldSince) + "\t" + Num(N.RansomDue) + "\n";
 		for (PersonId Id : N.Tips) { Out += "TIP\t" + Num(Id) + "\n"; }
 		for (const auto& Line : N.Lines) { Out += "LINE\t" + Num(static_cast<int>(Line.first)) + "\t" + Clean(Line.second) + "\n"; }
 		for (const Gig& J : N.Work) { Out += "WORK\t" + PackGig(J) + "\n"; }
@@ -555,7 +552,6 @@ std::string Sim::Save() const
 		Out += "TRUTH\t" + Num(T.Id) + "\t" + Num(static_cast<int>(T.What)) + "\t" + Num(T.Actor) + "\t" + Num(T.Target) + "\t" + Num(static_cast<int>(T.Where)) + "\t" + Num(T.Hour) + "\t" + Num(T.Witnesses) + "\n";
 	}
 	for (const auto& Hit : Burgled) { Out += "BURGLED\t" + Num(Hit.first) + "\t" + Num(Hit.second) + "\n"; }
-	for (const auto& Hit : Emptied) { Out += "EMPTIED\t" + Num(Hit.first) + "\t" + Num(Hit.second) + "\n"; }
 	for (const Gig& J : OpenGigs) { Out += "JOB\t" + PackGig(J) + "\n"; }
 	return Out + "END\n";
 }
@@ -569,7 +565,7 @@ bool Sim::Load(const std::string& Text)
 		if (Line.empty()) { continue; }
 		const std::vector<std::string> F = Split(Line, '\t');
 		const std::string& Kind = F[0];
-		if (Kind == "TOWN" && F.size() == 9 && F[1] == "3")
+		if (Kind == "TOWN" && F.size() == 9 && F[1] == "2")
 		{
 			Started = true;
 			Fresh.NextId = Int(F[2]); Fresh.Clock = Int(F[3]); Fresh.LastDirectedEvent = Int(F[4]); Fresh.LastDirectedHour = Int(F[5]);
@@ -623,18 +619,17 @@ bool Sim::Load(const std::string& Text)
 			N.Backstory = F[1]; N.Secret = F[2]; N.SecretWorth = Int(F[3]); N.Voice = F[4]; N.GoalNews = F[5]; N.NextGoal = F[6];
 			N.NextJob = static_cast<Role>(Int(F[7])); N.GoalDone = F[8] == "1"; N.CrewOf = Int(F[9]); N.Age = Int(F[10]); N.Woman = F[11] == "1";
 		}
-		else if (Kind == "STREET" && F.size() == 10 && !Fresh.People.empty())
+		else if (Kind == "STREET" && F.size() == 8 && !Fresh.People.empty())
 		{
 			const int Drugs = static_cast<int>(Drug::Count);
 			if (!InRange(Int(F[2]) + 1, Drugs + 1) || !InRange(Int(F[3]) + 1, Drugs + 1)) { return false; }
 			Npc& N = Fresh.People.back();
-			N.House = Int(F[1]); N.Sells = Int(F[2]); N.Uses = Int(F[3]); N.LastBought = Int(F[4]); N.HeldBy = Int(F[5]); N.HeldSince = Int(F[6]); N.RansomDue = Int(F[7]); N.AwakeUntil = Int(F[8]); N.Reporting = Int(F[9]);
+			N.House = Int(F[1]); N.Sells = Int(F[2]); N.Uses = Int(F[3]); N.LastBought = Int(F[4]); N.HeldBy = Int(F[5]); N.HeldSince = Int(F[6]); N.RansomDue = Int(F[7]);
 		}
 		else if (Kind == "TIP" && F.size() == 2 && !Fresh.People.empty()) { Fresh.People.back().Tips.push_back(Int(F[1])); }
 		else if (Kind == "LEAD" && F.size() == 2 && !Fresh.Humans.empty()) { Fresh.Humans.back().Leads.insert(Int(F[1])); }
 		else if (Kind == "CASED" && F.size() == 3 && !Fresh.Humans.empty()) { Fresh.Humans.back().Cased[Int(F[1])] = Int(F[2]); }
 		else if (Kind == "BURGLED" && F.size() == 3) { Fresh.Burgled[Int(F[1])] = Int(F[2]); }
-		else if (Kind == "EMPTIED" && F.size() == 3) { Fresh.Emptied[Int(F[1])] = Int(F[2]); }
 		else if (Kind == "LINE" && F.size() == 3 && !Fresh.People.empty())
 		{
 			if (!InRange(Int(F[1]), static_cast<int>(Reaction::Count))) { return false; }

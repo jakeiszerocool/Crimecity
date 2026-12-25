@@ -165,7 +165,6 @@ int Sim::Arrest(PersonId PlayerId)
 	const int Seized = LoseCarried(PlayerId);
 	Human->OnShift = 0;
 	Human->Asleep = 0;
-	StepOutside(PlayerId);
 
 	std::set<int> Leads;
 	for (const Npc& Person : People)

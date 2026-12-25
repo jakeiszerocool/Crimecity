@@ -27,7 +27,7 @@ Only the current map is loaded. The others move on through simple background upd
 
 **The law:** see [LAW.md](LAW.md). Only people who were there can testify, so witnesses matter: they can be scared, befriended, paid or lost.
 
-**Houses:** every house has made-up residents that come from its number, so nothing is saved until you get involved with them. From then on they are full townspeople. Interiors come from the house number too: four rooms, with valuables that suit how rich the house is. Being seen by someone who is awake is what brings the police, unless an alarm does it first.
+**Houses:** every house has made-up residents that come from its number, so nothing is saved until you get involved with them. From then on they are full townspeople.
 
 **Limits:** everyone who can be dated, hurt or taken is an adult. Children are kept in a separate list that no crime can reach. Intimate scenes happen off screen and both people have to want them.
 
@@ -42,5 +42,5 @@ Only the current map is loaded. The others move on through simple background upd
 5. AI-driven game master
 6. Realistic art pass on the finished block **(started: Antigo, Wisconsin, with 5th Avenue built by hand)**
 7. Life sim: skills, needs, jobs, courts, prison, family, drugs, houses **(rules done and tested; first pass in Unreal, not yet played)**
-8. House interiors **(rules done and tested; the Unreal side is not compiled or played yet)**, driving, character models
+8. Interiors, driving, character models
 9. Sales center, raids, more city, co-op, 3v3

@@ -50,7 +50,6 @@ void ATownNpc::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
 	DOREPLIFETIME(ATownNpc, LastLine);
 	DOREPLIFETIME(ATownNpc, bDown);
 	DOREPLIFETIME(ATownNpc, JobIndex);
-	DOREPLIFETIME(ATownNpc, bLying);
 }
 
 void ATownNpc::Setup(int32 InPersonId, const FString& InName, Town::Role InJob)
@@ -79,10 +78,8 @@ void ATownNpc::Tick(float DeltaSeconds)
 	{
 		Label->SetWorldRotation((Camera->GetCameraLocation() - Label->GetComponentLocation()).Rotation());
 	}
-	if (!bDown) { Body->SetRelativeLocationAndRotation(FVector(0.f, 0.f, bLying ? -58.f : 0.f), bLying ? FRotator(90.f, 90.f, 0.f) : FRotator::ZeroRotator); }
 	if (HasAuthority() && !bDown)
 	{
-		bLying = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().IsSleeping(PersonId);
 		if (!LastLine.IsEmpty() && !bThinking && GetWorld()->GetTimeSeconds() > LineUntil) { LastLine.Empty(); }
 		Act(DeltaSeconds);
 	}
@@ -90,7 +87,7 @@ void ATownNpc::Tick(float DeltaSeconds)
 
 bool ATownNpc::CanSee(const AActor* Other) const
 {
-	if (!Other || bDown || GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().IsSleeping(PersonId)) { return false; }
+	if (!Other || bDown) { return false; }
 	const FVector From = GetPawnViewLocation(), To = Other->GetActorLocation();
 	double Sight = 2000.0;
 	if (const ATownPlayer* Human = Cast<ATownPlayer>(Other)) { Sight *= GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().SightFactor(Human->GetPersonId()); }
@@ -111,9 +108,6 @@ Town::Reaction ATownNpc::ReactionTo(const ATownPlayer* Human) const
 
 void ATownNpc::Act(float DeltaSeconds)
 {
-	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
-	const Town::Npc* Me = Sim.FindNpc(PersonId);
-	if (!Me || Me->HeldBy != Town::Nobody || Sim.IsSleeping(PersonId)) { return; } // going nowhere
 	const double Now = GetWorld()->GetTimeSeconds();
 	ATownPlayer* Closest = nullptr;
 	double Best = FMath::Square(1500.0);
@@ -123,11 +117,6 @@ void ATownNpc::Act(float DeltaSeconds)
 		if (Distance < Best && !(It->IsJailed() && JobIndex == static_cast<uint8>(Town::Role::Cop)) && CanSee(*It)) { Best = Distance; Closest = *It; }
 	}
 
-	if (Closest && Sim.Spotted(Closest->GetPersonId(), PersonId))
-	{
-		Say(TEXT("Who's there? Get out of my house!"));
-		Closest->RefreshFromTown();
-	}
 	const ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>();
 	const Town::Reaction Mood = Closest ? ReactionTo(Closest) : Town::Reaction::Normal;
 	const FVector ToPlayer = Closest ? (Closest->GetActorLocation() - GetActorLocation()) : FVector::ZeroVector;
@@ -163,7 +152,7 @@ void ATownNpc::Act(float DeltaSeconds)
 	if (Now > NextWander)
 	{
 		NextWander = Now + FMath::FRandRange(3.0, 8.0);
-		const double Range = JobIndex == static_cast<uint8>(Town::Role::Clerk) ? 120.0 : Sim.IsHome(PersonId) ? 150.0 : 500.0;
+		const double Range = JobIndex == static_cast<uint8>(Town::Role::Clerk) ? 120.0 : 500.0;
 		WanderSpot = HomeSpot + FVector(FMath::FRandRange(-Range, Range), FMath::FRandRange(-Range, Range) * 0.5, 0.0);
 	}
 	const FVector Step = WanderSpot - GetActorLocation();
@@ -180,7 +169,6 @@ void ATownNpc::HearFrom(ATownPlayer* Speaker, const FString& Line)
 {
 	if (bDown || bThinking || !Speaker) { return; }
 	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
-	Sim.WakeUp(PersonId);
 	const std::string Clean = Town::TrimForPrompt(FromUnreal(Line));
 	const int32 SpeakerId = Speaker->GetPersonId();
 	const std::string Tip = Sim.AskAround(SpeakerId, PersonId, Clean); // decided by the game before the AI says a word
@@ -227,7 +215,6 @@ void ATownNpc::TakeHit(ATownPlayer* Attacker)
 	const ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>();
 	if (bDown || !Attacker || !Mode) { return; }
 	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
-	Sim.WakeUp(PersonId);
 	const std::vector<Town::PersonId> Seen = Mode->WitnessesOf(Attacker);
 	const Town::Npc* Me = Sim.FindNpc(PersonId);
 	const Town::Place Here = Me ? Me->Where : Town::Place::City;
