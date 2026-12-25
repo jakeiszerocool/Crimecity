@@ -91,7 +91,10 @@ def plain(name, color, rough=0.5, metal=0.0, glow=0.0, alpha=1.0):
         b.inputs["Emission Strength"].default_value = glow
     if alpha < 1:
         b.inputs["Alpha"].default_value = alpha
-        m.surface_render_method = "BLENDED"
+        if hasattr(m, "surface_render_method"):
+            m.surface_render_method = "BLENDED"
+        else:
+            m.blend_method = "BLEND"
     MATS[name] = (m, 1.0)
 
 
@@ -252,11 +255,16 @@ class Part:
     def done(self, round_all=False):
         mesh = bpy.data.meshes.new("SM_" + self.name)
         self.bm.normal_update()
+        if not round_all and not hasattr(mesh, "set_sharp_from_angle"):
+            threshold = math.radians(35)
+            for edge in self.bm.edges:
+                if len(edge.link_faces) == 2:
+                    edge.smooth = edge.calc_face_angle(0.0) <= threshold
         self.bm.to_mesh(mesh)
         self.bm.free()
         for s in self.slots:
             mesh.materials.append(MATS[s][0])
-        if not round_all:
+        if not round_all and hasattr(mesh, "set_sharp_from_angle"):
             mesh.set_sharp_from_angle(angle=math.radians(35))
         KIT[self.name] = mesh
         return mesh
@@ -620,7 +628,14 @@ def render(view, width=1600, samples=64):
     scene.render.resolution_x, scene.render.resolution_y = width, width * 9 // 16
     scene.render.filepath = os.path.join(ART, "Previews", view + ".jpg")
     scene.render.image_settings.file_format, scene.render.image_settings.quality = "JPEG", 90
-    bpy.ops.render.render(write_still=True)
+    try:
+        bpy.ops.render.render(write_still=True)
+    except RuntimeError as error:
+        if "Build without OpenImageDenoiser" not in str(error):
+            raise
+        print("OpenImageDenoise is unavailable; retrying preview without denoising")
+        c.use_denoising = False
+        bpy.ops.render.render(write_still=True)
 
 
 if __name__ == "__main__":
@@ -638,7 +653,8 @@ if __name__ == "__main__":
     for name, x, y, z, yaw, a, b, c in antigo_town.SPOTS:
         put(name, x, y, z, yaw, (a, b, c))
     export()
-    # Any number of view names, then optional width and samples.
-    size = [int(a) for a in sys.argv[1:] if a.isdigit()]
-    for view in (a for a in sys.argv[1:] if not a.isdigit()):
+    # Blender arguments precede --; only arguments after it belong to this script.
+    script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+    size = [int(a) for a in script_args if a.isdigit()]
+    for view in (a for a in script_args if not a.isdigit()):
         render(view, *size)
