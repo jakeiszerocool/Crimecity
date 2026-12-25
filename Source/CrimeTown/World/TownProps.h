@@ -10,7 +10,7 @@ class UTextRenderComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 
-// Finds a mesh from the city kit by name. Null until Art/Export/CityKit.glb has been imported into /Game/CityKit.
+// Finds a mesh from the city kit by name. Null until the CityKit files in Art/Export have been imported into /Game/CityKit.
 UStaticMesh* FindKitMesh(const FString& Name);
 
 // Antigo, with 5th Avenue downtown at its center. Plain cubes do the collision there and stand in for the art until the kit is imported.

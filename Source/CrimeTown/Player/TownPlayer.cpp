@@ -5,6 +5,7 @@
 #include "Core/TownSim.h"
 #include "CrimeTown.h"
 #include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -79,10 +80,9 @@ void ATownPlayer::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void ATownPlayer::SetupPlayerInputComponent(UInputComponent* Input)
 {
 	Super::SetupPlayerInputComponent(Input);
-	Input->BindAxisKey(EKeys::W, this, &ATownPlayer::MoveForward);
-	Input->BindAxisKey(EKeys::S, this, &ATownPlayer::MoveBack);
-	Input->BindAxisKey(EKeys::D, this, &ATownPlayer::MoveRight);
-	Input->BindAxisKey(EKeys::A, this, &ATownPlayer::MoveLeft);
+	// WASD is mapped in Config/DefaultInput.ini, because BindAxisKey is meant for real axes like the mouse.
+	Input->BindAxis(TEXT("MoveForward"), this, &ATownPlayer::MoveForward);
+	Input->BindAxis(TEXT("MoveRight"), this, &ATownPlayer::MoveRight);
 	Input->BindAxisKey(EKeys::MouseX, this, &ATownPlayer::Look);
 	Input->BindAxisKey(EKeys::MouseY, this, &ATownPlayer::LookUp);
 	Input->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ACharacter::Jump);

@@ -17,7 +17,7 @@ The code still uses the working title `CrimeTown` for its files and folders.
 - One store to rob, cops, arrests, and a way out that makes the loot yours
 - Typed conversations through an online AI, with pre-written lines when it's off
 - A simple rule-based game master: revenge, police crackdowns, job offers
-- A city modeled on Antigo, Wisconsin: two hand-built blocks of 5th Avenue, plus the rest of town from map data ([see it](Art/README.md)). People are still plain cylinders
+- A city modeled on Antigo, Wisconsin: two hand-built blocks of 5th Avenue, hand-built public buildings, and the rest of town from map data ([see it](Art/README.md)). People are still plain cylinders
 
 Not built yet: the home plot, motel and sales center maps, base building, driving, co-op testing, 3v3, character models, and an AI-driven game master. See [the design](docs/DESIGN.md).
 
@@ -53,6 +53,16 @@ cmake -S Tests -B Tests/build
 cmake --build Tests/build --config Release
 ctest --test-dir Tests/build -C Release --output-on-failure
 ```
+
+## Check the Unreal build online
+
+The **Unreal check** on GitHub compiles the game and tries the art import in Epic's own Linux image. It needs one secret:
+
+1. Link your GitHub account to your [Epic account](https://www.epicgames.com/account/connections) and accept the EpicGames invitation from GitHub.
+2. Make a [classic token](https://github.com/settings/tokens/new?scopes=read:packages&description=Unreal%20image) with only `read:packages`.
+3. Save it as the repository secret `UNREAL_IMAGE_TOKEN` under **Settings > Secrets and variables > Actions**.
+
+It runs when the Unreal code or the art changes. A pass on Linux doesn't prove the Windows build works, and nobody plays the game in it.
 
 ## Help out
 

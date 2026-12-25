@@ -1,0 +1,148 @@
+name: Unreal check
+# Compiles the game in Epic's prebuilt Linux image and tries the art import. Nothing it builds is published.
+#
+# Setup: link your Epic account to GitHub and accept the EpicGames invitation, then save a classic token
+# that has only read:packages as the repository secret UNREAL_IMAGE_TOKEN. See README.md.
+on:
+  push:
+    paths:
+      - ".github/workflows/unreal-check.yml"
+      - "*.uproject"
+      - "Source/**"
+      - "Config/**"
+      - "Content/Python/**"
+      - "Art/Export/**"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag (empty picks the newest working dev-slim-5.8.x)"
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: unreal-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/epicgames/unreal-engine
+  UE: /home/ue4/UnrealEngine/Engine
+
+jobs:
+  unreal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Find the Unreal image
+        id: image
+        env:
+          TOKEN: ${{ secrets.UNREAL_IMAGE_TOKEN }}
+          LOGIN: ${{ github.repository_owner }}
+          WANTED: ${{ inputs.tag }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::The repository secret UNREAL_IMAGE_TOKEN is not set, so Unreal was not checked."
+            exit 1
+          fi
+          pass=$(curl -sS -u "$LOGIN:$TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:epicgames/unreal-engine:pull" | jq -r '.token // empty' || true)
+          [ -n "$pass" ] && echo "::add-mask::$pass"
+          tags="" last=""
+          for page in $(seq 50); do
+            got=$(curl -sS -H "Authorization: Bearer $pass" "https://ghcr.io/v2/epicgames/unreal-engine/tags/list?n=1000&last=$last" | jq -r '.tags[]?' || true)
+            [ -z "$got" ] && break
+            tags="$tags"$'\n'"$got"
+            last=$(tail -n 1 <<< "$got")
+          done
+          if [ -z "$tags" ]; then
+            echo "::error::GitHub refused access to Epic's image. Check that the Epic and GitHub accounts are linked, that the EpicGames invitation was accepted, and that the token is a classic one with read:packages."
+            exit 1
+          fi
+          echo "5.8 tags:"; grep '5\.8' <<< "$tags" | sort -V || true
+          # 5.8.1 images hold a file that unpacks to 1 TB; 5.8.3 is the first reported fixed.
+          tag=${WANTED:-$(grep -E '^dev-slim-5\.8\.[0-9]+$' <<< "$tags" | sort -V | awk -F. '$3 >= 3' | tail -n 1)}
+          if [ -z "$tag" ]; then
+            echo "::error::Epic has no dev-slim-5.8 image from 5.8.3 on. The tags it does have are in the log."
+            exit 1
+          fi
+          echo "Using $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Make room
+        run: |
+          df -h / /mnt || true
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache /usr/share/swift /usr/local/share/powershell /usr/local/share/chromium /usr/local/share/boost /opt/microsoft /opt/google /usr/lib/jvm
+          sudo docker system prune -af > /dev/null
+          root=$(df --output=avail / | tail -n 1); other=$(df --output=avail /mnt | tail -n 1)
+          if [ "$other" -gt "$root" ]; then  # keep images on the bigger disk
+            sudo systemctl stop docker.socket docker containerd
+            for d in docker containerd; do
+              sudo mkdir -p /mnt/$d /var/lib/$d
+              sudo mount --bind /mnt/$d /var/lib/$d
+            done
+            sudo systemctl start containerd docker
+          fi
+          df -h / /mnt
+
+      - name: Download Unreal
+        env:
+          TOKEN: ${{ secrets.UNREAL_IMAGE_TOKEN }}
+          LOGIN: ${{ github.repository_owner }}
+          TAG: ${{ steps.image.outputs.tag }}
+        run: |
+          docker login ghcr.io -u "$LOGIN" --password-stdin <<< "$TOKEN" > /dev/null
+          docker manifest inspect -v "$IMAGE:$TAG" | jq -r '[.. | objects | select(has("layers")) | .layers[].size] | add / 1e9 | "Download size: \(. * 10 | round / 10) GB"' || true
+          if ! docker pull -q "$IMAGE:$TAG"; then
+            docker logout ghcr.io > /dev/null; df -h / /mnt
+            echo "::error::Could not download $TAG. If the disk shown in the log is full, the image is too big for a free GitHub machine."
+            exit 1
+          fi
+          docker logout ghcr.io > /dev/null
+          df -h / /mnt
+          mkdir -p logs && chmod -R a+rwX .
+          docker run -d --name ue --entrypoint sleep -v "$PWD:/project" -w /project "$IMAGE:$TAG" infinity
+
+      - name: Compile the editor
+        run: |
+          set -o pipefail
+          docker exec ue "$UE/Build/BatchFiles/Linux/Build.sh" CrimeTownEditor Linux Development -Project=/project/CrimeTown.uproject -NoUBA -WaitMutex 2>&1 | tee logs/compile-editor.log
+
+      - name: Import the city
+        id: import
+        timeout-minutes: 90
+        run: |
+          set -o pipefail
+          docker exec ue "$UE/Binaries/Linux/UnrealEditor-Cmd" /project/CrimeTown.uproject -run=pythonscript -script=/project/Content/Python/import_city_kit.py \
+            -unattended -nullrhi -nosplash -nosound -stdout -FullStdOutLogOutput 2>&1 | tee logs/import.log
+          # The editor can exit cleanly even when the script fails, so look for the script's own success line.
+          if ! grep -q "Press Play to see them" logs/import.log; then
+            echo "::error::The import script did not report success."
+            exit 1
+          fi
+
+      - name: Compile the game
+        if: ${{ !cancelled() && (steps.import.outcome == 'success' || steps.import.outcome == 'failure') }}
+        run: |
+          set -o pipefail
+          docker exec ue "$UE/Build/BatchFiles/Linux/Build.sh" CrimeTown Linux Development -Project=/project/CrimeTown.uproject -NoUBA -WaitMutex 2>&1 | tee logs/compile-game.log
+
+      - name: List the errors
+        if: always()
+        run: |
+          for f in logs/*.log; do
+            [ -f "$f" ] || continue
+            found=$(grep -E "(error|fatal error|undefined symbol|undefined reference)[: ]|Error: " "$f" | sort -u | head -n 40 || true)
+            { echo "### $(basename "$f" .log)"; echo '```'; echo "${found:-No errors found}"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            [ -n "$found" ] && head -n 8 <<< "$found" | while IFS= read -r line; do echo "::error::$(basename "$f" .log): ${line//%/%25}"; done
+          done
+          df -h / /mnt || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unreal-logs
+          path: logs/*.log
+          if-no-files-found: ignore
+          retention-days: 7

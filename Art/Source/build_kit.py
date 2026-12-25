@@ -1,6 +1,6 @@
 """Builds the city kit (5th Avenue in Antigo, Wisconsin) and exports it. Units are meters.
 
-  python build_kit.py            build and export Art/Export/CityKit.glb plus the C++ layout and collision
+  python build_kit.py            build and export Art/Export/CityKit*.glb plus the C++ layout and collision
   python build_kit.py market     also render Art/Previews/market.jpg  (any view name in VIEWS)
 
 Blender is right-handed and Unreal is left-handed: Unreal (x, y, z) = Blender (x, -y, z) * 100.
@@ -16,7 +16,11 @@ import bmesh
 from mathutils import Matrix, Vector, noise
 
 import antigo
+import antigo_civic
+import antigo_parks
+import antigo_stores
 import antigo_town
+import antigo_works
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ART = os.path.dirname(HERE)
@@ -529,21 +533,43 @@ def layout():
 
 
 # ---------- export ----------
+MOST_MB = 95  # GitHub refuses files over 100 MB
+
+
+def kit_file(name):
+    """Which file a mesh is exported to. The town is too big for one."""
+    if name.startswith("Ground_"):
+        return "CityKitGround"
+    if name.startswith("Blocks_"):
+        return "CityKitBlocks"  # ordinary shops, offices and works, by map square
+    if name.startswith("Blocks"):
+        return "CityKitLandmarks"
+    return "CityKit"  # houses, trees, cars, signs, props and downtown
+
+
 def export():
     names = sorted(KIT)
-    for o in list(bpy.context.scene.objects):
-        o.select_set(False)
-    kit = []
-    for n in names:  # one clean copy of each mesh at the origin
-        o = bpy.data.objects.new("SM_" + n, KIT[n])
-        bpy.context.collection.objects.link(o)
-        o.select_set(True)
-        kit.append(o)
     os.makedirs(os.path.join(ART, "Export"), exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=os.path.join(ART, "Export", "CityKit.glb"), use_selection=True, export_format="GLB", export_apply=False,
-                              export_tangents=False, export_yup=True, export_animations=False)
-    for o in kit:
-        bpy.data.objects.remove(o)
+    for file in sorted({kit_file(n) for n in names}):
+        for o in list(bpy.context.scene.objects):
+            o.select_set(False)
+        kit = []
+        for n in names:  # one clean copy of each mesh at the origin
+            if kit_file(n) != file:
+                continue
+            o = bpy.data.objects.new("SM_" + n, KIT[n])
+            bpy.context.collection.objects.link(o)
+            o.select_set(True)
+            kit.append(o)
+        path = os.path.join(ART, "Export", file + ".glb")
+        bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format="GLB", export_apply=False,
+                                  export_tangents=False, export_yup=True, export_animations=False)
+        for o in kit:
+            bpy.data.objects.remove(o)
+        size = os.path.getsize(path) / 1e6
+        print(f"{file}.glb: {len(kit)} meshes, {size:.1f} MB")
+        if size > MOST_MB:
+            raise SystemExit(f"{file}.glb is too big for GitHub. Split it further in kit_file().")
     lines = ["// Made by Art/Source/build_kit.py. Do not edit by hand.", "// mesh, X, Y, Z (Unreal units), yaw, scale X, Y, Z"]
     lines += [f'{{TEXT("SM_{n}"), {x * 100:.1f}f, {-y * 100 + 0.0:.1f}f, {z * 100:.1f}f, {-a + 0.0:.1f}f, {s[0]:.3g}, {s[1]:.3g}, {s[2]:.3g}}},' for n, x, y, z, a, s in LAYOUT]
     with open(os.path.join(ROOT, "Source", "CrimeTown", "World", "CityKitLayout.inl"), "w") as f:
@@ -574,6 +600,33 @@ VIEWS = {  # camera position, look-at, lens, exposure
     "courthouse": ((-24, 374, 2), (-98, 390, 8), 24, 0.3),
     "farm_store": ((455, 3020, 7), (570, 3037, 7), 24, 0.2),
     "highway_45": ((235, 1880, 190), (560, 2700, 0), 24, 0.0),
+    "hospital": ((1178, 84, 6), (1140, 165, 5), 22, 0.0),
+    "high_school": ((-1728, -862, 5), (-1692, -790, 5), 22, 0.0),
+    "stone_church": ((-9, -147, 2.2), (-46, -129, 5.5), 24, 0.2),
+    "wood_church": ((755, 468, 2), (729, 449, 7.5), 18, 0.0),
+    "brick_church": ((545, -150, 2.2), (534, -185, 13), 18, 0.0),
+    "aframe_church": ((343, 1378, 3), (327, 1412, 6), 24, 0.0),
+    "middle_school": ((-20, -452, 3), (-40, -408, 6.5), 20, 0.0),
+    "library": ((-33, 72, 2.2), (0, 95, 4), 20, 0.0),
+    "post_office": ((-33, -139, 2.2), (-5, -126, 4), 22, 0.0),
+    "fairgrounds": ((585, 1412, 14), (632, 1500, 3), 20, 0.0),
+    "value_barn": ((1395, 2362, 9), (1355, 2290, 4), 22, 0.0),
+    "plaza": ((640, 2375, 9), (595, 2308, 3), 20, 0.0),
+    "outfitter": ((468, 2922, 5), (512, 2899, 4), 20, 0.0),
+    "bowling": ((562, 1222, 5), (537, 1261, 4), 20, 0.0),
+    "crossroads": ((882, 2415, 8), (912, 2446, 0), 22, 0.0),
+    "motel": ((1177, 2262, 3.0), (1132, 2222, 3.6), 22, 0.0),
+    "lake_park": ((728, 230, 3.5), (712, 185, 0.5), 20, 0.0),
+    "picnic_shelter": ((410, 680, 4), (380, 706, 2), 20, 0.0),
+    "tennis": ((-1450, -975, 9), (-1480, -930, 0), 20, 0.0),
+    "care_home": ((1608, 818, 7), (1572, 775, 2), 20, 0.0),
+    "glove_works": ((440, 250, 24), (530, 345, 2), 22, 0.0),
+    "feed_mill": ((-190, -675, 3), (-150, -735, 8), 22, 0.0),
+    "truck_terminal": ((122, 2702, 12), (50, 2655, 0), 22, 0.0),
+    "foundry": ((-352, 1470, 9), (-388, 1550, 5), 22, 0.0),
+    "dairy": ((-655, 1352, 6), (-705, 1318, 3), 22, 0.0),
+    "shop_row": ((-10, 2270, 5), (18, 2296, 2), 22, 0.0),
+    "stadium": ((-1640, -1110, 40), (-1750, -1000, 0), 22, 0.0),
     "whole_town": ((-900, -3300, 2700), (-100, 560, 0), 25, 0.0),
     "inside": ((0.25, -8.75, 1.8), (-0.75, -13.2, 1.2), 19, 1.2),
 }
@@ -655,6 +708,8 @@ if __name__ == "__main__":
     make_materials()
     antigo.materials(textured, plain)
     antigo_town.materials(textured, plain, leafy)
+    antigo_civic.materials(textured, plain)
+    antigo_parks.materials(textured, plain)
     MATS["Wire"][0].use_backface_culling = False
     store()
     props()
@@ -662,8 +717,12 @@ if __name__ == "__main__":
     layout()
     antigo.buildings(Part, put)
     antigo_town.town(Part, KIT, MATS, put)  # first, because downtown uses its trees
+    antigo_civic.build(Part, put, KIT, MATS)
+    antigo_works.build(antigo_civic.site_class(Part), put)
+    antigo_stores.build(antigo_civic.site_class(Part), put)
+    antigo_parks.build(antigo_civic.site_class(Part), put)
     antigo.furniture(Part, put)
-    for name, x, y, z, yaw, a, b, c in antigo_town.SPOTS:
+    for name, x, y, z, yaw, a, b, c in antigo_civic.tidy_spots(antigo_town.SPOTS):  # last, once every building has said what to keep clear
         put(name, x, y, z, yaw, (a, b, c))
     export()
     glow_through()

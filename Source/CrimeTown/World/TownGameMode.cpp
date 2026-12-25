@@ -1,5 +1,6 @@
 #include "World/TownGameMode.h"
 #include "CrimeTown.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "NPC/TownNpc.h"

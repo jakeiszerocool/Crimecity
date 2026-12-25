@@ -1,18 +1,23 @@
-"""Imports Art/Export/CityKit.glb into /Game/CityKit. In Unreal: Tools > Execute Python Script, then pick this file."""
+"""Imports every Art/Export/CityKit*.glb into /Game/CityKit. In Unreal: Tools > Execute Python Script, then pick this file."""
+import glob
 import os
 
 import unreal
 
-SOURCE = os.path.abspath(os.path.join(unreal.Paths.project_dir(), "Art", "Export", "CityKit.glb"))
+FOLDER = os.path.abspath(os.path.join(unreal.Paths.project_dir(), "Art", "Export"))
+SOURCES = sorted(glob.glob(os.path.join(FOLDER, "CityKit*.glb")))
 TARGET = "/Game/CityKit"
 
-task = unreal.AssetImportTask()
-task.filename = SOURCE
-task.destination_path = TARGET
-task.automated = True
-task.replace_existing = True
-task.save = True
-unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+tasks = []
+for source in SOURCES:  # the town is split over several files because GitHub limits file size
+    task = unreal.AssetImportTask()
+    task.filename = source
+    task.destination_path = TARGET
+    task.automated = True
+    task.replace_existing = True
+    task.save = True
+    tasks.append(task)
+unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
 
 # Walk on the real ground and bump into the real houses, not into rough boxes around them.
 for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):
@@ -40,7 +45,9 @@ for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path
 
 names = [str(a.asset_name) for a in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True)]
 meshes = sorted(n for n in names if n.startswith("SM_"))
-if "SM_CornerStore" in meshes:
+missing = [n for n in ("SM_CornerStore", "SM_BlocksHospital") if n not in meshes]
+missing += [n + "..." for n in ("SM_Ground_", "SM_Blocks_") if not any(m.startswith(n) for m in meshes)]
+if not missing:
     unreal.log(f"City kit: {len(meshes)} meshes are in {TARGET}. Press Play to see them.")
 else:
-    unreal.log_error(f"City kit: no store mesh found in {TARGET}. Try dragging {SOURCE} into that folder by hand.")
+    unreal.log_error(f"City kit: {', '.join(missing)} not found in {TARGET}. Try dragging every CityKit file from {FOLDER} into that folder by hand.")

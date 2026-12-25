@@ -39,9 +39,7 @@ public:
 
 private:
 	void MoveForward(float Value);
-	void MoveBack(float Value) { MoveForward(-Value); }
 	void MoveRight(float Value);
-	void MoveLeft(float Value) { MoveRight(-Value); }
 	void Look(float Value) { AddControllerYawInput(Value); }
 	void LookUp(float Value) { AddControllerPitchInput(-Value); }
 	void Talk();
