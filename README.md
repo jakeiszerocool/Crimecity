@@ -16,6 +16,8 @@ The code still uses the working title `CrimeTown` for its files and folders.
 
 - 10 townspeople with a past, a secret, goals that can come true, opinions and memories, plus the people in 5,000 houses, who exist once you look in on them
 - **You:** points to hand out at the start, and skills that improve by doing: fighting, sneaking, charisma, endurance, work, streetwise
+- **A skill tree:** every second skill level gives a point for one of 24 perks
+- **A map of the town** you can zoom, with waypoints that show on the compass
 - **Needs:** hunger, sleep, company, and a place to live. Your parents give you a month
 - **Straight life:** six workplaces with shifts and pay, dating, marriage, pregnancy, adoption, children
 - **Crime:** jobs from townspeople, drug deals once somebody trusts you, burglary, robbery, kidnapping for ransom, blackmail, bribes and a crew
@@ -40,12 +42,15 @@ Not built yet: interiors for shops and public buildings, the home plot and sales
 | Key | Does |
 | --- | --- |
 | WASD, mouse, Space | Move, look, jump |
-| E | Talk to the nearest person |
+| E | Face the person or place in front of you, and see what you can say and do there |
+| Q | Use the place when a person is standing in it |
 | F | Grab the cash |
 | Left click | Punch |
 | Shift | Run |
-| 1 to 8 | Pick from the list on the right, which changes with who and what is near you |
-| 9 | More choices |
+| Tab or Esc | Pause menu: your skills, needs and journal |
+| K, M, J | Skill tree, map, journal |
+
+In the editor, Esc stops the game, so use Tab there.
 
 Follow 5th Avenue east to the **US 45 - WAY OUT** sign to bank what you're carrying. To start the town over, delete `Saved/Town`. Towns saved by earlier versions can't be loaded; a copy is kept as `town.broken.txt`.
 

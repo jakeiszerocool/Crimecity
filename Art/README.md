@@ -48,9 +48,10 @@ The brick lodge at 737 5th Avenue is included even though the real one came down
 
 - The models and scripts were made from scratch for this project and are MIT.
 - Most surfaces and all leaves come from **public-domain (CC0) scans** by [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com). `Source/scan_textures.py` lists each one. No credit is required, but they earned it.
-- The map data is **(c) OpenStreetMap contributors**, under the [Open Database License](https://www.openstreetmap.org/copyright). That covers `Source/antigo_map.json` and the positions taken from it in `CityKitLayout.inl`, `CityKitHouses.inl` and `CityKitSolid.inl`. Keep the credit in the game, and share changes to the map data under the same license.
+- The map data is **(c) OpenStreetMap contributors**, under the [Open Database License](https://www.openstreetmap.org/copyright). That covers `Source/antigo_map.json`, the map pictures in `Content/UI` and the positions taken from it in `CityKitLayout.inl`, `CityKitHouses.inl` and `CityKitSolid.inl`. Keep the credit in the game, and share changes to the map data under the same license.
 - `Source/antigo_survey.json` was measured by `survey.py`. Heights, roofs and trees come from the **USGS 3D Elevation Program** laser survey of 2017, and colors from **USDA NAIP** aerial photos. Both are public domain. The building outlines are from **Overture Maps**: (c) OpenStreetMap contributors and Microsoft, under the same Open Database License.
 - `Source/antigo_shops.json` holds kinds and positions of businesses from Overture Maps places (CDLA Permissive 2.0 and Apache 2.0), without their names.
+- The menu font is **Overpass**, under the SIL Open Font License in `Content/UI/Fonts/LICENSE.txt`.
 - Street View was only looked at, to see which materials and roadside things the real town has. No picture, texture or measurement comes from it. Please keep it that way: Google's terms don't allow copying from it.
 
 ## Put it in the game
@@ -85,6 +86,7 @@ python Art/Source/build_kit.py main_street
 | `survey.py` | Measures the real town into `antigo_survey.json`. Only needed to measure again |
 | `antigo_homes.py` | Houses, garages, sheds and small shops, from the survey |
 | `antigo_town.py` | Ground, flat-roofed buildings, trees, poles, signs and the rest of town |
+| `make_map.py` | The in-game town map in `Content/UI`. Run it after changing the map or survey data |
 | `build_kit.py` | The store and props, then the export and previews. Its `VIEWS` list has the camera names |
 
 `build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes), `CityKitHouses.inl` (the houses people live in, and their front doors) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. On Linux, install the `fonts-liberation-sans-narrow` package first, or every sign comes out in the wrong font. The export is split by `kit_file()`: ground, houses (west and east), other buildings, landmarks, and everything else. The build stops if a file gets too big for GitHub. A mesh whose name starts with `SM_Blocks` or `SM_House` collides with its real shape in the game. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.

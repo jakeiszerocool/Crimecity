@@ -6,10 +6,10 @@ Read `docs/DESIGN.md` for what the game is meant to be. Read this for how the co
 
 | Path | Holds |
 | --- | --- |
-| `Source/CrimeTown/Core` | The NPC brain. Plain C++17, no Unreal includes, no exceptions. `TownSim` holds memory, gossip and saving; `TownDeals` skills, jobs and crew; `TownLaw` courts; `TownInside` jail and prison; `TownLife` needs, work, love and family; `TownStreet` drugs, houses and kidnapping; `TownHouse` being inside a house; `TownMind` understands what the player says and answers; `TownVoices` lines written for the starter town |
+| `Source/CrimeTown/Core` | The NPC brain. Plain C++17, no Unreal includes, no exceptions. `TownSim` holds memory, gossip and saving; `TownDeals` skills, jobs and crew; `TownLaw` courts; `TownInside` jail and prison; `TownLife` needs, work, love and family; `TownStreet` drugs, houses and kidnapping; `TownHouse` being inside a house; `TownPerks` the skill tree and what the screens show; `TownMind` understands what the player says and answers; `TownVoices` lines written for the starter town |
 | `Source/CrimeTown/AI` | The only code that calls the online AI |
 | `Source/CrimeTown/World` | Clock, game master hookup, saving, the town, loot, exit |
-| `Source/CrimeTown/NPC`, `Player`, `UI` | Bodies, controls, chat box, on-screen text |
+| `Source/CrimeTown/NPC`, `Player`, `UI` | Bodies, controls, screens. `ATownHud` opens and closes every screen; `TownStyle` holds the colors, fonts and shared widgets; `TownShots` photographs each screen when the game starts with `-TownShots` |
 | `Art` | Scripts that make the textures and models, the exported kit, and previews |
 | `Tests` | Tests for `Core`; run them after every change there. `Talk.cpp` lets you talk to people in a terminal |
 
@@ -26,6 +26,7 @@ Read `docs/DESIGN.md` for what the game is meant to be. Read this for how the co
 - **Never wait on the AI.** Every AI call must have an offline fallback. In talk, `HearLine` always decides the answer first and an AI only rewords it.
 - **Never commit or log an API key.**
 - The save format lives in `Sim::Save` and `Sim::Load`. Change both together and keep the round-trip test passing.
+- Perks are saved by number. Add new ones without moving the old ones.
 - Unreal treats a local variable that reuses a class member's name (such as `Owner`) as an error.
 
 ## Check your work
