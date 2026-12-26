@@ -1,5 +1,6 @@
 name: Unreal check
-# Compiles the game in Epic's prebuilt Linux image and tries the art import. Nothing it builds is published.
+# Compiles the game in Epic's prebuilt Linux image, tries the art import, and lets the game play itself for a few minutes without a screen.
+# Nothing it builds is published. Started by hand with "photos" on, it also tries to take pictures, which is slow without a graphics card.
 #
 # Setup: link your Epic account to GitHub and accept the EpicGames invitation, then save a classic token
 # that has only read:packages as the repository secret UNREAL_IMAGE_TOKEN. See README.md.
@@ -17,10 +18,14 @@ on:
       tag:
         description: "Image tag (empty picks the newest working dev-slim-5.8.x)"
         default: ""
+      photos:
+        description: "Also photograph the game (slow)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: unreal-${{ github.ref }}
+  group: unreal-${{ github.ref }}-${{ inputs.photos }}
   cancel-in-progress: true
 
 env:
@@ -152,6 +157,42 @@ jobs:
         run: |
           set -o pipefail
           docker exec ue "$UE/Build/BatchFiles/Linux/Build.sh" CrimeTown Linux Development -Project=/project/CrimeTown.uproject -NoUBA -WaitMutex 2>&1 | tee logs/compile-game.log
+
+      - name: Play without a screen
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          docker exec ue timeout 1200 "$UE/Binaries/Linux/UnrealEditor-Cmd" /project/CrimeTown.uproject -game -TownShots -TownMonkey \
+            -unattended -nullrhi -nosplash -nosound -stdout -FullStdOutLogOutput 2>&1 | tee logs/play.log | grep -E "LogCrimeTown|Error:|Ensure|Fatal|Assertion" || true
+          if grep -qE "Ensure condition failed|Fatal error|Assertion failed|Unhandled Exception|Caught signal" logs/play.log; then
+            echo "::error::The game broke while playing itself. See play.log."
+            exit 1
+          fi
+          if ! grep -q "Town shots: all done" logs/play.log; then
+            echo "::error::The game did not get through its own tour. See play.log."
+            exit 1
+          fi
+
+      - name: Photograph the game
+        if: ${{ inputs.photos }}
+        continue-on-error: true
+        timeout-minutes: 170
+        run: |
+          set -o pipefail
+          docker exec -u root ue bash -c 'apt-get update -q > /dev/null && apt-get install -yq mesa-vulkan-drivers vulkan-tools > /dev/null'
+          docker exec ue rm -rf /project/Saved/Town  # start fresh, not where the last step left off
+          docker exec ue bash -c 'vulkaninfo --summary 2>&1 | tail -n 30' || true
+          docker exec ue timeout 9600 "$UE/Binaries/Linux/UnrealEditor-Cmd" /project/CrimeTown.uproject -game -TownShots -RenderOffscreen -vulkan -AllowCPUDevices \
+            -windowed -ResX=1280 -ResY=720 -unattended -nosplash -nosound -stdout -FullStdOutLogOutput 2>&1 | tee logs/photos.log | grep -E "LogCrimeTown|LogVulkanRHI|Error:|Ensure|Fatal|Assertion" || true
+          ls -la Saved/TownShots
+
+      - uses: actions/upload-artifact@v6
+        if: ${{ always() && inputs.photos }}
+        with:
+          name: photos
+          path: Saved/TownShots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: List the errors
         if: always()

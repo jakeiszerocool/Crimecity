@@ -4,6 +4,8 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/WorldSettings.h"
+#include "Math/RandomStream.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -13,6 +15,7 @@
 #include "UI/TownHud.h"
 #include "UnrealClient.h"
 #include "World/TownGameMode.h"
+#include "World/TownLand.h"
 #include "World/TownLots.h"
 #include "World/TownProps.h"
 #include "World/TownSubsystem.h"
@@ -134,6 +137,44 @@ void StartTownShots(ATownHud* Hud)
 		Steps.Add([](ATownHud&, ATownPlayer&) {});
 		Steps.Add([Shoot, Stage](ATownHud&, ATownPlayer&) { Shoot(*FString::Printf(TEXT("13_building_%d"), Stage)); });
 	}
+	// A tree comes down, then a hole and a mound next to its stump.
+	Steps.Add([](ATownHud&, ATownPlayer& Me)
+	{
+		Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+		Town::Player& Who = *Sim.FindPlayer(Me.GetPersonId());
+		for (const char* Tool : {"an axe", "a shovel", "a sapling"}) { Who.Bag[Town::ThingCalled(Tool)].Count = 1; }
+		Who.Tired = 20;
+		int32 Tree = INDEX_NONE;
+		for (const Town::LotPlace& Lot : Town::Lots()) { if (Tree == INDEX_NONE) { Tree = FindTree(FVector(Lot.X, Lot.Y, 0.0), 2000.0); } }
+		float X = 0.f, Y = 0.f;
+		if (Tree == INDEX_NONE) { return; }
+		Town::Sim::LandSpot(Tree, X, Y);
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			const FRotator Facing(0.0, 90.0 * Side, 0.0);
+			if (!Me.TeleportTo(FVector(X, Y, 110.0) - Facing.Vector() * 200.0, Facing)) { continue; }
+			if (Me.GetController()) { Me.GetController()->SetControlRotation(FRotator(-25.0, Facing.Yaw, 0.0)); }
+			break;
+		}
+		Me.RefreshFromTown();
+		UE_LOG(LogCrimeTown, Display, TEXT("Town shots: tree %d"), Tree);
+	});
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("14_tree")); });
+	Steps.Add([Pick](ATownHud&, ATownPlayer& Me) { Pick(&Me, Town::Act::ChopTree, 0); Pick(&Me, Town::Act::LetSkillDecide, 0); });
+	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("15_stump")); });
+	Steps.Add([Pick](ATownHud&, ATownPlayer& Me)
+	{
+		for (int32 Load = 0; Load < 4; ++Load) { Pick(&Me, Town::Act::DigGround, 0); }
+		Me.TeleportTo(Me.GetActorLocation() - Me.GetActorForwardVector() * 420.0, Me.GetActorRotation(), false, true);
+	});
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("16_hole")); });
+	Steps.Add([Pick](ATownHud&, ATownPlayer& Me)
+	{
+		for (int32 Load = 0; Load < 3; ++Load) { Pick(&Me, Town::Act::RaiseGround, 0); }
+		Me.TeleportTo(Me.GetActorLocation() - Me.GetActorForwardVector() * 420.0 + FVector(0.0, 0.0, 60.0), Me.GetActorRotation(), false, true);
+	});
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("17_mound")); });
 	const struct { Town::Task What; const TCHAR* Name; } Games[] = {{Town::Task::PickLock, TEXT("20_lock")}, {Town::Task::CrackSafe, TEXT("21_safe")}, {Town::Task::CutAlarm, TEXT("22_wires")}, {Town::Task::LiftWallet, TEXT("23_pocket")},
 		{Town::Task::StockShelves, TEXT("24_shelves")}, {Town::Task::ShelveBooks, TEXT("25_books")}, {Town::Task::MopHall, TEXT("26_mop")}, {Town::Task::DeliverTrays, TEXT("27_trays")}, {Town::Task::PourMetal, TEXT("28_pour")},
 		{Town::Task::RingUp, TEXT("29_change")}, {Town::Task::BagUp, TEXT("30_bags")}, {Town::Task::MilkCows, TEXT("31_milk")}, {Town::Task::MendFence, TEXT("32_fence")}, {Town::Task::FellTree, TEXT("33_tree")},
@@ -160,6 +201,41 @@ void StartTownShots(ATownHud* Hud)
 	}
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
 
+	// With -TownMonkey, somebody who picks anything they can, all over town, at twenty times the speed. It finds crashes, not fun.
+	const int32 Rounds = FParse::Param(FCommandLine::Get(), TEXT("TownMonkey")) ? 80 : 0;
+	const TSharedRef<FRandomStream> Dice = MakeShared<FRandomStream>(20261226);
+	for (int32 Round = 0; Round < Rounds; ++Round)
+	{
+		Steps.Add([Dice, Round](ATownHud& Hud2, ATownPlayer& Me)
+		{
+			Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+			Town::Player& Who = *Sim.FindPlayer(Me.GetPersonId());
+			Me.GetWorld()->GetWorldSettings()->SetTimeDilation(20.f);
+			Who.Stashed = FMath::Max(Who.Stashed, 20000);
+			for (const char* Tool : {"an axe", "a shovel", "a sapling"}) { Who.Bag[Town::ThingCalled(Tool)].Count = 1; }
+			if (Who.Inside == -1)
+			{
+				const int32 Spots = static_cast<int32>(Town::Spots().size()), Works = static_cast<int32>(Town::Workplaces().size()), Lots = static_cast<int32>(Town::Lots().size());
+				const int32 To = Dice->RandRange(0, Spots + Works + Lots - 1);
+				const FVector2D At = To < Spots ? FVector2D(Town::Spots()[static_cast<size_t>(To)].X, Town::Spots()[static_cast<size_t>(To)].Y)
+					: To < Spots + Works ? FVector2D(Town::Workplaces()[static_cast<size_t>(To - Spots)].X, Town::Workplaces()[static_cast<size_t>(To - Spots)].Y)
+					: FVector2D(Town::Lots()[static_cast<size_t>(To - Spots - Works)].X, Town::Lots()[static_cast<size_t>(To - Spots - Works)].Y);
+				Me.TeleportTo(FVector(At.X, At.Y, 110.0), FRotator(0.0, 90.0 * (Round % 4), 0.0), false, true);
+			}
+			Me.RefreshFromTown();
+			for (int32 Time = 0; Time < 12; ++Time)
+			{
+				const FTownOptions Now = Me.GetOptions();
+				if (Now.Acts.Num() == 0) { break; }
+				const int32 Index = Dice->RandRange(0, Now.Acts.Num() - 1);
+				UE_LOG(LogCrimeTown, Display, TEXT("Town monkey: %s"), *Now.Labels[Index]);
+				Me.Choose(Index);
+			}
+			if (Round % 5 == 0) { Hud2.CloseScreen(); Hud2.OpenMenu(Round / 5 % 5); }
+			else if (Round % 5 == 2) { Hud2.CloseScreen(); Hud2.OpenPlace(); }
+		});
+	}
+
 	// One step every second and a half, once the player's sheet is there. Pausing the game doesn't stop this clock.
 	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Screen, Steps, Next = 0](float) mutable
 	{
@@ -168,7 +244,7 @@ void StartTownShots(ATownHud* Hud)
 		if (!Now) { return false; }
 		if (!Me || Me->GetSheet().Version == 0) { return true; }
 		if (Steps.IsValidIndex(Next)) { UE_LOG(LogCrimeTown, Display, TEXT("Town shots: step %d"), Next); Steps[Next](*Now, *Me); }
-		else if (Next > Steps.Num() + 2) { FPlatformMisc::RequestExit(false); return false; }
+		else if (Next > Steps.Num() + 2) { UE_LOG(LogCrimeTown, Display, TEXT("Town shots: all done")); FPlatformMisc::RequestExit(false); return false; }
 		++Next;
 		return true;
 	}), 1.5f);
