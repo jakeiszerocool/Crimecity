@@ -23,7 +23,9 @@ Only the current map is loaded. The others move on through simple background upd
 
 **You:** base skills (strength, toughness, quickness, smarts, looks) are points you hand out once. Everything else improves only by doing it.
 
-**The menu:** the number keys show what you can do with whoever and whatever is near. `Sim::Choices` lists it and `Sim::Do` refuses anything not on the list.
+**The skill tree:** four perks for each skill, bought with points that come from skill levels. You still have to do the thing to get the level, so nobody learns to fight by delivering envelopes.
+
+**The screen:** nothing floats in the world. One key turns you to the person or place in front of you, and what you can say and do shows beside them. `Sim::Choices` lists it, `GroupOf` says where on the screen it belongs, and `Sim::Do` refuses anything not on the list. The pause menu holds your skills, the tree, the map and a journal, and stops time when you play alone.
 
 **The law:** see [LAW.md](LAW.md). Only people who were there can testify, so witnesses matter: they can be scared, befriended, paid or lost.
 

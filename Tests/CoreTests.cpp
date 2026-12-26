@@ -192,6 +192,8 @@ int main()
 		CHECK(Has(HearLine(T.World, T.Joy, T.Jake, State, "Heard any news?").Say, "Nix robbed Marcus"));
 		CHECK(Has(HearLine(T.World, T.Joy, T.Jake, State, "who told you that").Say, "Dee told me"));
 		CHECK(Has(Ask(T.World, T.Marcus, T.Jake, "Tell me about Dee").Say, "sister"));
+		CHECK(Has(Ask(T.World, T.Walt, T.Jake, "Teach me to fish?").Say, "ish"));
+		CHECK(Has(Ask(T.World, T.Ruiz, T.Jake, "Do you trust Hanley?").Say, "What have you heard"));
 	}
 	{ // Some won't tell a stranger, and a death nobody saw stays unknown.
 		Setup T;

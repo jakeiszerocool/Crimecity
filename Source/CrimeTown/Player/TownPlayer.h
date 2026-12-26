@@ -116,5 +116,6 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTownTalkComponent> Conversation;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTownPlayComponent> MiniGame;
 	TArray<FString> Feed;
+	mutable TWeakObjectPtr<ATownNpc> LastLookedAt;
 	TWeakObjectPtr<ATownNpc> Focus; // set on the host and on the player's own machine
 };
