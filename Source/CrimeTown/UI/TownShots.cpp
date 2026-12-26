@@ -210,7 +210,7 @@ void StartTownShots(ATownHud* Hud)
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
 
 	// With -TownMonkey, somebody who picks anything they can, all over town, at twenty times the speed. It finds crashes, not fun.
-	const int32 Rounds = FParse::Param(FCommandLine::Get(), TEXT("TownMonkey")) ? 80 : 0;
+	const int32 Rounds = FParse::Param(FCommandLine::Get(), TEXT("TownMonkey")) ? 120 : 0;
 	const TSharedRef<FRandomStream> Dice = MakeShared<FRandomStream>(20261226);
 	for (int32 Round = 0; Round < Rounds; ++Round)
 	{
@@ -236,7 +236,13 @@ void StartTownShots(ATownHud* Hud)
 			{
 				const FTownOptions Now = Me.GetOptions();
 				if (Now.Acts.Num() == 0) { break; }
-				const int32 Index = Dice->RandRange(0, Now.Acts.Num() - 1);
+				// There is always a ride and a want to drop, so those come up less often.
+				int32 Index = 0;
+				for (int32 Try = 0; Try < 12; ++Try)
+				{
+					Index = Dice->RandRange(0, Now.Acts.Num() - 1);
+					if (Now.Acts[Index] != static_cast<int32>(Town::Act::Ride) && Now.Acts[Index] != static_cast<int32>(Town::Act::DropWant)) { break; }
+				}
 				UE_LOG(LogCrimeTown, Display, TEXT("Town monkey: %s"), *Now.Labels[Index]);
 				Me.Choose(Index);
 			}
