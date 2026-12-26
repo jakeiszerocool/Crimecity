@@ -238,7 +238,7 @@ void Sim::TroopsArrive()
 	for (int& Works : Trouble.Works) { Works = std::max(Works, Trouble.Anger / 4); } // people have been busy
 	int Here = 0;
 	for (Npc& Person : People) { if (Person.Alive && Person.Job == Role::Soldier) { Person.Where = Place::City; ++Here; } }
-	static const char* const Pasts[] = {" signed up for the college money and got sent to a town that looks a lot like home.", " did two tours overseas and thought the next order would be to go home.", " grew up on a farm two states over and says the cows here look well kept.",
+	static const char* const Roads[] = {" signed up for the college money and got sent to a town that looks a lot like home.", " did two tours overseas and thought the next order would be to go home.", " grew up on a farm two states over and says the cows here look well kept.",
 		" believes in the job, and says so to anybody who asks.", " has a brother on a barricade in another town.", " was one week from getting out when the order came."};
 	static const char* const Hidden[] = {" has been loading blanks.", " wrote to a newspaper about what the shells really cost, and is waiting to be found out.", " fell asleep on watch once, and somebody got hurt.", " tore up two of the names on the arrest list.",
 		" sells army diesel to a farmer out on the county road.", " hasn't fired a shot in four years of service, and lets people think otherwise."};
@@ -260,7 +260,7 @@ void Sim::TroopsArrive()
 		Person.GoalNews.clear();
 		Person.GoalProgress = 0.f;
 		Person.Sells = Person.Uses = -1;
-		Person.Backstory = Family + (bCaptain ? " has pulled people out of two floods and a war, and never had to point a rifle at a grocery store before this." : Pasts[Here % 6]);
+		Person.Backstory = Family + (bCaptain ? " has pulled people out of two floods and a war, and never had to point a rifle at a grocery store before this." : Roads[Here % 6]);
 		Person.Secret = Family + (bCaptain ? " has written the same letter of resignation three times and never sent it." : Hidden[Here % 6]);
 		Person.SecretWorth = bCaptain ? 300 : 120;
 		Person.Looks.Muscle = std::max(52, Person.Looks.Muscle);
@@ -711,11 +711,11 @@ std::string Sim::UnrestFacts(PersonId NpcId) const
 {
 	const UnrestStage Now = static_cast<UnrestStage>(Trouble.Stage);
 	if (Now == UnrestStage::Quiet) { return std::string(); }
-	static const char* const Stages[] = {"", "The country is at war again, alongside Israel, and a war tax comes out of every paycheck. People in town are starting to grumble.", "There are marches at the courthouse against the war, the aid money and the war tax.",
+	static const char* const Told[] = {"", "The country is at war again, alongside Israel, and a war tax comes out of every paycheck. People in town are starting to grumble.", "There are marches at the courthouse against the war, the aid money and the war tax.",
 		"A town committee is talking about revolution and has stopped paying the war tax.", "Federal troops are in town, with a curfew from ten at night until five. The town has barricades.", "The town stood up to federal troops and they left. The war tax is gone.",
 		"The troops left after a truce. The town pays a smaller war tax until there's a vote.", "Federal troops crushed the town's uprising. People are careful about what they say."};
 	const int Stand = StandOf(NpcId);
-	std::string Out = std::string("In the news: ") + Stages[Trouble.Stage];
+	std::string Out = std::string("In the news: ") + Told[Trouble.Stage];
 	if (Trouble.Leaked == 1) { Out += " Leaked files show that two officials, Defense Secretary Conrad Vail and Senator Dana Strand, got rich off the war."; }
 	const Npc* Person = FindNpc(NpcId);
 	Out += Person && Person->Job == Role::Soldier ? " You are one of the soldiers, under orders and far from home." : Stand >= FirmStand ? " You side with the people who are angry at the government." : Stand <= -FirmStand ? " You think the government is mostly right, or at least that an uprising is a mistake." : " You're torn about it.";
@@ -727,8 +727,8 @@ std::string Sim::UnrestText(PersonId PlayerId) const
 	const Player* Human = FindPlayer(PlayerId);
 	const UnrestStage Now = static_cast<UnrestStage>(Trouble.Stage);
 	if (!Human || Now == UnrestStage::Quiet) { return std::string(); }
-	static const char* const Stages[] = {"", "The war and the war tax have people grumbling", "People are marching at the courthouse", "The town committee is talking about revolution", "Federal troops are in town", "The town won. The troops are gone", "A truce. The troops are gone", "The troops put the uprising down"};
-	std::string Out = Stages[Trouble.Stage];
+	static const char* const Lines[] = {"", "The war and the war tax have people grumbling", "People are marching at the courthouse", "The town committee is talking about revolution", "Federal troops are in town", "The town won. The troops are gone", "A truce. The troops are gone", "The troops put the uprising down"};
+	std::string Out = Lines[Trouble.Stage];
 	if (WarTax() > 0) { Out += ". War tax: " + std::to_string(WarTax()) + "% of your pay"; }
 	if (Now < UnrestStage::Occupied) { Out += "\nThe town's anger: " + std::to_string(Trouble.Anger) + " out of 100"; }
 	if (Now > UnrestStage::Occupied) { return Out; }
