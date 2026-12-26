@@ -370,6 +370,7 @@ void StartTownShots(ATownHud* Hud)
 	// With -TownMonkey, somebody who picks anything they can, all over town, at twenty times the speed. It finds crashes, not fun.
 	const int32 Rounds = FParse::Param(FCommandLine::Get(), TEXT("TownMonkey")) ? 120 : 0;
 	const TSharedRef<FRandomStream> Dice = MakeShared<FRandomStream>(20261226);
+	if (Rounds > 0) { Steps.Add([](ATownHud&, ATownPlayer& Me) { if (ATownGameMode* Mode = Me.GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->StartUnrest(static_cast<int32>(Town::UnrestStage::Occupied)); } }); } // with troops in town there is more to pick from
 	for (int32 Round = 0; Round < Rounds; ++Round)
 	{
 		Steps.Add([Dice, Round, Queue](ATownHud& Hud2, ATownPlayer& Me)
@@ -383,8 +384,9 @@ void StartTownShots(ATownHud* Hud)
 			if (Who.Inside == -1)
 			{
 				const int32 Spots = static_cast<int32>(Town::Spots().size()), Works = static_cast<int32>(Town::Workplaces().size()), Lots = static_cast<int32>(Town::Lots().size());
-				const int32 To = Dice->RandRange(0, Spots + Works + Lots - 1);
-				const FVector2D At = To < Spots ? FVector2D(Town::Spots()[static_cast<size_t>(To)].X, Town::Spots()[static_cast<size_t>(To)].Y)
+				const int32 To = Dice->RandRange(0, Spots + Works + Lots - 1), Post = Round % 5 == 2 ? Dice->RandRange(0, Town::PostCount - 1) : INDEX_NONE;
+				const FVector2D At = Post != INDEX_NONE ? FVector2D(Town::PostPlaces()[static_cast<size_t>(Post)].X, Town::PostPlaces()[static_cast<size_t>(Post)].Y + 900.f)
+					: To < Spots ? FVector2D(Town::Spots()[static_cast<size_t>(To)].X, Town::Spots()[static_cast<size_t>(To)].Y)
 					: To < Spots + Works ? FVector2D(Town::Workplaces()[static_cast<size_t>(To - Spots)].X, Town::Workplaces()[static_cast<size_t>(To - Spots)].Y)
 					: FVector2D(Town::Lots()[static_cast<size_t>(To - Spots - Works)].X, Town::Lots()[static_cast<size_t>(To - Spots - Works)].Y);
 				Me.TeleportTo(FVector(At.X, At.Y, 110.0), FRotator(0.0, 90.0 * (Round % 4), 0.0), false, true);
