@@ -82,6 +82,7 @@ void STownFocus::Construct(const FArguments& InArgs)
 	{
 		Listening = Speech->OnChanged.AddSP(this, &STownFocus::ReadTalk);
 		Speech->Start(InArgs._Person);
+		Mood = Speech->GetPerson() == InArgs._Person ? Speech->GetMood() : FString();
 	}
 	FillChoices();
 }
@@ -155,7 +156,7 @@ TSharedRef<SWidget> STownFocus::TalkSide()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 16.f, 0.f, 0.f)
 		[
 			SAssignNew(Typing, SEditableTextBox).Style(&Box).Font(Font(EFace::Regular, 15)).ClearKeyboardFocusOnCommit(false)
-			.HintText(FText::FromString(TEXT("Say anything...")))
+			.HintText_Lambda([this]() { return FText::FromString(Talk() && Talk()->IsThinking() ? TEXT("Let them answer...") : TEXT("Say anything...")); })
 			.OnTextCommitted(this, &STownFocus::SayTyped)
 			.OnKeyDownHandler_Lambda([this](const FGeometry&, const FKeyEvent& Pressed)
 			{
@@ -203,7 +204,7 @@ void STownFocus::FillChoices()
 
 	if (const UTownTalkComponent* Speech = bPerson ? Talk() : nullptr)
 	{
-		const TArray<FString> Ideas = Speech->GetSuggestions();
+		const TArray<FString> Ideas = Speech->GetPerson() == Person.Get() ? Speech->GetSuggestions() : TArray<FString>();
 		if (Ideas.Num() > 0) { Heading(TEXT("Say")); }
 		for (const FString& Idea : Ideas)
 		{
@@ -245,19 +246,36 @@ void STownFocus::Tick(const FGeometry& AllottedGeometry, const double InCurrentT
 	if (!Mine || bGone || bNothing || (bPerson && Mine->IsAsleep())) { Close(); return; }
 
 	bool bRefill = SeenVersion != Options().Version;
-	if (const UTownTalkComponent* Speech = bPerson ? Talk() : nullptr)
+	UTownTalkComponent* Speech = bPerson ? Talk() : nullptr;
+	if (Speech && Speech->GetPerson() != Who)
 	{
+		if (bTalking) { Close(); return; } // they walked off, or it came to blows
+		// Somebody asleep has nothing to say until you wake them.
+		if (InCurrentTime > NextTry) { NextTry = InCurrentTime + 1.0; Speech->Start(Person.Get()); }
+	}
+	else if (Speech)
+	{
+		bTalking = true;
 		if (bTalkChanged)
 		{
 			bTalkChanged = false;
 			bRefill = true;
-			const auto& Lines = Speech->GetLines();
-			if (Lines.Num() < SeenLines) { SeenLines = 0; }
-			for (; SeenLines < Lines.Num(); ++SeenLines)
+			const TArray<FTownTalkLine>& Lines = Speech->GetLines();
+			// Old lines fall off the front of a long talk, so find where the new ones begin.
+			int32 Gone = 0;
+			const auto Fits = [&]()
 			{
-				const bool bMine = Lines[SeenLines].bFromPlayer;
-				AddLine(bMine ? TEXT("You") : Who->GetPersonName(), Lines[SeenLines].Text, bMine ? Dim() : White());
+				for (int32 Index = Gone; Index < Shown.Num(); ++Index) { if (!Lines.IsValidIndex(Index - Gone) || Lines[Index - Gone].Text != Shown[Index]) { return false; } }
+				return true;
+			};
+			while (Gone < Shown.Num() && !Fits()) { ++Gone; }
+			for (int32 Index = Shown.Num() - Gone; Index < Lines.Num(); ++Index)
+			{
+				const bool bMine = Lines[Index].bFromPlayer;
+				AddLine(bMine ? TEXT("You") : Who->GetPersonName(), Lines[Index].Text, bMine ? Dim() : White());
 			}
+			Shown.Reset();
+			for (const FTownTalkLine& Line : Lines) { Shown.Add(Line.Text); }
 			Mood = Speech->GetMood();
 		}
 		if (Speech->IsThinking()) { Mood = TEXT("Thinking..."); bWasThinking = true; }

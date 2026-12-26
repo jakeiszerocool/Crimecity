@@ -40,7 +40,9 @@ private:
 	bool bTalkChanged = true;
 	bool bWasThinking = false;
 	int32 SeenVersion = -1;
-	int32 SeenLines = 0;
+	bool bTalking = false;   // it did begin
+	double NextTry = 0.0;
+	TArray<FString> Shown;   // the lines already in the log
 	int32 SeenFeed = 0;
 	FString Mood;
 	FDelegateHandle Listening;

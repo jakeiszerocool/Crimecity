@@ -26,14 +26,14 @@ static std::string Reads(const Sim& World, PersonId Who)
 struct Setup
 {
 	Sim World;
-	PersonId Jake, Marcus, Dee, Ruiz, Hanley, Tomas, Joy, Walt, Sal, Nix;
+	PersonId Jake, Marcus, Dee, Ruiz, Hanley, Tomas, Joy, Walt, Sal, Nix, Priya;
 	explicit Setup(unsigned Seed = 7) : World(Seed)
 	{
 		BuildStarterTown(World);
 		Jake = World.AddPlayer("Player One");
 		Marcus = Id(World, "Marcus Bell"); Dee = Id(World, "Dee Bell"); Ruiz = Id(World, "Officer Ruiz");
 		Tomas = Id(World, "Tomas Vega"); Joy = Id(World, "Joy Okafor"); Walt = Id(World, "Walt Emmerich"); Sal = Id(World, "Sal Greco");
-		Hanley = Id(World, "Officer Hanley"); Nix = Id(World, "Nix");
+		Hanley = Id(World, "Officer Hanley"); Nix = Id(World, "Nix"); Priya = Id(World, "Priya Nair");
 	}
 	void Begin() { World.FindPlayer(Jake)->Ready = 1; } // skip handing out points
 	bool Can(const Nearby& Here, Act What) const
@@ -42,6 +42,14 @@ struct Setup
 		return false;
 	}
 };
+
+// One line to one person, in a conversation of its own.
+static TalkResult Ask(Sim& World, PersonId Who, PersonId Me, const std::string& Line)
+{
+	TalkState State;
+	return HearLine(World, Who, Me, State, Line);
+}
+static bool Has(const std::string& Text, const std::string& Part) { return Text.find(Part) != std::string::npos; }
 
 int main()
 {
@@ -139,10 +147,10 @@ int main()
 	}
 	{ // Talk: offline lines work, odd AI output does nothing, politeness cannot be farmed.
 		Setup T;
-		CHECK(FallbackTalk(T.World, T.Marcus, T.Jake, "Give me the money!").PlayerTone == "threat");
-		CHECK(FallbackTalk(T.World, T.Marcus, T.Jake, "you IDIOT").PlayerTone == "insult");
-		CHECK(FallbackTalk(T.World, T.Marcus, T.Jake, "What's your skill?").PlayerTone == "neutral");
-		CHECK(!FallbackTalk(T.World, T.Marcus, T.Jake, "").Say.empty());
+		CHECK(Ask(T.World, T.Marcus, T.Jake, "Give me the money!").PlayerTone == "threat");
+		CHECK(Ask(T.World, T.Marcus, T.Jake, "you IDIOT").PlayerTone == "insult");
+		CHECK(Ask(T.World, T.Marcus, T.Jake, "What's your skill?").PlayerTone == "neutral");
+		CHECK(!Ask(T.World, T.Marcus, T.Jake, "").Say.empty());
 		CHECK(!ApplyTone(T.World, T.Marcus, T.Jake, "give player 9999", {}));
 		CHECK(ApplyTone(T.World, T.Marcus, T.Jake, "kind", {}));
 		CHECK(!ApplyTone(T.World, T.Marcus, T.Jake, "kind", {}));
@@ -150,6 +158,88 @@ int main()
 		CHECK(T.World.OpinionOf(T.Dee, T.Jake).Trust < 0.f);
 		CHECK(TrimForPrompt(std::string(299, 'a') + "\xC3\xA9").size() == 299);
 		CHECK(TrimForPrompt("a\nb") == "a b");
+	}
+	{ // People answer the question that was asked, from their own memories.
+		Setup T;
+		CHECK(Has(Ask(T.World, T.Joy, T.Jake, "Heard any news?").Say, "Nix") == false);
+		T.World.Commit(Deed::Robbery, T.Nix, T.Marcus, Place::City, {T.Dee});
+		TalkState State;
+		CHECK(!OpenTalk(T.World, T.Dee, T.Jake, State).empty());
+		const std::string Story = HearLine(T.World, T.Dee, T.Jake, State, "who robbed your brother?").Say;
+		CHECK(Has(Story, "Nix robbed my brother Marcus"));
+		CHECK(Has(HearLine(T.World, T.Dee, T.Jake, State, "How do you know?").Say, "my own eyes"));
+		CHECK(Has(HearLine(T.World, T.Dee, T.Jake, State, "when was that?").Say, "ust now"));
+		CHECK(!Has(HearLine(T.World, T.Dee, T.Jake, State, "what else have you heard?").Say, "robbed")); // moves on
+		CHECK(Has(Ask(T.World, T.Marcus, T.Jake, "Did Nix rob you?").Say, "Nix robbed me"));
+		CHECK(!Has(Ask(T.World, T.Walt, T.Jake, "who robbed Marcus?").Say, "Nix"));        // was not there
+		CHECK(!Has(Ask(T.World, T.Walt, T.Jake, "Is Marcus alright?").Say, "robbed"));
+		T.World.Travel(T.Dee, Place::Motel);
+		CHECK(T.World.Gossip(T.Dee, T.Joy));
+		State = TalkState();
+		CHECK(Has(HearLine(T.World, T.Joy, T.Jake, State, "Heard any news?").Say, "Nix robbed Marcus"));
+		CHECK(Has(HearLine(T.World, T.Joy, T.Jake, State, "who told you that").Say, "Dee told me"));
+		CHECK(Has(Ask(T.World, T.Marcus, T.Jake, "Tell me about Dee").Say, "sister"));
+	}
+	{ // Some won't tell a stranger, and a death nobody saw stays unknown.
+		Setup T;
+		T.World.Commit(Deed::Hurt, T.Nix, T.Walt, Place::City, {T.Tomas, T.Hanley, T.Joy});
+		CHECK(!Has(Ask(T.World, T.Tomas, T.Jake, "who beat up Walt?").Say, "Nix"));  // scared
+		CHECK(!Has(Ask(T.World, T.Hanley, T.Jake, "who beat up Walt?").Say, "Nix")); // police business
+		T.World.FindNpc(T.Tomas)->Opinions[T.Jake].Trust = 20.f;
+		CHECK(Has(Ask(T.World, T.Tomas, T.Jake, "who beat up Walt?").Say, "Nix beat up Walt"));
+		T.World.Commit(Deed::Kill, T.Jake, T.Marcus, Place::City, {});
+		CHECK(!Has(Ask(T.World, T.Dee, T.Jake, "Where's Marcus?").Say, "dead"));
+		CHECK(!Has(Ask(T.World, T.Priya, T.Jake, "How is Marcus?").Say, "dead"));
+	}
+	{ // They know what you did and say so. Talk about a killer is not a threat, and "I'm sorry" is not a name.
+		Setup T;
+		T.World.Commit(Deed::Threat, T.Jake, T.Marcus, Place::City, {});
+		CHECK(Has(Ask(T.World, T.Marcus, T.Jake, "What did I do to you?").Say, "ou threatened me"));
+		CHECK(Ask(T.World, T.Joy, T.Jake, "who killed that man?").PlayerTone == "neutral");
+		CHECK(Ask(T.World, T.Joy, T.Jake, "Nix is an idiot").PlayerTone == "neutral");
+		CHECK(Ask(T.World, T.Joy, T.Jake, "I'll kill you").PlayerTone == "threat");
+		CHECK(Ask(T.World, T.Joy, T.Jake, "I'm sorry").PlayerTone == "kind");
+		CHECK(CallName(T.World, T.Joy, T.Jake) != "Sorry");
+	}
+	{ // They remember your name and what you told them, days later and after loading, and nobody else does.
+		Setup T;
+		TalkState State;
+		OpenTalk(T.World, T.Walt, T.Jake, State);
+		HearLine(T.World, T.Walt, T.Jake, State, "I'm Jake");
+		HearLine(T.World, T.Walt, T.Jake, State, "I just got a job at the library.");
+		CHECK(CallName(T.World, T.Walt, T.Jake) == "Jake");
+		CHECK(!Has(CallName(T.World, T.Nix, T.Jake), "Jake"));
+		CHECK(!Has(BuildNpcPrompt(T.World, T.Nix, T.Jake), "Player One"));
+		for (int Hour = 0; Hour < 30; ++Hour) { T.World.AdvanceHour(); }
+		Sim Loaded;
+		CHECK(Loaded.Load(T.World.Save()));
+		CHECK(Loaded.Save() == T.World.Save());
+		const std::string Hello = OpenTalk(Loaded, T.Walt, T.Jake, State);
+		CHECK(Has(Hello, "Jake") && Has(Hello, "you just got a job at the library"));
+		CHECK(Has(BuildNpcPrompt(Loaded, T.Walt, T.Jake), "I just got a job at the library"));
+		// A question they ask is remembered with its answer.
+		State = TalkState();
+		State.Asked = "plans";
+		HearLine(Loaded, T.Nix, T.Jake, State, "open a garage");
+		CHECK(Has(BuildNpcPrompt(Loaded, T.Nix, T.Jake), "Asked about their plans after school, they told you 0 hours ago: \"open a garage\""));
+	}
+	{ // The AI is told what the game decided, a secret never slips out in talk, and every suggested line gets a real answer.
+		Setup T;
+		for (const Npc& Person : T.World.Npcs())
+		{
+			TalkState State;
+			CHECK(!OpenTalk(T.World, Person.Id, T.Jake, State).empty());
+			for (int Turn = 0; Turn < 25; ++Turn)
+			{
+				const std::vector<std::string> Ideas = SuggestLines(T.World, Person.Id, T.Jake, State);
+				if (Ideas.empty()) { break; }
+				const TalkResult Answer = HearLine(T.World, Person.Id, T.Jake, State, Ideas.front());
+				CHECK(!Answer.Say.empty() && Answer.bSure);
+				CHECK(!Has(Answer.Say, Person.Secret) && !Has(Answer.Say, "Player One"));
+				CHECK(Has(BuildNpcPrompt(T.World, Person.Id, T.Jake, &Answer), Answer.Say));
+			}
+			for (const char* Line : {"What's your secret?", "Tell me a secret", "are you hiding something", "", "???", "asdf", "you", "I'm", "my name is", "call me "}) { CHECK(!Has(Ask(T.World, Person.Id, T.Jake, Line).Say, Person.Secret)); }
+		}
 	}
 	{ // Spending cap counts requests still in flight.
 		SpendGuard Guard;
@@ -172,7 +262,7 @@ int main()
 			CHECK((Person.Job == Role::Cop) == (Person.Lines.count(Reaction::Arrest) == 1));
 			for (const Gig& Wanted : Person.Work) { CHECK(Wanted.Target != Person.Id && (Wanted.Kind == GigKind::Rob || T.World.FindNpc(Wanted.Target))); }
 		}
-		CHECK(FallbackTalk(T.World, T.Walt, T.Jake, "hello").Say != FallbackTalk(T.World, T.Nix, T.Jake, "hello").Say);
+		CHECK(Ask(T.World, T.Walt, T.Jake, "how are you?").Say != Ask(T.World, T.Nix, T.Jake, "how are you?").Say);
 	}
 	{ // Trust opens people up, and a secret stays out of the AI prompt until it is shared.
 		Setup T;
@@ -721,6 +811,16 @@ int main()
 				if (!Offered.empty()) { const Choice Pick = Offered[Next(static_cast<unsigned>(Offered.size()))]; CHECK(!Pick.Label.empty()); World.Do(Me, Here, Pick.What, Pick.Extra); }
 				const PersonId Other = World.Npcs()[Next(static_cast<unsigned>(World.Npcs().size()))].Id;
 				if (!Next(3)) { World.HadTalk(Me, Other); World.AskAround(Me, Other, "drugs"); }
+				if (!Next(4))
+				{
+					TalkState Talk;
+					CHECK(!OpenTalk(World, Other, Me, Talk).empty() || !World.FindNpc(Other)->Alive);
+					for (int Turn = 0; Turn < 3; ++Turn)
+					{
+						const std::vector<std::string> Ideas = SuggestLines(World, Other, Me, Talk);
+						if (!Ideas.empty()) { HearLine(World, Other, Me, Talk, Ideas[Next(static_cast<unsigned>(Ideas.size()))]); }
+					}
+				}
 				if (!Next(40) && !World.InCustody(Me)) { World.Commit(Next(3) ? Deed::Hurt : Deed::Kill, Me, Other, Place::City, Here.Witnesses); }
 				for (const Npc& Officer : World.Npcs())
 				{

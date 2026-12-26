@@ -17,7 +17,16 @@ struct FTownAiReply
 	FString Tone;
 };
 
-// The one place that talks to the online AI. Runs on the host only.
+// Where a request goes: the online service, or an AI running on this PC.
+struct FTownAiRoute
+{
+	bool bAnthropic = false;
+	bool bLocal = false; // free, so it does not count against the spending cap
+	FString Url;
+	FString Model;
+};
+
+// The one place that talks to an AI. Runs on the host only.
 UCLASS()
 class UTownAiSubsystem : public UGameInstanceSubsystem
 {
@@ -32,8 +41,10 @@ public:
 	double GetSpentThisMonth() const { return Guard.Spent(); }
 
 private:
-	FString BuildBody(const FString& SystemPrompt, const TArray<FTownChatLine>& History) const;
-	bool ReadReply(const FString& Body, FTownAiReply& Reply, int32& InputTokens, int32& OutputTokens) const;
+	bool FindRoute(FTownAiRoute& Out);
+	void LookForLocalAi();
+	FString BuildBody(const FTownAiRoute& Route, const FString& SystemPrompt, const TArray<FTownChatLine>& History) const;
+	bool ReadReply(const FTownAiRoute& Route, const FString& Body, FTownAiReply& Reply, int32& InputTokens, int32& OutputTokens) const;
 	void LoadSpend();
 	void SaveSpend() const;
 
@@ -41,4 +52,7 @@ private:
 	FString Key;
 	FString Month;
 	int32 InFlight = 0;
+	FString FoundModel;          // the model loaded in the AI on this PC, empty if there is none
+	double NextLook = 0.0;
+	bool bLooking = false;
 };

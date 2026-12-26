@@ -10,6 +10,7 @@ class ATownLoot;
 class ATownNpc;
 class UCameraComponent;
 class USpringArmComponent;
+class UTownTalkComponent;
 
 UCLASS()
 class ATownPlayer : public ACharacter
@@ -38,6 +39,7 @@ public:
 	const FString& GetNotice() const { return Notice; }
 	const TArray<FString>& GetFeed() const { return Feed; } // every notice since the game started
 	ATownNpc* FindNpc() const;  // the one you're looking at
+	UTownTalkComponent* GetTalk() const { return Conversation; } // the open conversation, if any
 	ATownLoot* FindLoot() const;
 
 	// From the screens, on the player's own machine
@@ -109,6 +111,7 @@ private:
 	int32 HeldIn = 0;        // 0 free, 1 jail, 2 prison
 	bool bWantsRun = false;
 	double RunDistance = 0.0;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UTownTalkComponent> Conversation;
 	TArray<FString> Feed;
 	TWeakObjectPtr<ATownNpc> Focus; // set on the host and on the player's own machine
 };

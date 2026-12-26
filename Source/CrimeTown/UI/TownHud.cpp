@@ -14,6 +14,7 @@
 #include "UI/STownFocus.h"
 #include "UI/STownMenu.h"
 #include "UI/STownSetup.h"
+#include "UI/TownShots.h"
 
 void ATownHud::BeginPlay()
 {
@@ -23,6 +24,7 @@ void ATownHud::BeginPlay()
 	const TSharedRef<STownDisplay> Fresh = SNew(STownDisplay).Hud(this);
 	Display = Fresh;
 	View->AddViewportWidgetContent(Fresh, 5);
+	StartTownShots(this);
 }
 
 void ATownHud::EndPlay(const EEndPlayReason::Type EndPlayReason)

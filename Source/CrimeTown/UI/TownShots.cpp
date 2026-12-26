@@ -1,0 +1,90 @@
+#include "UI/TownShots.h"
+#include "Containers/Ticker.h"
+#include "CrimeTown.h"
+#include "Engine/GameInstance.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "NPC/TownNpc.h"
+#include "Player/TownPlayer.h"
+#include "Player/TownTalkComponent.h"
+#include "UI/TownHud.h"
+#include "UnrealClient.h"
+#include "World/TownSubsystem.h"
+
+void StartTownShots(ATownHud* Hud)
+{
+	if (!FParse::Param(FCommandLine::Get(), TEXT("TownShots"))) { return; }
+	const TWeakObjectPtr<ATownHud> Screen(Hud);
+	const auto Shoot = [](const TCHAR* Name) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("TownShots") / FString(Name) + TEXT(".png"), true, false); };
+	const auto Pick = [](ATownPlayer* Me, Town::Act What, int32 Extra)
+	{
+		const FTownOptions Now = Me->GetOptions();
+		for (int32 Index = 0; Index < Now.Acts.Num(); ++Index) { if (Now.Acts[Index] == static_cast<int32>(What) && Now.Extras[Index] == Extra) { Me->Choose(Index); return; } }
+	};
+	TArray<TFunction<void(ATownHud&, ATownPlayer&)>> Steps;
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("1_start")); });
+	for (int32 Point = 0; Point < 10; ++Point) { Steps.Add([Pick, Point](ATownHud&, ATownPlayer& Me) { Pick(&Me, Town::Act::AddPoint, Point % 4); }); }
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("2_start_done")); });
+	Steps.Add([Pick](ATownHud&, ATownPlayer& Me) { Pick(&Me, Town::Act::FinishSetup, 0); });
+	Steps.Add([](ATownHud&, ATownPlayer& Me)
+	{
+		// Some life experience, so the bars and the tree have something to show.
+		Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+		Town::Player& Who = *Sim.FindPlayer(Me.GetPersonId());
+		const int Practice[] = {340, 95, 210, 45, 12, 700};
+		for (int32 Index = 0; Index < 6; ++Index) { Who.Practice[Index] = Practice[Index]; }
+		Who.Carried = 340;
+		Who.Stashed = 1250;
+		Who.Hunger = 55;
+		Who.Tired = 82;
+		Sim.LearnPerk(Who.Id, Town::Perk::HeavyHands);
+		Sim.LearnPerk(Who.Id, Town::Perk::Haggler);
+		Sim.LearnPerk(Who.Id, Town::Perk::LocksAndWires);
+		Me.RefreshFromTown();
+		for (TActorIterator<ATownNpc> It(Me.GetWorld()); It; ++It)
+		{
+			if (It->GetPersonName() != TEXT("Marcus Bell") && It->GetPersonName() != TEXT("Tomas Vega")) { continue; }
+			Me.TeleportTo(It->GetActorLocation() + FVector(0.0, -190.0, 0.0), FRotator(0.0, 90.0, 0.0), false, true);
+			if (Me.GetController()) { Me.GetController()->SetControlRotation(FRotator(-5.0, 90.0, 0.0)); }
+			break;
+		}
+	});
+	Steps.Add([](ATownHud&, ATownPlayer&) {});
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("3_walking")); });
+	Steps.Add([](ATownHud& Hud2, ATownPlayer& Me) { Hud2.OpenPerson(Me.FindNpc()); });
+	Steps.Add([](ATownHud&, ATownPlayer& Me) { Me.GetTalk()->SayLine(TEXT("Hey. Anything going on in town?")); });
+	Steps.Add([Pick](ATownHud&, ATownPlayer& Me) { Pick(&Me, Town::Act::GetToKnow, 0); });
+	Steps.Add([](ATownHud&, ATownPlayer&) {});
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("4_talking")); });
+	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); Hud2.OpenPlace(); });
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("5_place")); });
+	static const TCHAR* const Pages[] = {TEXT("6_you"), TEXT("7_skill_tree"), TEXT("8_map"), TEXT("9_journal"), TEXT("10_game")};
+	for (int32 Page = 0; Page < static_cast<int32>(UE_ARRAY_COUNT(Pages)); ++Page)
+	{
+		Steps.Add([Page](ATownHud& Hud2, ATownPlayer&)
+		{
+			Hud2.CloseScreen();
+			if (Page == 2) { Hud2.Waypoint = Hud2.Places()[4]; }
+			Hud2.OpenMenu(Page);
+		});
+		Steps.Add([Shoot, Page](ATownHud&, ATownPlayer&) { Shoot(Pages[Page]); });
+	}
+	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("11_waypoint")); });
+
+	// One step every second and a half, once the player's sheet is there. Pausing the game doesn't stop this clock.
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Screen, Steps, Next = 0](float) mutable
+	{
+		ATownHud* Now = Screen.Get();
+		ATownPlayer* Me = Now ? Now->GetTownPlayer() : nullptr;
+		if (!Now) { return false; }
+		if (!Me || Me->GetSheet().Version == 0) { return true; }
+		if (Steps.IsValidIndex(Next)) { UE_LOG(LogCrimeTown, Display, TEXT("Town shots: step %d"), Next); Steps[Next](*Now, *Me); }
+		else if (Next > Steps.Num() + 2) { FPlatformMisc::RequestExit(false); return false; }
+		++Next;
+		return true;
+	}), 1.5f);
+}

@@ -146,6 +146,20 @@ struct Bond
 	int LastNight = -24;
 };
 
+// What a townsperson remembers about talking with a player, apart from what happened between them.
+struct ToldFact
+{
+	int Hour = 0;
+	std::string About; // "name", "plans", "fun", "work" or "said"
+	std::string Text;  // the player's own words
+};
+struct Acquaintance
+{
+	int Talks = 0;
+	int LastHour = 0;
+	std::vector<ToldFact> Told;
+};
+
 // A pregnancy, or an adoption when With is Nobody.
 struct Expecting
 {
@@ -349,6 +363,7 @@ struct Player
 	// Family
 	int LastFamilyTime = -24;
 	std::map<PersonId, int> LastTalks;
+	std::map<PersonId, Acquaintance> Met; // everyone you have had a conversation with
 	std::map<PersonId, Bond> Bonds;
 	std::vector<Expecting> Babies;
 	std::vector<Child> Children;
