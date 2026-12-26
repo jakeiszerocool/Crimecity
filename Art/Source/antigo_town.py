@@ -946,6 +946,8 @@ def place_buildings(prints, land, roads, M, KIT, MATS, put, limits):
             q = m + (q - m) * 0.7
             SPOTS.append(("Steeple", q[0], q[1], CURB + 5, toward, 1, 1, 1))
     for (i, j), r in chunks.items():
+        if not r.f:  # everything in this square is hand-built
+            continue
         ax, ay = limits.bounds[0] + i * CHUNK, limits.bounds[1] + j * CHUNK
         r.done(KIT, (ax, ay))
         put(r.name, ax, ay, CURB)
