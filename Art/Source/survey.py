@@ -265,16 +265,23 @@ def find_paving(G, photo):
     # Close the painted lines and parked cars, then drop anything thinner than a driveway.
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), "u1"))
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((4, 4), "u1"))
+    lanes = np.zeros(mask.shape, "u1")
     for r in M["roads"]:  # streets are drawn from the map; left in, they would join every driveway in town into one shape
         if len(r["p"]) > 1:
             wide = 15 if r["k"] in ("trunk", "prim") else 5 if r["w"] < 7 else min(11, max(8.2, r["w"]))
             cv2.polylines(mask, [grid(r["p"])], False, 0, round(wide / CELL))
+            cv2.polylines(lanes, [grid(r["p"])], False, 1, round(wide / CELL))
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((4, 4), "u1"))
+    mask = cv2.medianBlur(mask, 5)  # rounds off the ragged edges
+    # Paving leads somewhere. Small patches out in a field or under the trees are bare dirt.
+    near = cv2.distanceTransform(1 - (cv2.dilate(lanes, np.ones((3, 3), "u1")) | (G("roofs") > 0)).astype("u1"), cv2.DIST_L2, 3) * CELL
     rings, tree = cv2.findContours(mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_NONE)
     place = lambda c: (c[:, 0, :] + 0.5) * CELL + [WEST, SOUTH]
     out = []
     for i, c in enumerate(rings):
         if tree[0][i][3] != -1 or cv2.contourArea(c) * CELL * CELL < 14:
+            continue
+        if cv2.contourArea(c) * CELL * CELL < 900 and near[c[:, 0, 1], c[:, 0, 0]].min() > 4:
             continue
         holes, k = [], tree[0][i][2]
         while k != -1:
@@ -283,7 +290,7 @@ def find_paving(G, photo):
             k = tree[0][k][0]
         g = shapely.Polygon(place(c), holes).buffer(0.25).buffer(0).simplify(0.6)
         for q in getattr(g, "geoms", [g]):
-            if q.area > 14 and 4 * math.pi * q.area / q.length ** 2 > 0.015:
+            if q.area > 14 and 2 * q.area / q.length > 1.1:  # its width on average, so big lots that wind around town stay
                 out.append([[[round(x, 1), round(y, 1)] for x, y in ring.coords[:-1]] for ring in (q.exterior, *q.interiors)])
     return out
 
