@@ -43,11 +43,14 @@ for source in SOURCES:
 tools = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)  # None when Unreal runs without its window
 
 
-def set_nanite(mesh, **values):
+def set_nanite(mesh, now=True, **values):
+    """Not now means Unreal builds the mesh when it next loads it. Now takes about five seconds a mesh, because its shadow data is made again too."""
     settings = mesh.get_editor_property("nanite_settings")
     for key, value in values.items():
         settings.set_editor_property(key, value)
-    if tools:
+    if not now:
+        mesh.set_editor_property("nanite_settings", settings, unreal.PropertyAccessChangeNotifyMode.NEVER)
+    elif tools:
         tools.set_nanite_settings(mesh, settings, True)
     else:
         mesh.set_editor_property("nanite_settings", settings)
@@ -56,7 +59,7 @@ def set_nanite(mesh, **values):
         found = settings.get_editor_property(key)
         if (abs(found - value) > 1e-6) if isinstance(value, float) else (found != value):
             raise RuntimeError(f"{key} did not stick")
-    unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+    unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)
 
 
 def two_centimeters(mesh):
@@ -79,10 +82,10 @@ for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path
         elif name.startswith(("SM_Tree", "SM_Shrub")) or name.endswith("Pine"):
             set_nanite(mesh, shape_preservation=unreal.NaniteShapePreservation.PRESERVE_AREA)
             leafy += 1
-        elif name.startswith(SOLID):  # not the rest, because every change here makes Unreal build the mesh again
+        elif name.startswith(SOLID):
             if name.startswith("SM_Ground"):  # the game cuts holes in it where people dig
                 mesh.set_editor_property("allow_cpu_access", True, unreal.PropertyAccessChangeNotifyMode.NEVER)
-            set_nanite(mesh, fallback_target=unreal.NaniteFallbackTarget.RELATIVE_ERROR, fallback_relative_error=two_centimeters(mesh))
+            set_nanite(mesh, now=False, fallback_target=unreal.NaniteFallbackTarget.RELATIVE_ERROR, fallback_relative_error=two_centimeters(mesh))
             exact += 1
     except Exception as error:
         stuck.append(f"{name}: {error}")
@@ -195,6 +198,6 @@ meshes = sorted(n for n in names if n.startswith("SM_"))
 missing = [n for n in ("SM_CornerStore", "SM_BlocksHospital", "SM_ShopRoomN714", "SM_JailCounty") if n not in meshes]
 missing += [n + "..." for n in ("SM_Ground_", "SM_Blocks_", "SM_Houses_") if not any(m.startswith(n) for m in meshes)]
 if not missing:
-    unreal.log(f"City kit: {len(meshes)} meshes are in {TARGET}. Press Play to see them.")
+    unreal.log(f"City kit: {len(meshes)} meshes are in {TARGET}. Press Play to see them, after restarting Unreal.")
 else:
     unreal.log_error(f"City kit: {', '.join(missing)} not found in {TARGET}. Try dragging every CityKit file from {FOLDER} into that folder by hand.")
