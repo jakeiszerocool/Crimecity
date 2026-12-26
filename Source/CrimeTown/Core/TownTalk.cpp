@@ -101,6 +101,13 @@ std::string BuildNpcPrompt(const Sim& World, PersonId NpcId, PersonId SpeakerId,
 	if (!Person.Voice.empty()) { Out += "How you talk: " + Person.Voice + ".\n"; }
 	if (!Person.Backstory.empty()) { Out += "Your past: " + Person.Backstory + "\n"; }
 	Out += "Likes: " + Person.Likes + ". Dislikes: " + Person.Dislikes + ".\nGoal: " + Person.Goal + ".\n";
+	const std::string Job = World.JobText(NpcId);
+	if (!Job.empty())
+	{
+		const Duty& Shift = Duties()[static_cast<size_t>(Person.Duty)];
+		Out += "Your job: " + Job + ", from " + HourWord(Shift.Starts) + " to " + HourWord(Shift.Ends) + ".\n";
+	}
+	Out += std::string("It is ") + DayName(World.Hour()) + ". Right now you are " + World.PlanText(NpcId) + ".\n";
 	const int Worst = static_cast<int>(std::max_element(Person.Needs, Person.Needs + static_cast<int>(Need::Count)) - Person.Needs);
 	Out += std::string("Biggest worry right now: ") + ToText(static_cast<Need>(Worst)) + " (only mention it if they ask how you are).\n";
 	for (const auto& Tie : Person.Ties) { Out += World.NameOf(Tie.first) + " is your " + Tie.second + ".\n"; }

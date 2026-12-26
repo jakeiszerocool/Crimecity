@@ -13,7 +13,7 @@ void UTownSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	FString Text;
 	if (FFileHelper::LoadFileToString(Text, *TownFile()))
 	{
-		if (Sim.Load(FromUnreal(Text))) { return; }
+		if (Sim.Load(FromUnreal(Text))) { Town::AddTownsfolk(Sim); return; } // people who weren't in the game yet when this town was saved
 		UE_LOG(LogCrimeTown, Warning, TEXT("The saved town could not be read. Keeping a copy as town.broken.txt and starting fresh."));
 		IFileManager::Get().Copy(*(FPaths::ProjectSavedDir() / TEXT("Town/town.broken.txt")), *TownFile());
 	}

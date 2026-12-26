@@ -165,5 +165,6 @@ void BuildStarterTown(Sim& World)
 		Set(Reaction::Fight, Own.Fight);
 		Set(Reaction::Arrest, Own.Arrest);
 	}
+	AddTownsfolk(World);
 }
 }

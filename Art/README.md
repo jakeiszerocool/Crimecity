@@ -97,6 +97,7 @@ python Art/Source/build_kit.py main_street
 | `antigo_town.py` | Ground, flat-roofed buildings, trees, poles, signs and the rest of town |
 | `make_map.py` | The in-game town map in `Content/UI`. Run it after changing the map or survey data |
 | `antigo_shops.py` | The rooms and furniture inside the shops on 5th Avenue. `ROOMS` lists which are open |
+| `walk_paths.py` | Where people can walk: from the sidewalk to every counter, seat and nearby front door. Run it last, without Blender |
 | `antigo_jail.py` | The county jail and the state prison |
 | `antigo_jobs.py` | Fire station, police station, college, three farms, the saw shed, and the vehicles, cows and cut-tree pieces that go with them. Prints the spots where people work |
 | `build_kit.py` | The store and props, then the export and previews. Its `VIEWS` list has the camera names |

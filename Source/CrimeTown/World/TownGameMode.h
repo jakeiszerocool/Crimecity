@@ -1,6 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "Core/TownTypes.h"
+#include "Core/TownRoutine.h"
 #include "GameFramework/GameModeBase.h"
 #include "TownGameMode.generated.h"
 
@@ -37,12 +37,15 @@ private:
 	void PassHour();
 	void SyncDrops(); // today's lost wallets
 	void SyncInteriors(); // rooms exist only while a player is in them
-	FVector SpotFor(const Town::Npc& Person, int32 Number) const;
+	ATownNpc* AddBody(const Town::Npc& Person, const FTransform& Spot, uint8 Kind);
+	void SendOut(const Town::Npc& Person); // moves somebody on to the next part of their day
 
 	UPROPERTY() TMap<int32, TObjectPtr<ATownNpc>> Bodies;
 	UPROPERTY() TMap<int32, TObjectPtr<ATownInterior>> Interiors;
 	UPROPERTY() TObjectPtr<ATownLand> Land;
 	UPROPERTY() TObjectPtr<ATownLots> Sites;
+	TMap<int32, int32> SentTo;    // where each person was last sent: a Town::Site, and where in it
+	TMap<int32, std::vector<Town::GroundPoint>> LastWays; // how they get out of wherever they are, for people with no body
 	TMap<int32, uint8> BodyPlaces; // which place each body was put in
 	UPROPERTY() TArray<TObjectPtr<ATownDrop>> Drops;
 	int32 DropDay = -1;

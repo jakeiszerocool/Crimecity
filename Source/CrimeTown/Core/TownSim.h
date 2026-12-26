@@ -1,6 +1,6 @@
 // The town's brain: who knows what, how they feel about it, and how news travels.
 #pragma once
-#include "TownTypes.h"
+#include "TownRoutine.h"
 
 namespace Town
 {
@@ -143,6 +143,14 @@ public:
 	static HouseFacts LookUpHouse(int House);
 	std::vector<PersonId> MeetHousehold(int House); // the people who live there, made up the first time they matter
 	bool IsHome(PersonId NpcId) const;
+
+	// Everybody's day. See TownRoutine.cpp.
+	Plan PlanOf(PersonId NpcId) const;                    // what they are doing right now
+	std::string PlanText(PersonId NpcId) const;           // "working at the diner"
+	std::string JobText(PersonId NpcId) const;            // "waitress at the diner", or nothing
+	bool IsOpen(Site What) const;                         // the hours are right and somebody is there to run it
+	void GiveDuty(PersonId NpcId);                        // a job that suits them, for people who live in the houses
+	void SettlePlans();                                   // who stands where, after people came or went
 	bool IsSleeping(PersonId NpcId) const;
 	static int HomeInside(int Lives) { return -10 - Lives; } // the inside of your own place, next to house numbers
 	static std::vector<HouseItem> ItemsIn(int House);         // fixed for each house
@@ -175,6 +183,9 @@ public:
 	bool Load(const std::string& Text);
 
 private:
+	Plan UsualPlan(const Npc& Person, int Hour) const;
+	void LiveAnHour(Npc& Person);
+	void Mingle(); // people who are in the same place talk
 	void Learn(Npc& Who, const Memory& What);
 	void Feel(Npc& Who, const Memory& What);
 	bool IsHotLead(const Memory& Known, PersonId About) const;
@@ -346,6 +357,7 @@ private:
 	std::map<int, Cache> Buried; // under a square of ground
 	std::set<int> MovedIn;       // houses players sold. Somebody lives there now
 	std::map<PersonId, std::vector<std::string>> Messages; // shown once, not saved
+	std::map<PersonId, Plan> HourPlans; // this hour's. Worked out again after loading
 	int NextId = 1;
 	int NextGigId = 1;
 	int Clock = 8;

@@ -128,16 +128,79 @@ void ATownGameMode::SetClockSpeed()
 	GetWorldTimerManager().SetTimer(Clock, this, &ATownGameMode::PassHour, Wanted, true);
 }
 
-FVector ATownGameMode::SpotFor(const Town::Npc& Person, int32 Number) const
+namespace
 {
-	if (Person.Where == Town::Place::Jail || Person.Where == Town::Place::Prison)
+// What kind of place a body was put in. Anything lower is a Town::Place: a cell in the jail or the prison.
+constexpr uint8 InRoom = 100, InBed = 101, Downtown = 200, OutOfTown = 201;
+
+FVector CellSpot(const Town::Npc& Person, int32 Number)
+{
+	return LockupSpot(Person.Where == Town::Place::Prison) + FVector(-500.0 + 250.0 * (Number % 5), -350.0 + 220.0 * (Number % 3), 0.0);
+}
+FTransform OnFoot(const Town::GroundPoint& Spot, float Yaw = 0.f) { return FTransform(FRotator(0.f, Yaw, 0.f), FVector(Spot.X, Spot.Y, 106.0)); }
+}
+
+ATownNpc* ATownGameMode::AddBody(const Town::Npc& Person, const FTransform& Spot, uint8 Kind)
+{
+	ATownNpc* Fresh = GetWorld()->SpawnActorDeferred<ATownNpc>(ATownNpc::StaticClass(), Spot, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
+	Fresh->Setup(Person.Id, ToUnreal(Person.Name), Person.Job);
+	Fresh->FinishSpawning(Spot);
+	Bodies.Add(Person.Id, Fresh);
+	BodyPlaces.Add(Person.Id, Kind);
+	return Fresh;
+}
+
+// The brain knows where everybody should be. Here they get up and go there, on foot when it's near 5th Avenue.
+void ATownGameMode::SendOut(const Town::Npc& Person)
+{
+	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	const Town::Plan Plan = Sim.PlanOf(Person.Id);
+	const bool bFar = Town::FactsOf(Plan.At).Far, bSeen = Town::HasBody(Plan);
+	const std::vector<Town::GroundPoint> Way = Town::WayTo(Plan, Person);
+	const float Yaw = Plan.Stand >= 0 ? static_cast<float>(Town::Stands()[static_cast<size_t>(Plan.Stand)].Yaw) : 0.f;
+	const bool bStrolls = Plan.At == Town::Site::Street;
+	const int32 Goal = static_cast<int32>(Plan.At) * 1000 + (bSeen ? Plan.Stand + 1 : 999);
+	const bool bNew = !SentTo.Contains(Person.Id) || SentTo[Person.Id] != Goal;
+	SentTo.Add(Person.Id, Goal);
+
+	TObjectPtr<ATownNpc>* Found = Bodies.Find(Person.Id);
+	ATownNpc* Body = Found && IsValid(*Found) ? Found->Get() : nullptr;
+	const uint8 Kind = BodyPlaces.FindRef(Person.Id);
+	if (Body && Kind != Downtown && Kind != OutOfTown) { Body->Destroy(); Body = nullptr; } // they were in a room or a cell
+	if (Body && Sim.IsOut(Person.Id)) { return; } // lying where they fell
+
+	if (Body && Kind == OutOfTown)
 	{
-		return LockupSpot(Person.Where == Town::Place::Prison) + FVector(-500.0 + 250.0 * (Number % 5), -350.0 + 220.0 * (Number % 3), 0.0);
+		if (bNew) { Body->SlipAway(); }
+		return;
 	}
-	if (Person.Where == Town::Place::Motel) { return FVector(112100.0 - 700.0 + 280.0 * (Number % 6), -221400.0 - 3200.0, 110.0); }
-	if (Person.House >= 0) { return FrontOf(Person.House) + FVector(120.0 * (Number % 2), 0.0, 0.0); }
-	// The clerk stands behind the counter; everyone else is spread along both sidewalks.
-	return Person.Job == Town::Role::Clerk ? FVector(0.0, 1265.0, 105.0) : FVector(-1500.0 + 330.0 * Number, (Number % 2) ? -1560.0 : 610.0, 110.0);
+	if (Body)
+	{
+		if (!bNew) { return; }
+		if (bSeen && !bFar) { Body->WalkTo(Way, Yaw, bStrolls); }
+		else { Body->Leave(Way); }
+		LastWays.Add(Person.Id, Way);
+		return;
+	}
+
+	if (bSeen && bFar)
+	{
+		const Town::GroundPoint Spot = Town::Stands()[static_cast<size_t>(Plan.Stand)].Way.back();
+		AddBody(Person, OnFoot(Spot, Yaw), OutOfTown)->StartFrom({Spot});
+	}
+	else if (bSeen)
+	{
+		// The first time you see the town, everybody is already where they should be. After that they come out of a door.
+		const std::vector<Town::GroundPoint> From = LastWays.FindRef(Person.Id);
+		if (From.empty()) { AddBody(Person, OnFoot(Way.back(), Yaw), Downtown)->StartFrom(Way, Yaw, bStrolls); }
+		else
+		{
+			ATownNpc* Fresh = AddBody(Person, OnFoot(From.back()), Downtown);
+			Fresh->StartFrom(From);
+			Fresh->WalkTo(Way, Yaw, bStrolls);
+		}
+	}
+	LastWays.Add(Person.Id, Way);
 }
 
 void ATownGameMode::SyncInteriors()
@@ -243,23 +306,18 @@ void ATownGameMode::SyncPeople()
 		else if (Sim.IsHome(Person.Id)) { Room = Person.House; }
 		const bool bIndoors = Room != -1 && Interiors.Contains(Room);
 		const bool bSleeping = Sim.IsSleeping(Person.Id) && !Sim.IsOut(Person.Id); // knocked out people stay where they fell
-		const uint8 Wanted = static_cast<uint8>(bIndoors ? (bSleeping ? 101 : 100) : static_cast<int32>(Person.Where));
-		const bool bHere = bIndoors || (Person.HeldBy == Town::Nobody && Person.Where != Town::Place::Home && Person.Where != Town::Place::SalesCenter && !Sim.IsHome(Person.Id));
+		const bool bAway = Person.Where == Town::Place::Jail || Person.Where == Town::Place::Prison;
+		if (!bIndoors && !bAway && Person.HeldBy == Town::Nobody) { SendOut(Person); continue; }
+
+		const uint8 Wanted = bIndoors ? (bSleeping ? InBed : InRoom) : static_cast<uint8>(Person.Where);
+		const bool bHere = bIndoors || (bAway && Person.HeldBy == Town::Nobody);
 		const uint8* PutIn = BodyPlaces.Find(Person.Id);
-		if (Body && (!bHere || !IsValid(*Body) || !PutIn || !(*PutIn == Wanted || (*PutIn == 101 && Wanted == 100))))
+		if (Body && (!bHere || !IsValid(*Body) || !PutIn || !(*PutIn == Wanted || (*PutIn == InBed && Wanted == InRoom))))
 		{
 			if (IsValid(*Body)) { (*Body)->Destroy(); }
 			Bodies.Remove(Person.Id);
 			Body = nullptr;
 		}
-		if (!bHere || Body) { continue; }
-
-		const FTransform Spot(bIndoors ? ATownInterior::PersonSpot(Room, Number, bSleeping) : SpotFor(Person, Number));
-		ATownNpc* Fresh = GetWorld()->SpawnActorDeferred<ATownNpc>(ATownNpc::StaticClass(), Spot, nullptr, nullptr,
-			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
-		Fresh->Setup(Person.Id, ToUnreal(Person.Name), Person.Job);
-		Fresh->FinishSpawning(Spot);
-		Bodies.Add(Person.Id, Fresh);
-		BodyPlaces.Add(Person.Id, Wanted);
+		if (bHere && !Body) { AddBody(Person, FTransform(bIndoors ? ATownInterior::PersonSpot(Room, Number, bSleeping) : CellSpot(Person, Number)), Wanted); }
 	}
 }

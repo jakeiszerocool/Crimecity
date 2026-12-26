@@ -109,8 +109,11 @@ std::vector<PersonId> Sim::MeetHousehold(int House)
 		const unsigned Salt = 20 + Index * 20;
 		Npc Person;
 		Person.Woman = Index == 0 ? bFirstWoman : bSecondWoman;
-		const unsigned FirstName = Mix(House, 20) + Index; // never the same first name twice in a house
-		const std::string First = Person.Woman ? PickFrom(Women, FirstName) : PickFrom(Men, FirstName);
+		unsigned FirstName = Mix(House, 20) + Index; // never the same first name twice in a house
+		const auto Called = [&](unsigned Number) { return std::string(Person.Woman ? PickFrom(Women, Number) : PickFrom(Men, Number)); };
+		// Nor two people in town with the same full name, or nobody could tell who is meant.
+		for (int Try = 0; Try < 12 && std::any_of(People.begin(), People.end(), [&](const Npc& Other) { return Other.Name == Called(FirstName) + " " + Family; }); ++Try) { ++FirstName; }
+		const std::string First = Called(FirstName);
 		Person.Name = First + " " + Family;
 		Person.Age = std::max(21, Age + static_cast<int>(Mix(House, Salt + 1) % 7) - 3);
 		Person.House = House;
@@ -124,19 +127,11 @@ std::vector<PersonId> Sim::MeetHousehold(int House)
 		Person.Voice = PickFrom(Voices, Mix(House, Salt + 11));
 		if (Mix(House, Salt + 12) % 100 < 22) { Person.Uses = static_cast<int>(Mix(House, Salt + 13) % 3); }
 		Out.push_back(AddNpc(Person));
+		GiveDuty(Out.back());
 	}
+	SettlePlans();
 	if (bCouple) { SetTie(Out[0], Out[1], bFirstWoman ? "wife" : "husband", bSecondWoman ? "wife" : "husband"); }
 	return Out;
-}
-
-bool Sim::IsHome(PersonId NpcId) const
-{
-	const Npc* Person = FindNpc(NpcId);
-	if (!Person || !Person->Alive || Person->House < 0 || Person->HeldBy != Nobody || Person->Where != Place::City) { return false; }
-	const int HourOfDay = (IsOut(NpcId) ? Person->DownSince : Clock) % 24; // knocked out, they stay wherever they fell
-	const unsigned Habit = Mix(Person->House, 60u + static_cast<unsigned>(Person->Id));
-	const int Leaves = 7 + static_cast<int>(Habit % 4), Returns = 15 + static_cast<int>(Habit / 7 % 6);
-	return HourOfDay < Leaves || HourOfDay >= Returns;
 }
 
 // The menu

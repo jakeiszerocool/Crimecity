@@ -113,6 +113,8 @@ Crime pays fast at first: the burglar made $5,500 in the first week. Then the co
 
 **NPCs:** each has a personality, needs, goals, memories, and an opinion of everyone they know. What they answer is worked out by game code from those memories. An AI model, online or on the player's PC, can voice it, and all of them share the one model. Game code handles movement, fights, money and deaths. NPCs who die stay dead.
 
+**Their days:** where somebody is comes from the clock, their job and their habits, so it needs no saving and two players always agree on it. Written habits come first, such as Walt's mornings at the diner, then their shift, then sleep, and then whatever they feel like: a meal, a drink, a walk, church on Sunday. A shop without staff is shut, so losing the barber closes the barbershop. News passes between people who are in the same room, which makes a bartender worth knowing. An hour passes in 45 seconds, too fast to cross town on foot, so people nobody is watching skip ahead.
+
 **Game master:** sees everything, starts events, and never hands NPCs its secrets.
 
 **You:** base skills (strength, toughness, quickness, smarts, looks) are points you hand out once. Everything else improves only by doing it.
@@ -140,6 +142,14 @@ Crime pays fast at first: the burglar made $5,500 in the first week. Then the co
 3. If it takes college, add a course in `TownSchool.cpp` and its questions in `TownTasks.cpp`.
 
 New rows go at the end, because saves store them by number.
+
+## To add somebody to the town
+
+1. Add a row to `Duties()` in `TownRoutine.cpp` if they need a new job. New rows go at the end, because saves store them by number.
+2. Add them to `Folks` in `Townsfolk.cpp`, with somebody they know in `Bonds` and something they want done in `Errands`.
+3. Give them habits in `TownRoutine.cpp` and a few lines in `TownVoices.cpp`.
+
+Towns that were saved before get them on the next load.
 
 ## Build order
 

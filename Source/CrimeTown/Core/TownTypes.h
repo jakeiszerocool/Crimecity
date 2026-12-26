@@ -112,6 +112,23 @@ struct Gig
 	std::string Text;         // what the giver says
 };
 
+// Places people go to in their day. FactsOf(Site) in TownRoutine.cpp says what each one is.
+enum class Site
+{
+	Home, Street, Bench, Store, Diner, Burgers, IceCream, Bank, Furniture, Thrift, Clothing, Gym, Barber, PoolHall, Bar, Movies, Arcade, Antiques, Jewelry, Flowers,
+	Records, Bridal, Salon, Candy, Dentist, Library, PostOffice,
+	Courthouse, Hospital, Plant, Lanes, PoliceStation, FireStation, DairyFarm, CattleFarm, PotatoFarm, LumberMill, LoggingCamp, FarmSupply, College, CareHome, Church, School, Motel, Count
+};
+enum class Doing { Sleeping, AtHome, Hiding, Working, Eating, Shopping, Drinking, HavingFun, Reading, Errand, Praying, Studying, Strolling, Sitting, Held, Count };
+// What somebody is up to this hour, and where.
+struct Plan
+{
+	Doing What = Doing::AtHome;
+	Site At = Site::Home;
+	int Stand = -1; // index into Stands(), or -1
+	int Until = 0;  // hour of the day a job ends, for Doing::Working
+};
+
 struct Npc
 {
 	PersonId Id = Nobody;
@@ -157,6 +174,11 @@ struct Npc
 	int HeldSince = 0;
 	int RansomDue = 0;                     // hour the family answers, 0 if not asked
 	int AwakeUntil = 0;                    // woken in the night
+
+	// Their day. See TownRoutine.cpp.
+	int Duty = -1;                         // index into Duties(), or NoDuty or Jobless
+	bool Lodger = false;                   // lives at the motel
+	int StayIn = 0;                        // too scared to go out until this hour
 	int Reporting = 0;                     // the event they are about to call the police over
 
 	Body Flesh;

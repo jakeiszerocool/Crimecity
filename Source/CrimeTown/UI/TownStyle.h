@@ -38,7 +38,7 @@ TSharedRef<SWidget> Key(const FString& Name); // a key cap
 void PaintBox(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where, const FVector2f& At, const FVector2f& Size, const FLinearColor& Color, const FSlateBrush* Brush = nullptr);
 void PaintText(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where, const FVector2f& At, const FString& Text, const FSlateFontInfo& Face, const FLinearColor& Color);
 
-FText HourText(int32 TownHour); // "Day 3, 8:00 AM"
+FText HourText(int32 TownHour); // "Wed, day 3, 8:00 AM"
 }
 
 // A bar that fills up to its value when it first shows, and glides when the value changes. With FromMiddle, values run -1 to 1.

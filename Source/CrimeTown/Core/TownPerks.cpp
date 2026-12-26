@@ -163,7 +163,9 @@ PersonCard Sim::CardOf(PersonId PlayerId, PersonId NpcId) const
 	if (!Person || !Human) { return Out; }
 	static const char* const Roles[] = {"Townsperson", "Store clerk", "Police officer", "Gangster", "Inmate", "Guard"};
 	Out.Name = Person->Name;
-	Out.About = Roles[static_cast<int>(Person->Job)];
+	const std::string Job = Person->Job == Role::Civilian || Person->Job == Role::Clerk ? JobText(NpcId) : std::string();
+	Out.About = Job.empty() ? Roles[static_cast<int>(Person->Job)] : Capital(Job);
+	if (PlanOf(NpcId).What == Doing::Working && !IsSleeping(NpcId)) { Out.About += ", on the clock"; }
 	if (Person->HeldBy == PlayerId) { Out.About += ", held by you"; }
 	else if (IsOut(NpcId)) { Out.About += ", out cold"; }
 	else if (IsSleeping(NpcId)) { Out.About += ", asleep"; }

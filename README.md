@@ -14,7 +14,8 @@ The code still uses the working title `CrimeTown` for its files and folders.
 
 ## What's here
 
-- 10 townspeople with a past, a secret, goals that can come true, opinions and memories, plus the people in 4,000 houses, who exist once you look in on them
+- 44 townspeople with a past, a secret, goals that can come true, opinions and memories, plus the people in 4,000 houses, who exist once you look in on them
+- **Days of their own:** townspeople have jobs, shifts, meals, favorite places, days off and a bed. Shops only open when somebody is there to run them, night workers sleep through the morning, and scared people stay in. Everybody walks where they're going
 - **You:** points to hand out at the start, and skills that improve by doing: fighting, sneaking, charisma, endurance, work, streetwise
 - **A skill tree:** every second skill level gives a point for one of 24 perks
 - **A map of the town** you can zoom, with waypoints that show on the compass

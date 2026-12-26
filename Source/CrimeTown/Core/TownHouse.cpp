@@ -42,13 +42,6 @@ bool Sim::IsTaken(int House, int Item) const
 	return Found != Emptied.end() && Item >= 0 && Item < 31 && ((Found->second >> Item) & 1);
 }
 
-bool Sim::IsSleeping(PersonId NpcId) const
-{
-	const int HourOfDay = Clock % 24;
-	if (IsOut(NpcId)) { return true; } // knocked out is asleep, as far as anybody else can tell
-	return IsHome(NpcId) && (HourOfDay >= 23 || HourOfDay < 6) && Clock >= FindNpc(NpcId)->AwakeUntil;
-}
-
 void Sim::WakeUp(PersonId NpcId)
 {
 	if (Npc* Person = FindNpc(NpcId)) { Person->AwakeUntil = std::max(Person->AwakeUntil, Clock + 2); }
