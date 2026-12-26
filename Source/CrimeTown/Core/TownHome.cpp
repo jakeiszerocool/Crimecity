@@ -17,7 +17,7 @@ constexpr int GroceryMeals = 6;
 constexpr int BillGrace = 72;    // to pay the bills
 constexpr int LockerRoom = 60;
 constexpr int DoctorCost = 75;
-constexpr int RideCost = 6;
+constexpr float LongWalk = 40000.f; // from downtown. Nobody drives you two blocks
 constexpr int HospitalWork = 3;   // index into Workplaces()
 constexpr int PoliceWork = 6;
 constexpr int StoreWork = 0;
@@ -33,6 +33,7 @@ void Put(std::vector<Choice>& Out, Act What, const std::string& Label, int Extra
 	Next.Label = Label;
 	Out.push_back(Next);
 }
+bool IsFarOut(float X, float Y) { return X * X + Y * Y > LongWalk * LongWalk; }
 bool HasRooms(const Player& Who) { return Who.Lives == static_cast<int>(Home::Apartment) || Who.Lives == static_cast<int>(Home::House); }
 struct WareFacts { const char* Name; int Cost; const char* Thing; const char* Used; };
 const WareFacts& FactsOf(Ware What)
@@ -207,8 +208,26 @@ void Sim::NeedChoices(const Player& Who, const Nearby& Here, std::vector<Choice>
 		const auto Ride = [&](int Extra, const char* To) { Put(Out, Act::Ride, std::string("Get a ride ") + To + " (" + Bill(RideCost) + ")", Extra); };
 		if (!bHomeDoor && Who.Lives != static_cast<int>(Home::Street)) { Ride(0, "home"); }
 		if (Who.Employer >= 0 && !IsAtWork(Who.Id, Here)) { Ride(1, "to work"); }
-		if (Who.Studying && !(Here.Spot >= 0 && Spots()[static_cast<size_t>(Here.Spot)].What == Spot::Kind::College)) { Ride(2, "to the college"); }
-		for (const Farm& Mine : Who.Farms) { Ride(10 + Mine.Kind, ("to the " + std::string(FactsOf(static_cast<FarmKind>(Mine.Kind)).Name)).c_str()); }
+		// Everywhere that is a long walk from downtown. Two jobs in one building, or a job and a shop, are one stop.
+		std::vector<std::pair<float, float>> Stops;
+		if (Who.Employer >= 0) { Stops.push_back({Workplaces()[static_cast<size_t>(Who.Employer)].X, Workplaces()[static_cast<size_t>(Who.Employer)].Y}); }
+		const auto Far = [&](const char* Name, float X, float Y, int Extra, bool bHere)
+		{
+			if (!IsFarOut(X, Y) || std::find(Stops.begin(), Stops.end(), std::make_pair(X, Y)) != Stops.end()) { return; }
+			Stops.push_back({X, Y});
+			if (!bHere) { Ride(Extra, ("to " + std::string(Name)).c_str()); }
+		};
+		for (int Index = 0; Index < static_cast<int>(Workplaces().size()); ++Index)
+		{
+			const Workplace& Known = Workplaces()[static_cast<size_t>(Index)];
+			const bool bHere = Here.Work >= 0 && Here.Work < static_cast<int>(Workplaces().size()) && Workplaces()[static_cast<size_t>(Here.Work)].X == Known.X && Workplaces()[static_cast<size_t>(Here.Work)].Y == Known.Y;
+			Far(Known.Name, Known.X, Known.Y, RideToWork + Index, bHere);
+		}
+		for (int Index = 0; Index < static_cast<int>(Spots().size()); ++Index)
+		{
+			const Spot& Known = Spots()[static_cast<size_t>(Index)];
+			if (Known.What != Spot::Kind::Bed || static_cast<int>(Known.Bed) != Who.Lives) { Far(Known.Name, Known.X, Known.Y, RideToSpot + Index, Here.Spot == Index); }
+		}
 		return;
 	}
 	if (Who.Inside != HomeNumber(Who.Id)) { return; }
@@ -323,8 +342,8 @@ bool Sim::RideTo(PersonId PlayerId, int Extra, float& X, float& Y, int& House) c
 		return false;
 	}
 	if (Extra == 1 && Who->Employer >= 0) { X = Workplaces()[static_cast<size_t>(Who->Employer)].X; Y = Workplaces()[static_cast<size_t>(Who->Employer)].Y; return true; }
-	if (Extra == 2) { X = Spots().back().X; Y = Spots().back().Y; return true; } // the college is the last one
-	if (Extra >= 10 && Extra < 10 + static_cast<int>(FarmKind::Count)) { X = FactsOf(static_cast<FarmKind>(Extra - 10)).X; Y = FactsOf(static_cast<FarmKind>(Extra - 10)).Y; return true; }
+	if (Extra >= RideToWork && Extra < RideToWork + static_cast<int>(Workplaces().size())) { X = Workplaces()[static_cast<size_t>(Extra - RideToWork)].X; Y = Workplaces()[static_cast<size_t>(Extra - RideToWork)].Y; return true; }
+	if (Extra >= RideToSpot && Extra < RideToSpot + static_cast<int>(Spots().size())) { X = Spots()[static_cast<size_t>(Extra - RideToSpot)].X; Y = Spots()[static_cast<size_t>(Extra - RideToSpot)].Y; return true; }
 	return false;
 }
 

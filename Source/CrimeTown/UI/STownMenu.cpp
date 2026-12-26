@@ -265,6 +265,14 @@ TSharedRef<SWidget> STownMenu::YouPage()
 		+ SHorizontalBox::Slot().FillWidth(1.f) [ SNew(SBox).MaxDesiredWidth(620.f) [ Right ] ];
 }
 
+static FVector2D RideStop(int32 Extra)
+{
+	const int32 Spot = Extra - Town::RideToSpot, Work = Extra - Town::RideToWork;
+	if (Spot >= 0 && Spot < static_cast<int32>(Town::Spots().size())) { return FVector2D(Town::Spots()[static_cast<size_t>(Spot)].X, Town::Spots()[static_cast<size_t>(Spot)].Y); }
+	if (Work >= 0 && Work < static_cast<int32>(Town::Workplaces().size())) { return FVector2D(Town::Workplaces()[static_cast<size_t>(Work)].X, Town::Workplaces()[static_cast<size_t>(Work)].Y); }
+	return FVector2D(UE_BIG_NUMBER, UE_BIG_NUMBER);
+}
+
 TSharedRef<SWidget> STownMenu::MapPage()
 {
 	TSharedPtr<STownMap> Map;
@@ -285,20 +293,22 @@ TSharedRef<SWidget> STownMenu::MapPage()
 				]
 			]
 		];
+	// Where each ride on offer goes, so a place on the list can have a button for it.
 	const FTownOptions& Now = Me()->GetOptions();
-	for (int32 Index = 0; Index < Now.Labels.Num(); ++Index)
+	const FTownSheet& Sheet = Me()->GetSheet();
+	TArray<TPair<FVector2D, int32>> Rides;
+	for (int32 Index = 0; Index < Now.Extras.Num(); ++Index)
 	{
-		if (Now.Acts[Index] != static_cast<int32>(Town::Act::Ride)) { continue; }
-		const int32 To = Now.Extras[Index];
-		List->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
-		[
-			SNew(STownOption).Label(Now.Labels[Index]).OnPick_Lambda([this, To]()
-			{
-				Pick(Town::Act::Ride, To);
-				Close();
-			})
-		];
+		if (Now.Acts[Index] == static_cast<int32>(Town::Act::Ride) && Now.Extras[Index] >= Town::RideToWork) { Rides.Emplace(RideStop(Now.Extras[Index]), Now.Extras[Index]); }
 	}
+	const auto RideFor = [&Now, &Rides, &Sheet](const FTownPlace& Place)
+	{
+		const auto IsOffered = [&Now](int32 Extra) { for (int32 Index = 0; Index < Now.Extras.Num(); ++Index) { if (Now.Acts[Index] == static_cast<int32>(Town::Act::Ride) && Now.Extras[Index] == Extra) { return true; } } return false; };
+		if (Place.Letter == TEXT("H") && IsOffered(0)) { return 0; }
+		if (Place.Letter == TEXT("W") && Sheet.Employer >= 0 && IsOffered(1)) { return 1; }
+		for (const TPair<FVector2D, int32>& Next : Rides) { if (FVector2D::DistSquared(Next.Key, Place.At) < 4.0) { return Next.Value; } }
+		return static_cast<int32>(INDEX_NONE);
+	};
 	const FVector From = ATownHud::MapSpotOf(Me());
 	TArray<FTownPlace> Places = Hud->Places();
 	Places.Sort([&From](const FTownPlace& A, const FTownPlace& B)
@@ -309,11 +319,27 @@ TSharedRef<SWidget> STownMenu::MapPage()
 	{
 		const int32 Meters = static_cast<int32>(FVector2D::Distance(Place.At, FVector2D(From.X, From.Y)) / 100.0);
 		const TCHAR* Kind = Place.Letter == TEXT("H") ? TEXT("Home, ") : Place.Letter == TEXT("W") ? TEXT("Your job, ") : Place.Letter == TEXT("B") ? TEXT("A place to live, ") : Place.Letter == TEXT("J") ? TEXT("Hiring, ") : Place.Letter == TEXT("L") ? TEXT("Your farm, ") : Place.Letter == TEXT("C") ? TEXT("Courses, ") : Place.Letter == TEXT("F") ? TEXT("Free time, ") : Place.Letter == TEXT("S") ? TEXT("Open for business, ") : TEXT("");
+		const int32 Ride = RideFor(Place);
 		List->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
 		[
-			SNew(STownOption).Label(Place.Name).Note(FString::Printf(TEXT("%s%d m"), Kind, Meters))
-			.Lit_Lambda([this, Place]() { return Hud.IsValid() && Hud->Waypoint.IsSet() && Hud->Waypoint->Name == Place.Name; })
-			.OnPick_Lambda([this, Map, Place]() { if (Hud.IsValid()) { Hud->Waypoint = Place; } Map->LookAt(Place.At); })
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f)
+			[
+				SNew(STownOption).Label(Place.Name).Note(FString::Printf(TEXT("%s%d m"), Kind, Meters))
+				.Lit_Lambda([this, Place]() { return Hud.IsValid() && Hud->Waypoint.IsSet() && Hud->Waypoint->Name == Place.Name; })
+				.OnPick_Lambda([this, Map, Place]() { if (Hud.IsValid()) { Hud->Waypoint = Place; } Map->LookAt(Place.At); })
+			]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(6.f, 0.f, 0.f, 0.f)
+			[
+				SNew(SBox).WidthOverride(74.f).Visibility(Ride == INDEX_NONE ? EVisibility::Collapsed : EVisibility::Visible)
+				[
+					SNew(STownOption).Label(TEXT("Ride")).Note(FString::Printf(TEXT("$%d"), Town::RideCost)).OnPick_Lambda([this, Ride]()
+					{
+						Pick(Town::Act::Ride, Ride);
+						Close();
+					})
+				]
+			]
 		];
 	}
 	return Out;

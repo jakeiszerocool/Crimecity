@@ -1078,6 +1078,27 @@ int main()
 		T.World.AdvanceHour();
 		CHECK(T.Me().Feats[static_cast<int>(Feat::DreamsDone)] == 1 && PerkPointsOf(T.Me()) == Points + 1 && T.Me().Wants[0].Kind >= FirstDream);
 	}
+	{ // Rides: one to every place that is a long walk, never to where you already are.
+		Setup T;
+		T.Begin();
+		Nearby Downtown;
+		std::map<std::string, int> Rides;
+		const auto Look = [&](const Nearby& From) { Rides.clear(); for (const Choice& Next : T.World.Choices(T.Jake, From)) { if (Next.What == Act::Ride) { CHECK(Rides.emplace(Next.Label, Next.Extra).second); } } };
+		Look(Downtown);
+		CHECK(Rides.count("Get a ride to the lumber mill ($6)") && Rides.count("Get a ride to the hospital ($6)") && Rides.count("Get a ride to the technical college ($6)") && !Rides.count("Get a ride to the diner ($6)"));
+		for (const auto& Next : Rides)
+		{
+			float X = 1.f, Y = 1.f;
+			int House = -1;
+			CHECK(T.World.RideTo(T.Jake, Next.second, X, Y, House) && House == -1 && X != 1.f);
+		}
+		Nearby Mill; Mill.Work = 13;
+		Look(Mill);
+		CHECK(!Rides.count("Get a ride to the lumber mill ($6)"));
+		T.Me().Employer = 7;
+		Look(Downtown);
+		CHECK(Rides.count("Get a ride to work ($6)") && !Rides.count("Get a ride to the hospital ($6)"));
+	}
 	{ // Weather: winter is dangerous without a coat, a roof stops it, and it all comes from the clock.
 		int Coldest = 200, Hottest = -200;
 		for (int Hour = 0; Hour < 24 * DaysPerSeason * 4; ++Hour) { Coldest = std::min(Coldest, TemperatureAt(Hour)); Hottest = std::max(Hottest, TemperatureAt(Hour)); CHECK(!WeatherText(Hour).empty()); }

@@ -59,8 +59,8 @@ int DayOfSeason(int Hour) { return Hour / 24 % DaysPerSeason; }
 
 int TemperatureAt(int Hour)
 {
-	// Average highs and lows for Antigo in the middle of each season, with some days warmer and some colder.
-	static const int Highs[] = {79, 55, 22, 52}, Lows[] = {56, 36, 3, 30};
+	// Average highs and lows for Antigo in July, October, January and April, with some days warmer and some colder. The source is in docs/DESIGN.md.
+	static const int Highs[] = {79, 55, 20, 52}, Lows[] = {55, 34, -1, 30};
 	const int Now = static_cast<int>(SeasonAt(Hour));
 	const int FromWarmest = std::abs((Hour % 24 + 21) % 24 - 12); // 0 at 3 in the afternoon, 12 at 3 at night
 	return Highs[Now] - (Highs[Now] - Lows[Now]) * FromWarmest / 12 + static_cast<int>(Luck::Scramble(Hour / 24, 0, 900) % 17u) - 8;

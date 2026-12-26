@@ -484,6 +484,10 @@ struct Workplace
 	bool Outside;      // cold in winter
 };
 const std::vector<Workplace>& Workplaces();
+// Where Act::Ride goes: 0 home, 1 your job, or a workplace's or a spot's number added to one of these.
+constexpr int RideToWork = 100;
+constexpr int RideToSpot = 200;
+constexpr int RideCost = 6;
 constexpr int StepsPerBatch = 3;
 constexpr int MaxRank = 3;
 
