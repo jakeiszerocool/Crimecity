@@ -390,7 +390,7 @@ void Sim::SettlePlans(bool bNewOnly)
 		Plan Now = UsualPlan(Person, bOut ? Person.DownSince : Clock);
 		if (Now.What == Doing::Working && !bOut) { Now.Stand = StandFor(Now.At, true); Staffed.insert(Now.At); }
 		HourPlans[Person.Id] = Now;
-		const bool bNowhere = Now.At == Site::Home || Now.At == Site::Street || Now.At == Site::Block || (Now.At == Site::Motel && !HasBody(Now));
+		const bool bNowhere = Now.At == Site::Home || Now.At == Site::Street || Now.At == Site::Block || (Now.At == Site::Motel && Now.What != Doing::Drinking);
 		if (Now.What != Doing::Working && Now.What != Doing::Studying && Now.What != Doing::Held && !bNowhere) { Visitors.push_back(&Person); }
 	}
 	for (const Npc* Person : Visitors)
@@ -578,7 +578,7 @@ std::vector<int> HousesNearby()
 bool HasBody(const Plan& Of)
 {
 	if (Of.What == Doing::Held || Of.At == Site::Home || (Of.What == Doing::Sleeping && Of.At != Site::Bench)) { return false; }
-	if (Of.At == Site::Motel) { return Of.What == Doing::Working || Of.What == Doing::Drinking; } // the rest are in their rooms
+	if (Of.At == Site::Motel) { return Of.Stand >= 0 && (Of.What == Doing::Working || Of.What == Doing::Drinking); } // the rest are in their rooms, or at a table in the back
 	return !FactsOf(Of.At).Inside && (Of.At == Site::Street || Of.Stand >= 0);
 }
 

@@ -2197,6 +2197,30 @@ T.World.FindPlayer(T.Jake)->Asleep = 0; // three days without a bed
 		const PersonId Rookie = T.World.Arrive(Role::Cop); // somebody new takes over a post only when it's free
 		CHECK(T.World.FindNpc(Rookie)->Lodger && T.World.FindNpc(Rookie)->Duty != NoDuty);
 	}
+	{ // Whoever has a body has somewhere to put it, even when the motel bar is full or somebody just turned up.
+		Setup T;
+		std::vector<int> Streets;
+		for (int House = 500; House < 620; ++House) { Streets.push_back(House); }
+		while (T.World.FillStreets(Streets, 400) > 0) {}
+		int AtBar = 0, Crowded = 0, Seated = 0;
+		for (int Hour = 0; Hour < 24 * 14; ++Hour)
+		{
+			T.World.AdvanceHour();
+			if (Hour % 24 == 12) { T.World.Arrive(Role::Cop); }
+			int Now = 0;
+			for (const Npc& Person : T.World.Npcs())
+			{
+				const Plan Next = T.World.PlanOf(Person.Id);
+				CHECK(!HasBody(Next) || Next.At == Site::Street || (Next.Stand >= 0 && Next.Stand < static_cast<int>(Stands().size()) && !Stands()[static_cast<size_t>(Next.Stand)].Way.empty()));
+				CHECK(!WayTo(Next, Person).empty());
+				Now += Next.At == Site::Motel && (Next.What == Doing::Drinking || Next.What == Doing::Working);
+				Seated += Next.At == Site::Motel && Next.What == Doing::Drinking && HasBody(Next);
+				Crowded += Next.At == Site::Motel && Next.What == Doing::Drinking && Next.Stand < 0;
+			}
+			AtBar = std::max(AtBar, Now);
+		}
+		CHECK(AtBar > 6 && Crowded > 0 && Seated > 100); // or this proves nothing
+	}
 	{ // The pool. Every trait does something, and the lists only name things that exist.
 		std::set<std::string> Names;
 		for (int Index = 0; Index < static_cast<int>(Quirk::Count); ++Index)
