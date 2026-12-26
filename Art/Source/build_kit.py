@@ -20,6 +20,7 @@ import antigo
 import antigo_civic
 import antigo_homes
 import antigo_jail
+import antigo_jobs
 import antigo_parks
 import antigo_shops
 import antigo_stores
@@ -713,6 +714,14 @@ VIEWS = {  # camera position, look-at, lens, exposure
     "jail": ((3302, -2992.5, 1.9), (3297, -3006, 1.4), 16, 0.6),
     "cell_house": ((3281, -3308, 1.9), (3306, -3319, 2.3), 16, 0.6),
     "prison": ((3360, -3222, 34), (3300, -3300, 0), 24, 0.0),
+    "fire_station": ((-206.4, 170.1, 6), (-216.4, 200.1, 2.5), 20, 0.0),
+    "police_station": ((-58.6, 478.3, 5), (-76.6, 450.3, 2.5), 20, 0.0),
+    "college": ((1430.0, -1402.5, 8), (1467.6, -1384.6, 2.5), 20, 0.0),
+    "dairy_farm": ((-1620.0, 1372.0, 13), (-1660.0, 1330.0, 2), 22, 0.0),
+    "milking_parlor": ((-1648.0, 1339.0, 1.9), (-1648.0, 1324.0, 1.3), 16, 0.6),
+    "cattle_yard": ((-469.0, 2092.0, 12), (-495.0, 2130.0, 1), 22, 0.0),
+    "potato_farm": ((-1929.0, 979.0, 10), (-1885.0, 975.0, 2.5), 18, 0.0),
+    "saw_shed": ((-216.0, 1738.0, 9), (-190.0, 1712.0, 2), 22, 0.0),
     "inside": ((0.25, -8.75, 1.8), (-0.75, -13.2, 1.2), 19, 1.2),
 }
 
@@ -801,6 +810,7 @@ if __name__ == "__main__":
     antigo.materials(textured, plain)
     antigo_shops.materials(textured, plain)
     antigo_jail.materials(textured, plain)
+    antigo_jobs.materials(textured, plain)
     antigo_town.materials(textured, plain, leafy, picture)
     antigo_homes.materials(textured, plain)
     antigo_civic.materials(textured, plain)
@@ -819,6 +829,7 @@ if __name__ == "__main__":
     antigo_works.build(antigo_civic.site_class(Part), put)
     antigo_stores.build(antigo_civic.site_class(Part), put)
     antigo_parks.build(antigo_civic.site_class(Part), put)
+    antigo_jobs.build(Part, put)
     antigo.furniture(Part, put)
     for name, x, y, z, yaw, a, b, c in antigo_civic.tidy_spots(antigo_town.SPOTS):  # last, once every building has said what to keep clear
         put(name, x, y, z, yaw, (a, b, c))

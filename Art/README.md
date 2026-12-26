@@ -18,6 +18,10 @@ The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from E
 | ![Home improvement store](Previews/value_barn.jpg) | ![Shopping plaza](Previews/plaza.jpg) |
 | ![Outdoor store](Previews/outfitter.jpg) | ![Crossroads](Previews/crossroads.jpg) |
 | ![Truck terminal](Previews/truck_terminal.jpg) | ![Row of shops](Previews/shop_row.jpg) |
+| ![Fire station](Previews/fire_station.jpg) | ![Police station](Previews/police_station.jpg) |
+| ![College](Previews/college.jpg) | ![Dairy farm](Previews/dairy_farm.jpg) |
+| ![Milking parlor](Previews/milking_parlor.jpg) | ![Cattle yard](Previews/cattle_yard.jpg) |
+| ![Potato farm](Previews/potato_farm.jpg) | ![Saw shed](Previews/saw_shed.jpg) |
 
 These are Blender renders. The game will look different until its lighting is tuned.
 
@@ -27,6 +31,8 @@ These are Blender renders. The game will look different until its lighting is tu
 | --- | --- | --- |
 | 5th Avenue, two blocks | Building order, sizes, rough shapes and colors | Mural, and everything inside the 21 shops you can walk into |
 | County jail and state prison | Nothing | Everything |
+| Fire station, police station, technical college | Position, outline and roof heights. The fire station's doors face its real apron | Fronts, colors, windows, rooms |
+| Dairy, cattle and potato farms, saw shed | The open fields and the yard they stand in | Everything on them |
 | Streets, water, parks | Position from OpenStreetMap; street widths, alleys and most sidewalks measured on the aerial photo | Curbs, sidewalks where trees hide them, and which corners have traffic lights or stop signs |
 | Lots, driveways | Lots and driveways: position, shape, and whether they are asphalt, concrete or gravel | Stall lines, patches |
 | About 6,600 houses, garages, shops and other buildings | Outline, height, roof shape and roof color. About 160 newer or tree-covered ones have only a real outline | Siding, windows, doors, porches' posts, chimneys |
@@ -92,6 +98,7 @@ python Art/Source/build_kit.py main_street
 | `make_map.py` | The in-game town map in `Content/UI`. Run it after changing the map or survey data |
 | `antigo_shops.py` | The rooms and furniture inside the shops on 5th Avenue. `ROOMS` lists which are open |
 | `antigo_jail.py` | The county jail and the state prison |
+| `antigo_jobs.py` | Fire station, police station, college, three farms, the saw shed, and the vehicles, cows and cut-tree pieces that go with them. Prints the spots where people work |
 | `build_kit.py` | The store and props, then the export and previews. Its `VIEWS` list has the camera names |
 
 `build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes), `CityKitHouses.inl` (the houses people live in, and their front doors) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. On Linux, install the `fonts-liberation-sans-narrow` package first, or every sign comes out in the wrong font. The export is split by `kit_file()`: ground, houses (west and east), other buildings, landmarks, and everything else. The build stops if a file gets too big for GitHub. A mesh whose name starts with `SM_Blocks` or `SM_House` collides with its real shape in the game, and so do `SM_Shop` and `SM_Jail`. Materials whose name starts with `M_Night` are dark by day and lit after dark by `TownSky.cpp`. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.
