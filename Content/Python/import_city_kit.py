@@ -36,15 +36,26 @@ for source in SOURCES:
         kit = json.loads(file.read(struct.unpack("<5I", file.read(20))[3]))
     clear = {i for i, m in enumerate(kit["materials"]) if m.get("alphaMode") == "BLEND"}
     glassy |= {m["name"] for m in kit["meshes"] if any(p.get("material") in clear for p in m["primitives"])}
-plainer = 0
+plainer, stuck = 0, []
+tools = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)  # None when Unreal runs without its window
 for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):
     if str(asset.asset_name) in glassy:
         mesh = asset.get_asset()
-        settings = mesh.get_editor_property("nanite_settings")
-        settings.set_editor_property("enabled", False)
-        unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, settings, True)
-        unreal.EditorAssetLibrary.save_loaded_asset(mesh)
-        plainer += 1
+        try:
+            settings = mesh.get_editor_property("nanite_settings")
+            settings.set_editor_property("enabled", False)
+            if tools:
+                tools.set_nanite_settings(mesh, settings, True)
+            else:
+                mesh.set_editor_property("nanite_settings", settings)
+            if mesh.get_editor_property("nanite_settings").get_editor_property("enabled"):
+                raise RuntimeError("the setting did not stick")
+            unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+            plainer += 1
+        except Exception as error:
+            stuck.append(f"{asset.asset_name}: {error}")
+if stuck:
+    unreal.log_warning(f"City kit: windows may look broken on {len(stuck)} meshes, such as {stuck[0]}")
 unreal.log(f"City kit: Nanite is off for {plainer} of {len(glassy)} meshes with glass.")
 
 # Leaves let light through. If this Unreal version won't take the setting, trees still work, just darker.

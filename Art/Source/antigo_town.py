@@ -60,7 +60,7 @@ def materials(textured, plain, leafy, picture):
     textured("GraniteRed", "Plaster", 1.2, (0.42, 0.24, 0.21))
     plain("GraniteDark", (0.06, 0.06, 0.065), 0.25)
     textured("Field", "GrassWild", 6.0, (0.66, 0.86, 1.0))
-    textured("ForestFloor", "Soil", 5.0, (0.85, 0.80, 0.62))
+    textured("ForestFloor", "Soil", 5.0, (0.42, 0.62, 0.34))
     textured("Turf", "Grass", 5.0, (0.64, 0.90, 1.0))
     textured("Bark", "Bark", 1.2)
     textured("PoleWood", "Bark", 2.4, (0.95, 0.86, 0.76))
@@ -787,6 +787,10 @@ def town(Part, KIT, MATS, put):
     look = {"farm": "Field", "forest": "ForestFloor", "pitch": "Turf"}
     taken = unary_union([pave.buffer(0.18), walks, CORE, water])
     nx, ny = int((limits.bounds[2] - limits.bounds[0]) // CHUNK) + 1, int((limits.bounds[3] - limits.bounds[1]) // CHUNK) + 1
+    if "forest" in land:  # the map's woods are partly open marsh: bare forest floor only under real trees
+        shade = unary_union(shapely.buffer(shapely.points([t[:2] for t in SURVEY["trees"]]), 9, quad_segs=2)).buffer(-4).simplify(1.0)
+        land = {**land, "forest": land["forest"].intersection(shade), "farm": unary_union([land.get("farm", Polygon()), land["forest"].difference(shade)])}
+        land["forest"], land["farm"] = simple(land["forest"]), simple(land["farm"])
     layers = {k: g.simplify(0.4) for k, g in land.items() if k in ("pitch", "forest", "farm")}
     corner_spots = []
     antigo_streets.plan(roads, pave, prints, central, limits, corner_spots)
