@@ -22,8 +22,9 @@ for source in SOURCES:  # the town is split over several files because GitHub li
 unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
 
 # Walk on the real ground and bump into the real houses, not into rough boxes around them.
+SOLID = ("SM_Ground", "SM_Blocks", "SM_House", "SM_Car", "SM_UtilityPole", "SM_PowerPole", "SM_WaterTower", "SM_PoolRound", "SM_FarmStore", "SM_Shop", "SM_Jail")
 for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):
-    if str(asset.asset_name).startswith(("SM_Ground", "SM_Blocks", "SM_House", "SM_Car", "SM_UtilityPole", "SM_PowerPole", "SM_WaterTower", "SM_PoolRound", "SM_FarmStore", "SM_Shop", "SM_Jail")):
+    if str(asset.asset_name).startswith(SOLID):
         body = asset.get_asset().get_editor_property("body_setup")
         if body:
             body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
@@ -78,12 +79,11 @@ for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path
         elif name.startswith(("SM_Tree", "SM_Shrub")) or name.endswith("Pine"):
             set_nanite(mesh, shape_preservation=unreal.NaniteShapePreservation.PRESERVE_AREA)
             leafy += 1
-        else:
+        elif name.startswith(SOLID):  # not the rest, because every change here makes Unreal build the mesh again
+            if name.startswith("SM_Ground"):  # the game cuts holes in it where people dig
+                mesh.set_editor_property("allow_cpu_access", True, unreal.PropertyAccessChangeNotifyMode.NEVER)
             set_nanite(mesh, fallback_target=unreal.NaniteFallbackTarget.RELATIVE_ERROR, fallback_relative_error=two_centimeters(mesh))
             exact += 1
-            if name.startswith("SM_Ground"):  # the game cuts holes in it where people dig
-                mesh.set_editor_property("allow_cpu_access", True)
-                unreal.EditorAssetLibrary.save_loaded_asset(mesh)
     except Exception as error:
         stuck.append(f"{name}: {error}")
 if stuck:
