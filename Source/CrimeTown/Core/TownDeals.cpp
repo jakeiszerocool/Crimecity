@@ -1,5 +1,6 @@
 // Dealings between a player and the town: skills, wanted level, jobs, secrets, bribes and crew.
 #include "TownSim.h"
+#include "TownDice.h"
 #include <algorithm>
 
 namespace Town
@@ -12,8 +13,10 @@ constexpr int GigHours = 48;
 constexpr int DailyWage = 40;
 constexpr float SmallTrust = 15.f;  // enough for a favor or an old story
 constexpr float SecretTrust = 40.f;
-constexpr float CrewTrust = 50.f;
 constexpr float QuitTrust = 30.f;
+constexpr float ContractTrust = 40.f; // before a gangster asks for a killing
+constexpr int ContractSkill = 3;
+constexpr int ContractHours = 96;
 
 std::string Money(int Amount) { return "$" + std::to_string(Amount); }
 float Limit(float Value) { return std::max(-100.f, std::min(100.f, Value)); }
@@ -31,7 +34,9 @@ void Sim::Practise(PersonId PlayerId, Skill What, int Amount)
 {
 	Player* Human = FindPlayer(PlayerId);
 	if (!Human) { return; }
-	if (Human->Lonely >= 80) { Amount = (Amount + 1) / 2; } // hard to care about anything alone
+	static const int ByMood[] = {70, 85, 100, 110, 125}; // percent, for each MoodBand. It's hard to care about anything when you're miserable
+	Amount = (Amount * ByMood[Human->LastMood] + 50) / 100;
+	Amount = static_cast<int>(static_cast<float>(Amount) * Clearness(Human->Flesh) + 0.5f); // a concussion
 	if (Has(PlayerId, Perk::QuickStudy)) { Amount += (Amount + 4) / 5; }
 	const int Before = SkillLevel(PlayerId, What), Points = PerkPointsOf(*Human);
 	Human->Practice[static_cast<int>(What)] += (Amount * (9 + Human->Traits[static_cast<int>(Base::Smarts)]) + 9) / 10; // smart people learn faster
@@ -45,15 +50,26 @@ int Sim::BaseOf(PersonId PlayerId, Base What) const
 	const Player* Human = FindPlayer(PlayerId);
 	return Human ? Human->Traits[static_cast<int>(What)] : 1;
 }
-int Sim::PunchDamage(PersonId PlayerId) const { return 21 + 4 * BaseOf(PlayerId, Base::Strength) + 3 * SkillLevel(PlayerId, Skill::Fighting) + (Has(PlayerId, Perk::HeavyHands) ? 6 : 0); }
+int Sim::PunchDamage(PersonId PlayerId) const
+{
+	const Body* Flesh = BodyOf(PlayerId);
+	const int Fit = 21 + 4 * BaseOf(PlayerId, Base::Strength) + 3 * SkillLevel(PlayerId, Skill::Fighting) + (Has(PlayerId, Perk::HeavyHands) ? 6 : 0);
+	return static_cast<int>(static_cast<float>(Fit) * (Flesh ? Handiness(*Flesh) : 1.f) + 0.5f);
+}
 int Sim::MaxHealth(PersonId PlayerId) const { return 85 + 15 * BaseOf(PlayerId, Base::Toughness) + (Has(PlayerId, Perk::ThickSkin) ? 25 : 0); }
 float Sim::SpeedFactor(PersonId PlayerId) const
 {
 	const Player* Human = FindPlayer(PlayerId);
-	const bool bWornOut = Human && (Human->Hunger >= 80 || Human->Tired >= 80);
-	return (0.97f + 0.03f * static_cast<float>(BaseOf(PlayerId, Base::Quickness))) * (bWornOut ? 0.85f : 1.f) * (Has(PlayerId, Perk::Runner) ? 1.08f : 1.f);
+	const bool bWornOut = Human && (Human->Hunger >= 80 || Human->Tired >= 80 || Human->Cold >= 85 || Clock < Human->SickUntil);
+	return (0.97f + 0.03f * static_cast<float>(BaseOf(PlayerId, Base::Quickness))) * (bWornOut ? 0.85f : 1.f) * (Has(PlayerId, Perk::Runner) ? 1.08f : 1.f) * (Human ? Walking(Human->Flesh) : 1.f);
 }
-float Sim::SprintSeconds(PersonId PlayerId) const { return 6.f + 1.5f * static_cast<float>(SkillLevel(PlayerId, Skill::Endurance)) + (Has(PlayerId, Perk::DeepBreath) ? 4.f : 0.f); }
+float Sim::SprintSeconds(PersonId PlayerId) const
+{
+	const Body* Flesh = BodyOf(PlayerId);
+	if (Flesh && Walking(*Flesh) < 0.7f) { return 0.f; } // nobody runs on a leg like that
+	return (6.f + 1.5f * static_cast<float>(SkillLevel(PlayerId, Skill::Endurance)) + (Has(PlayerId, Perk::DeepBreath) ? 4.f : 0.f)) * (Flesh ? Breathing(*Flesh) : 1.f);
+}
+float Sim::TrustToJoin(const Npc& Person) const { return 50.f / LeanOf(Person, Bent::Daring); }
 float Sim::SightFactor(PersonId PlayerId) const { return (1.f - 0.05f * static_cast<float>(SkillLevel(PlayerId, Skill::Sneaking))) * (Has(PlayerId, Perk::Shadow) ? 0.85f : 1.f); }
 
 void Sim::Ran(PersonId PlayerId, int Meters) { if (Meters > 0) { Practise(PlayerId, Skill::Endurance, Meters / 50); } }
@@ -63,12 +79,30 @@ void Sim::HadTalk(PersonId PlayerId, PersonId NpcId)
 	Player* Human = FindPlayer(PlayerId);
 	Npc* Person = FindNpc(NpcId);
 	if (!Human || !Person || !WillDeal(NpcId, PlayerId)) { return; }
-	int& Last = Human->LastTalks[NpcId];
-	if (Last == Clock) { return; } // one good chat an hour with each person
-	Last = Clock;
-	Shift(*Person, PlayerId, Has(PlayerId, Perk::GoodListener) ? 2.f : 1.f, 0.f, 0.f);
+	const auto Before = Human->LastTalks.find(NpcId);
+	const int Since = Before == Human->LastTalks.end() ? 1000 : Clock - Before->second;
+	if (Since == 0) { return; } // one good chat an hour with each person
+	Human->LastTalks[NpcId] = Clock;
+	const bool bLooksDown = HasQuirk(*Person, Quirk::Snob) && (Human->Outfit == 0 || Human->Grime >= 50);
+	Shift(*Person, PlayerId, (Has(PlayerId, Perk::GoodListener) ? 2.f : 1.f) * LeanOf(*Person, Bent::Warms) * (bLooksDown ? 0.3f : 1.f), 0.f, 0.f);
+	Person->Needs[static_cast<int>(Need::Company)] *= 0.5f;
 	Practise(PlayerId, Skill::Charisma, 4);
 	Human->Lonely = std::max(0, Human->Lonely - 5);
+	Human->Bored = std::max(0, Human->Bored - 2);
+	Did(*Human, WantKind::Talk);
+	Did(*Human, WantKind::SeePeople);
+	const float Cheers = LeanOf(*Person, Bent::Cheers);
+	if (Cheers != 1.f) { Strain(*Human, static_cast<int>(3.f * (1.f - Cheers))); } // a cheerful person lifts you up, and a gloomy one doesn't
+	if (Person->Wants.Kind == static_cast<int>(WishKind::Talk)) { Person->Wants = Wish(); Helped(*Human, *Person, 4.f); Tell(PlayerId, Person->Name + " needed somebody to talk to. You made their day."); }
+	const bool bFeeds = HasQuirk(*Person, Quirk::SoftHeart) || HasQuirk(*Person, Quirk::Generous);
+	if (bFeeds && Human->Hunger >= 60 && Since >= 12 && !InCustody(PlayerId)) { Human->Hunger -= 30; Tell(PlayerId, Person->Name + " can see you're hungry, and won't let you leave without a sandwich."); }
+	const bool bSteals = HasQuirk(*Person, Quirk::StickyFingers) && Human->Carried >= 20 && Person->CrewOf != PlayerId && OpinionOf(NpcId, PlayerId).Trust < 40.f;
+	if (bSteals && Luck::Scramble(NpcId, Clock, 79u) % 6u == 0)
+	{
+		const int Lifted = 4 + static_cast<int>(Luck::Scramble(NpcId, Clock, 80u) % 12u);
+		Human->Carried -= Lifted;
+		Tell(PlayerId, "You're " + Money(Lifted) + " short. You had it before you talked to " + Person->Name + ".");
+	}
 }
 
 int Sim::WantedLevel(PersonId PlayerId) const
@@ -94,7 +128,7 @@ std::string Sim::Reputation(PersonId PlayerId) const
 	for (const Npc& Person : People)
 	{
 		const auto View = Person.Opinions.find(PlayerId);
-		if (!Person.Alive || View == Person.Opinions.end()) { continue; }
+		if (!IsAround(Person) || View == Person.Opinions.end()) { continue; }
 		++Heard;
 		Sum.Trust += View->second.Trust;
 		Sum.Fear += View->second.Fear;
@@ -163,12 +197,20 @@ bool Sim::MakeOffer(PersonId PlayerId, Npc& Giver)
 		std::vector<PersonId> Marks;
 		for (const Npc& Person : People)
 		{
-			if (Person.Alive && Person.Id != Giver.Id && !Giver.Ties.count(Person.Id) && Person.CrewOf != PlayerId
+			if (IsAround(Person) && Person.Id != Giver.Id && !Giver.Ties.count(Person.Id) && Person.CrewOf != PlayerId
 				&& (Person.Job == Role::Civilian || Person.Job == Role::Clerk)) { Marks.push_back(Person.Id); }
 		}
 		const float Pick = Roll();
 		Offer = Gig();
-		if (Marks.empty() || Pick < 0.34f)
+		const bool bTrusted = OpinionOf(Giver.Id, PlayerId).Trust >= ContractTrust && std::max(SkillLevel(PlayerId, Skill::Fighting), std::max(SkillLevel(PlayerId, Skill::Sneaking), SkillLevel(PlayerId, Skill::Streetwise))) >= ContractSkill;
+		if (!Marks.empty() && bTrusted && Roll() < 0.4f)
+		{
+			Offer.Kind = GigKind::Kill;
+			Offer.Target = Marks[static_cast<size_t>(std::min(static_cast<int>(Marks.size()) - 1, static_cast<int>(Roll() * static_cast<float>(Marks.size()))))];
+			Offer.Pay = 1500 + 100 * static_cast<int>(Roll() * 26.f);
+			Offer.Text = NameOf(Offer.Target) + " knows things they shouldn't. I need that to stop being a problem. Learn when they're alone first.";
+		}
+		else if (Marks.empty() || Pick < 0.34f)
 		{
 			Offer.Kind = GigKind::Rob;
 			Offer.Pay = 150;
@@ -216,7 +258,7 @@ std::string Sim::DoBusiness(PersonId PlayerId, PersonId NpcId)
 		if (Open.Taker != PlayerId || Open.Giver != NpcId || Open.State != GigState::Done) { continue; }
 		OpenGigs.erase(OpenGigs.begin() + static_cast<std::ptrdiff_t>(Index));
 		const int Total = Open.Pay + Open.Pay * (15 * CrewSize(PlayerId) + (Has(PlayerId, Perk::TopDollar) ? 20 : 0)) / 100;
-		Human->Carried += Total;
+		Earn(*Human, Total, false);
 		Shift(*Person, PlayerId, 15.f, 0.f, 10.f);
 		Person->GoalProgress = std::min(1.f, Person->GoalProgress + 0.25f);
 		Practise(PlayerId, Skill::Streetwise, 12);
@@ -233,8 +275,9 @@ std::string Sim::DoBusiness(PersonId PlayerId, PersonId NpcId)
 		if (Open.State == GigState::Taken) { return Person->Name + " is still waiting: \"" + Open.Text + "\""; }
 		if (Busy >= MaxGigs) { return "You already have " + std::to_string(MaxGigs) + " jobs. Finish one first."; }
 		Open.State = GigState::Taken;
-		Open.Due = Clock + GigHours;
-		return "You took the job. You have " + std::to_string(GigHours) + " hours.";
+		const int Hours = Open.Kind == GigKind::Kill ? ContractHours : GigHours;
+		Open.Due = Clock + Hours;
+		return "You took the job. You have " + std::to_string(Hours) + " hours.";
 	}
 
 	if (Person->Job != Role::Gangster && OpinionOf(NpcId, PlayerId).Trust < SmallTrust)
@@ -253,8 +296,10 @@ void Sim::CheckGigs(Deed What, PersonId Actor, PersonId Target)
 		if (Open.Taker != Actor || Open.State != GigState::Taken) { continue; }
 		const bool bRobbed = Open.Kind == GigKind::Rob && What == Deed::Robbery;
 		const bool bScared = Open.Kind == GigKind::Scare && Open.Target == Target && (What == Deed::Threat || What == Deed::Hurt);
-		if (!bRobbed && !bScared) { continue; }
+		const bool bKilled = Open.Kind == GigKind::Kill && Open.Target == Target && What == Deed::Kill;
+		if (!bRobbed && !bScared && !bKilled) { continue; }
 		Open.State = GigState::Done;
+		if (Player* Hired = bKilled ? FindPlayer(Actor) : nullptr) { ++Hired->Feats[static_cast<int>(Feat::Contracts)]; }
 		Tell(Actor, "Job done. Go see " + NameOf(Open.Giver) + " for your " + Money(Open.Pay) + ".");
 	}
 }
@@ -266,13 +311,13 @@ void Sim::UpdateGigs()
 	{
 		Npc* Giver = FindNpc(Open.Giver);
 		const Npc* Target = FindNpc(Open.Target);
-		if (!Giver || !Giver->Alive)
+		if (!Giver || !IsAround(*Giver))
 		{
-			if (Open.State != GigState::Offered) { Tell(Open.Taker, NameOf(Open.Giver) + " is dead. Nobody is paying for that job now."); }
+			if (Open.State != GigState::Offered) { Tell(Open.Taker, NameOf(Open.Giver) + (Giver && Giver->Alive ? " left town" : " is dead") + ". Nobody is paying for that job now."); }
 			continue;
 		}
 		if (Open.State == GigState::Done) { Kept.push_back(Open); continue; }
-		const bool bTargetGone = Open.Kind != GigKind::Rob && (!Target || !Target->Alive);
+		const bool bTargetGone = Open.Kind != GigKind::Rob && (!Target || !IsAround(*Target));
 		if (!bTargetGone && Clock < Open.Due) { Kept.push_back(Open); continue; }
 		if (Open.State == GigState::Offered)
 		{
@@ -294,7 +339,7 @@ std::string Sim::GetToKnow(PersonId PlayerId, PersonId NpcId)
 	if (!Person || !Person->Alive || !Human || !CanMeet(*Human, *Person)) { return std::string(); }
 	if (!WillDeal(NpcId, PlayerId)) { return Person->Name + " doesn't want to talk about it."; }
 	if (Human->Secrets.count(NpcId)) { return "You know " + Person->Name + "'s secret: " + Person->Secret; }
-	const float Trust = OpinionOf(NpcId, PlayerId).Trust + (Has(PlayerId, Perk::TrustedFace) ? 10.f : 0.f);
+	const float Trust = (OpinionOf(NpcId, PlayerId).Trust + (Has(PlayerId, Perk::TrustedFace) ? 10.f : 0.f)) * LeanOf(*Person, Bent::Opens); // some people tell you everything, and some never do
 	if (Trust >= SecretTrust && !Person->Secret.empty())
 	{
 		Human->Secrets[NpcId] = false;
@@ -360,7 +405,7 @@ std::string Sim::Recruit(PersonId PlayerId, PersonId NpcId)
 	}
 	if (Person->CrewOf != Nobody) { return Person->Name + " already works for " + NameOf(Person->CrewOf) + "."; }
 	if (Person->Job == Role::Cop) { return "Cops don't join crews."; }
-	if (!WillDeal(NpcId, PlayerId) || OpinionOf(NpcId, PlayerId).Trust < CrewTrust) { return Person->Name + " doesn't trust you enough to work for you."; }
+	if (!WillDeal(NpcId, PlayerId) || OpinionOf(NpcId, PlayerId).Trust < TrustToJoin(*Person)) { return Person->Name + " doesn't trust you enough to work for you."; }
 	if (CrewSize(PlayerId) >= CrewLimit(PlayerId)) { return "You can't lead more people yet. More charisma lets you."; }
 	Person->CrewOf = PlayerId;
 	return Person->Name + " joins your crew for " + Money(DailyWage) + " a day.";

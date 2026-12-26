@@ -1,6 +1,6 @@
 # Crimecity
 
-A life and crime sim in Unreal Engine 5. You're 18 and just out of high school, in a town where every NPC remembers what you did. Go straight, go criminal, or anything in between.
+A life sim in Unreal Engine 5. You're 18 and just out of high school, in a town where every NPC remembers what you did. Punch a clock, go to college, run a farm, build houses, sell drugs, or a bit of everything.
 
 **For adults.** The game has crime, drugs, violence and relationships. Everybody in it is an adult except the children you can raise, who can't be harmed. Intimate scenes happen off screen.
 
@@ -14,25 +14,32 @@ The code still uses the working title `CrimeTown` for its files and folders.
 
 ## What's here
 
-- 10 townspeople with a past, a secret, goals that can come true, opinions and memories, plus the people in 4,000 houses, who exist once you look in on them
+- 10 townspeople with a past, a secret, goals that can come true, opinions and memories
+- **Everybody else, rolled from a pool:** the people in 4,000 houses each get a name, a build, a job, two to four of 45 traits, a few of 64 interests, something they want today and a goal for life. They fill the streets around you, make friends, marry, move away and get replaced ([how it works](docs/DESIGN.md#the-people))
 - **You:** points to hand out at the start, and skills that improve by doing: fighting, sneaking, charisma, endurance, work, streetwise
 - **A skill tree:** every second skill level gives a point for one of 24 perks
 - **A map of the town** you can zoom, with waypoints that show on the compass
-- **Needs:** hunger, sleep, company, and a place to live. Your parents give you a month
-- **Straight life:** six workplaces with shifts and pay, dating, marriage, pregnancy, adoption, children
-- **Crime:** jobs from townspeople, drug deals once somebody trusts you, burglary, robbery, kidnapping for ransom, blackmail, bribes and a crew
+- **Needs, moods and wants:** hunger, sleep, company, boredom, dirt, stress and cold, a mood with every reason listed, small wishes, one big dream, and fears you pick up on the way. Your parents give you two weeks
+- **A body that breaks and heals:** skin, muscle, bones and organs in twelve body parts. Bandage it, stitch it, splint it, or pay the hospital ([how it works](docs/BODY.md))
+- **15 jobs**, each with three hands-on steps that make something: castings, milk, boards, a closed case. What gets made moves prices around town
+- **College:** tuition, classes and exams to become a police officer, paramedic, firefighter or attorney
+- **Your own farm:** milk cows, raise steers or grow potatoes on rented land, before winter comes
+- **The land:** cut any tree, plant new ones, have logs sawn into boards, dig holes, pile up earth, bury a bag
+- **Houses:** buy a run-down one, fix it, live in it, rent it out or sell it, or build your own from the footing up
+- **Love and family:** dating, marriage, pregnancy, adoption, children
+- **Crime as a career:** weigh and bag drugs before you sell them, make people pay to be left alone, follow a target before a contract killing, burglary, robbery, kidnapping for ransom, blackmail, bribes and a crew
 - **The law:** charges, bail, plea offers, jury trials, jail, prison and supervision, modeled on Wisconsin ([how it works](docs/LAW.md))
 - News that spreads only when someone who knows it meets someone else
 - **Things to find:** trash cans, dumpsters, mailboxes, parked cars, lost wallets and pockets, all where they stand in town. What you find goes in a bag with limited room. Eat it, use it, or sell it to somebody who buys that sort of thing
-- **Mini-games:** pick a lock, crack a safe, cut an alarm, lift a wallet, or do a task at work (stock shelves, sort books, mop, deliver trays, pour metal, count change). Skills make them easier, and you can always let your character's skill decide instead
+- **Mini-games** for 71 tasks, from picking a lock to milking a cow. Skills make them easier, and you can always let your character's skill decide instead
 - One store to rob, cops, arrests, and a way out that makes the loot yours
 - Conversations: type anything or pick a suggested line. People answer from what they saw, heard and feel, won't tell a stranger everything, and remember your name and what you told them. An AI can put it in better words, but none is needed
 - A simple rule-based game master: revenge, police crackdowns, job offers
-- A city modeled on Antigo, Wisconsin: two hand-built blocks of 5th Avenue, hand-built public buildings, and the rest of town from map data ([see it](Art/README.md)). People are still plain cylinders
+- A city modeled on Antigo, Wisconsin: two hand-built blocks of 5th Avenue, hand-built public buildings, and the rest of town from map data ([see it](Art/README.md)). People are put together from simple shapes, sized and dressed to match who they are
 - **Houses you can go inside:** sneak in, force the door or get invited. People sleep, wake up, catch you and call the police, and you can only carry so much out
 - **Shops you can walk into:** 21 on 5th Avenue, such as the diner, bank, jewelry store, bar and movie theater
 
-Not built yet: interiors for public buildings, the home plot and sales center maps, base building, driving, co-op testing, 3v3, character models, and an AI-driven game master. See [the design](docs/DESIGN.md).
+Not built yet: interiors for public buildings, bending ground (holes and mounds are flat patches and blocks for now), driving, co-op testing, 3v3, character models, and an AI-driven game master. See [the design](docs/DESIGN.md).
 
 ## Run it (Windows)
 
@@ -48,10 +55,10 @@ Not built yet: interiors for public buildings, the home plot and sales center ma
 | E | Face the person or place in front of you, and see what you can say and do there |
 | Q | Use the place when a person is standing in it |
 | F | Grab the cash |
-| Left click | Punch |
+| Left click | Punch whatever part you aim at |
 | Shift | Run |
-| Tab or Esc | Pause menu: your skills, needs and journal |
-| K, M, J | Skill tree, map, journal |
+| Tab or Esc | Pause menu: how you feel and why, what you want, and your skills |
+| B, K, M, J | Your body and injuries, skill tree, map (with rides), journal |
 
 In the editor, Esc stops the game, so use Tab there.
 
@@ -77,7 +84,7 @@ cmake --build Tests/build --config Release
 ctest --test-dir Tests/build -C Release --output-on-failure
 ```
 
-To try a conversation in the terminal, run `Tests/build/talk "Joy Okafor"` (on Windows, `Tests\build\Release\talk.exe`).
+To try a conversation in the terminal, run `Tests/build/talk "Joy Okafor"` (on Windows, `Tests\build\Release\talk.exe`). `talk --people 12` makes up the people of twelve houses and introduces them.
 
 ## Check the Unreal build online
 

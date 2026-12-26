@@ -136,7 +136,7 @@ void STownOption::Construct(const FArguments& InArgs)
 	OnPick = InArgs._OnPick;
 	const FLinearColor Quiet = InArgs._Crime ? TownUi::Red() : TownUi::White();
 	const TSharedRef<SVerticalBox> Lines = SNew(SVerticalBox);
-	Lines->AddSlot().AutoHeight().HAlign(InArgs._Center ? HAlign_Center : HAlign_Left)
+	Lines->AddSlot().AutoHeight().HAlign(InArgs._Center ? HAlign_Center : HAlign_Fill) // the whole width, or the last word can wrap for want of a pixel
 	[
 		SNew(STextBlock)
 		.Text(FText::FromString(InArgs._Label))

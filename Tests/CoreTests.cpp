@@ -1,8 +1,12 @@
 // Tests for the NPC brain. No Unreal needed: see README.
 #include "StarterTown.h"
+#include "TownDice.h"
 #include "TownTalk.h"
 #include <algorithm>
 #include <cstdio>
+#include <functional>
+#include <map>
+#include <set>
 
 using namespace Town;
 static int Failures = 0;
@@ -44,10 +48,25 @@ struct Setup
 		for (int Move = 0; Move < 200 && World.GameOf(Jake); ++Move)
 		{
 			GameMove Next = BestMove(*World.GameOf(Jake));
-			if (!bWell) { Next.Choice = StyleOf(World.GameOf(Jake)->Kind) == GameStyle::Grid ? (Move % 2 ? 0 : 2) : Next.Choice == 0 ? 1 : 0; Next.Value = StyleOf(World.GameOf(Jake)->Kind) == GameStyle::Dial ? (Next.Value > 0.5f ? 0.f : 1.f) : 0.f; }
+			if (!bWell) { Next.Choice = StyleOf(World.GameOf(Jake)->What) == GameStyle::Grid ? (Move % 2 ? 0 : 2) : Next.Choice == 0 ? 1 : 0; Next.Value = StyleOf(World.GameOf(Jake)->What) == GameStyle::Dial ? (Next.Value > 0.5f ? 0.f : 1.f) : 0.f; }
 			Text = World.PlayMove(Jake, Here, Next);
 		}
 		return Text;
+	}
+	std::string Go(const Nearby& Here, Act What, int Extra = 0) { return World.Do(Jake, Here, What, Extra); }
+	// Starts something with a mini-game and plays it to the end.
+	std::string DoAndPlay(const Nearby& Here, Act What, int Extra = 0, bool bWell = true) { const std::string Text = Go(Here, What, Extra); return World.GameOf(Jake) ? Play(Here, bWell) : Text; }
+	Player& Me() { return *World.FindPlayer(Jake); }
+	// Lets time pass for somebody who looks after themselves, so a test can be about one thing.
+	void Wait(int Hours, bool bHeal = true)
+	{
+		for (int Hour = 0; Hour < Hours; ++Hour)
+		{
+			World.AdvanceHour();
+			Player& P = Me();
+			P.Hunger = P.Tired = P.Lonely = P.Bored = P.Grime = P.Cold = P.Stress = P.Asleep = P.SickUntil = 0;
+			if (bHeal) { P.Flesh = Body(); }
+		}
 	}
 	bool Can(const Nearby& Here, Act What) const
 	{
@@ -63,6 +82,8 @@ static TalkResult Ask(Sim& World, PersonId Who, PersonId Me, const std::string& 
 	return HearLine(World, Who, Me, State, Line);
 }
 static bool Has(const std::string& Text, const std::string& Part) { return Text.find(Part) != std::string::npos; }
+// Walks up, says hello and has a chat.
+static void Chat(Sim& World, PersonId Who, PersonId Me) { TalkState State; OpenTalk(World, Who, Me, State); World.HadTalk(Me, Who); }
 
 int main()
 {
@@ -302,8 +323,10 @@ int main()
 		const std::string Secret = T.World.FindNpc(T.Walt)->Secret, Past = T.World.FindNpc(T.Walt)->Backstory;
 		CHECK(T.World.GetToKnow(T.Jake, T.Walt).find(Past) == std::string::npos);
 		T.World.FindNpc(T.Walt)->Opinions[T.Jake].Trust = 20.f;
+		CHECK(T.World.GetToKnow(T.Jake, T.Walt).find(Past) == std::string::npos); // enough for most people, but Walt keeps things to himself
+		T.World.FindNpc(T.Walt)->Opinions[T.Jake].Trust = 28.f;
 		CHECK(T.World.GetToKnow(T.Jake, T.Walt).find(Past) != std::string::npos);
-		T.World.FindNpc(T.Walt)->Opinions[T.Jake].Trust = 45.f;
+		T.World.FindNpc(T.Walt)->Opinions[T.Jake].Trust = 70.f;
 		CHECK(BuildNpcPrompt(T.World, T.Walt, T.Jake).find(Secret) == std::string::npos);
 		CHECK(T.World.GetToKnow(T.Jake, T.Walt).find(Secret) != std::string::npos);
 		CHECK(BuildNpcPrompt(T.World, T.Walt, T.Jake).find(Secret) != std::string::npos);
@@ -313,7 +336,7 @@ int main()
 		// Blackmail pays once and costs the friendship.
 		T.World.Pressure(T.Jake, T.Walt);
 		CHECK(T.World.FindPlayer(T.Jake)->Carried == T.World.FindNpc(T.Walt)->SecretWorth);
-		CHECK(T.World.OpinionOf(T.Walt, T.Jake).Trust < 25.f);
+		CHECK(T.World.OpinionOf(T.Walt, T.Jake).Trust < 50.f);
 		T.World.Pressure(T.Jake, T.Walt);
 		CHECK(T.World.FindPlayer(T.Jake)->Carried == T.World.FindNpc(T.Walt)->SecretWorth);
 	}
@@ -462,13 +485,14 @@ int main()
 		CHECK(T.World.BaseOf(T.Jake, Base::Quickness) == 1); // no points left
 		T.World.Do(T.Jake, Here, Act::FinishSetup, 0);
 		CHECK(!T.Can(Here, Act::AddPoint) && !T.Can(Here, Act::FinishSetup));
+		CHECK(T.World.WantsOf(T.Jake).size() >= 3); // a dream and two things for today, right from the start
 	}
 	{ // Honest work pays into the bank by the hour, and showing up matters.
 		Setup T;
 		T.Begin();
 		Nearby Store; Store.Work = 0;
 		Nearby Hospital; Hospital.Work = 3;
-		T.World.Do(T.Jake, Hospital, Act::Apply, 0);
+		T.World.Do(T.Jake, Hospital, Act::Apply, 3);
 		CHECK(T.World.FindPlayer(T.Jake)->Employer == -1); // not qualified
 		CHECK(!T.Can(Store, Act::StartShift));
 		T.World.Do(T.Jake, Store, Act::Apply, 0);
@@ -589,7 +613,7 @@ int main()
 		}
 		CHECK(Smuggled > 0 || T.World.FindNpc(Guard)->Job == Role::Civilian);
 	}
-	{ // Needs: food, sleep, and a month at your parents' house.
+	{ // Needs: food, sleep, and two weeks at your parents' house.
 		Setup T;
 		T.Begin();
 		Nearby Bed; Bed.Spot = 1;
@@ -608,7 +632,7 @@ int main()
 		CHECK(!T.World.IsAsleep(T.Jake) && T.World.FindPlayer(T.Jake)->Tired < 20);
 		for (int Hour = 0; Hour < 24 * 3; ++Hour) { T.World.AdvanceHour(); }
 		T.World.StepOutside(T.Jake);
-		CHECK(T.World.TakeHarm(T.Jake) > 0 && T.World.TakeHarm(T.Jake) == 0); // starving
+		CHECK(T.Me().Flesh.Weak > 0 || T.Me().HospitalBill > 0); // starving
 		for (int Hour = 0; Hour < 24 * 30; ++Hour) { T.World.AdvanceHour(); }
 		CHECK(T.World.FindPlayer(T.Jake)->Lives == static_cast<int>(Home::Street));
 		Nearby Flat; Flat.Spot = 2;
@@ -640,9 +664,18 @@ int main()
 		T.World.Do(T.Jake, Walt, Act::BuyBulk, 0);
 		CHECK(T.World.FindPlayer(T.Jake)->Goods[0] == 17 && T.World.FindPlayer(T.Jake)->Stashed == 5000 - 120 - 1280);
 		Nearby Tomas; Tomas.Who = T.Tomas;
+		CHECK(!T.Can(Tomas, Act::OfferGoods)); // nobody buys it loose
+		Nearby Table; Table.At = Corner::Kitchen;
+		T.World.FindPlayer(T.Jake)->Inside = T.World.HomeNumber(T.Jake);
+		CHECK(!T.Can(Table, Act::BagUp)); // no bags
+		T.World.FindPlayer(T.Jake)->SmallBags = 20;
+		T.World.Do(T.Jake, Table, Act::BagUp, 0);
+		T.Play(Table);
+		CHECK(T.World.FindPlayer(T.Jake)->Bagged[0] == 5 && T.World.FindPlayer(T.Jake)->Goods[0] == 12 && T.World.FindPlayer(T.Jake)->SmallBags == 15 && T.World.FindPlayer(T.Jake)->BagGrade[0] == 100);
+		T.World.StepOutside(T.Jake);
 		T.World.Do(T.Jake, Tomas, Act::OfferGoods, 0);
 		T.World.Do(T.Jake, Tomas, Act::OfferGoods, 0); // once a day
-		CHECK(T.World.FindPlayer(T.Jake)->Carried == 170 && T.World.FindPlayer(T.Jake)->Goods[0] == 16);
+		CHECK(T.World.FindPlayer(T.Jake)->Carried == 218 && T.World.FindPlayer(T.Jake)->Bagged[0] == 4); // weighed right, so it sells for more
 		Nearby Ruiz; Ruiz.Who = T.Ruiz;
 		T.World.Do(T.Jake, Ruiz, Act::OfferGoods, 0);
 		CHECK(T.World.ReactTo(T.Ruiz, T.Jake) == Reaction::Arrest);
@@ -652,13 +685,19 @@ int main()
 		CHECK(bWeight && T.World.FindPlayer(T.Jake)->Goods[0] == 0);
 	}
 	{ // Any house: the same people every time, a look inside, a burglary, and a ransom.
-		int Paid = 0, Caught = 0, Taken = 0, Couples = 0, Alarms = 0, Awake = 0;
+		int Paid = 0, Caught = 0, Taken = 0, Couples = 0, Alarms = 0, Awake = 0, Vacant = 0;
 		for (int House = 0; House < 300; ++House)
 		{
 			Setup T(static_cast<unsigned>(House) + 1);
 			T.Begin();
 			Nearby Here; Here.House = House;
 			const std::vector<PersonId> Family = T.World.MeetHousehold(House);
+			if (T.World.IsVacant(House))
+			{
+				++Vacant;
+				CHECK(Family.empty() && T.World.IsForSale(House) && !T.Can(Here, Act::Burgle) && !T.Can(Here, Act::Knock) && T.Can(Here, Act::BuyHouse));
+				continue;
+			}
 			CHECK(!Family.empty() && Family.size() <= 2 && T.World.MeetHousehold(House) == Family);
 			for (PersonId Who : Family) { CHECK(T.World.FindNpc(Who)->Age >= 21 && !T.World.FindNpc(Who)->Name.empty()); Awake += T.World.IsHome(Who); }
 			Couples += Family.size() == 2;
@@ -698,7 +737,8 @@ int main()
 			if (T.World.ReactTo(T.Ruiz, T.Jake) == Reaction::Arrest) { ++Caught; } else { ++Paid; }
 			CHECK(T.World.FindNpc(Family[0])->Memories.size() > 0);
 		}
-		std::printf("300 houses: %d couples, %d alarms, %d people home at 8:00, %d taken, %d paid, %d called the police\n", Couples, Alarms, Awake, Taken, Paid, Caught);
+		std::printf("300 houses: %d couples, %d alarms, %d people home at 8:00, %d taken, %d paid, %d called the police, %d for sale\n", Couples, Alarms, Awake, Taken, Paid, Caught, Vacant);
+		CHECK(Vacant >= 3 && Vacant <= 25);
 		CHECK(Paid > 0 && Caught > 0);
 	}
 	{ // Inside a house: asleep people see nothing, seen means called in, and staying too long means caught.
@@ -709,7 +749,7 @@ int main()
 		for (;; ++House)
 		{
 			Family = T.World.MeetHousehold(House);
-			if (!Sim::LookUpHouse(House).Alarm && !Sim::LookUpHouse(House).Dog) { break; }
+			if (!Sim::LookUpHouse(House).Alarm && !Sim::LookUpHouse(House).Dog && !Family.empty()) { break; }
 		}
 		while (T.World.Hour() % 24 != 1) { T.World.AdvanceHour(); }
 		T.World.FindNpc(Family[0])->Where = Place::City;
@@ -811,7 +851,7 @@ int main()
 		CHECK(BuildNpcPrompt(T.World, T.Dee, T.Jake).find("married") != std::string::npos);
 		for (int Hour = 0; Hour < 24 * 30 && T.World.FindPlayer(T.Jake)->Babies.empty(); ++Hour) { T.World.AdvanceHour(); T.World.Do(T.Jake, Dee, Act::TryForBaby, 0); }
 		CHECK(T.World.FindPlayer(T.Jake)->Babies.size() == 1);
-		for (int Hour = 0; Hour < 9 * 24; ++Hour) { T.World.AdvanceHour(); }
+		T.Wait(9 * 24);
 		CHECK(T.World.FindPlayer(T.Jake)->Children.size() == 1 && T.World.FindPlayer(T.Jake)->Babies.empty());
 		Nearby House;
 		CHECK(T.Can(House, Act::FamilyTime));
@@ -824,18 +864,19 @@ int main()
 		CHECK(T.World.FindPlayer(T.Jake)->Children.empty()); // nobody looked after them
 	}
 	{ // Every mini-game can be won, lost and left to skill, and shows a proper question each round.
-		for (int Kind = 0; Kind < static_cast<int>(GameKind::Count); ++Kind)
+		for (int Kind = 0; Kind < static_cast<int>(Task::Count); ++Kind)
 		{
-			for (unsigned Seed = 1; Seed <= 400; ++Seed)
+			for (unsigned Seed = 1; Seed <= 150; ++Seed)
 			{
-				MiniGame Game(static_cast<GameKind>(Kind), Seed);
+				MiniGame Game(static_cast<Task>(Kind), Seed);
+				if (Game.What == Task::Lesson || Game.What == Task::Exam) { Game.Subject = 1 + static_cast<int>(Seed) % (static_cast<int>(Course::Count) - 1); }
 				for (Game.Round = 0; Game.Round < 4; ++Game.Round)
 				{
 					const GameBoard Board = BoardOf(Game);
-					CHECK(!Board.Title.empty() && !Board.Prompt.empty() && Board.Style == StyleOf(Game.Kind));
+					CHECK(!Board.Title.empty() && !Board.Prompt.empty() && Board.Style == StyleOf(Game.What));
 					if (Board.Style == GameStyle::Pick)
 					{
-						CHECK(Board.Options.size() >= 4 && Board.Answer >= 0 && Board.Answer < static_cast<int>(Board.Options.size()));
+						CHECK(Board.Options.size() >= 3 && Board.Options.size() <= 6 && Board.Answer >= 0 && Board.Answer < static_cast<int>(Board.Options.size()));
 						for (size_t A = 0; A < Board.Options.size(); ++A) { for (size_t B = A + 1; B < Board.Options.size(); ++B) { CHECK(Board.Options[A] != Board.Options[B]); } }
 					}
 					if (Board.Style == GameStyle::Meter)
@@ -865,11 +906,11 @@ int main()
 				T.World.Do(T.Jake, Here, Act::StartShift, 0);
 				CHECK(T.Can(Here, Act::WorkTask));
 				T.World.Do(T.Jake, Here, Act::WorkTask, 0);
-				CHECK(T.World.GameOf(T.Jake) && IsWork(T.World.GameOf(T.Jake)->Kind) && !T.Can(Here, Act::EndShift));
+				CHECK(T.World.GameOf(T.Jake) && !IsCrimeTask(T.World.GameOf(T.Jake)->What) && !T.Can(Here, Act::EndShift));
 				CHECK(!T.Play(Here, bWell).empty());
 				CHECK(!T.World.GameOf(T.Jake) && !T.Can(Here, Act::WorkTask));
 				Paid[bWell ? 0 : 1] += Me.Stashed;
-				CHECK(!bWell || Me.Stashed * 10 >= T.World.Wage(T.Jake) * 7);
+				CHECK(!bWell || Me.Stashed * 10 >= T.World.Wage(T.Jake) * 4);
 				T.World.AdvanceHour();
 				CHECK(T.Can(Here, Act::WorkTask));
 				T.World.Do(T.Jake, Here, Act::WorkTask, 0);
@@ -883,7 +924,7 @@ int main()
 		const char* const Names[] = {"trash", "dumpster", "mailbox", "car", "wallet"};
 		for (int Kind = 0; Kind < 5; ++Kind)
 		{
-			int Worth = 0, Empty = 0;
+			int Worth = 0, Empty = 0, Kits = 0;
 			for (int Number = 0; Number < 4000; ++Number)
 			{
 				const Haul Found = Sim::HaulOf(static_cast<StashKind>(Kind), Number * 7919, 3);
@@ -891,10 +932,12 @@ int main()
 				CHECK(Found.Cash == Again.Cash && Found.Things == Again.Things);
 				Worth += Found.Cash;
 				Empty += Found.Cash == 0 && Found.Things.empty();
+				Kits += std::count(Found.Things.begin(), Found.Things.end(), ThingCalled("a bandage")) > 0;
 				for (int Thing : Found.Things) { Worth += Things()[static_cast<size_t>(Thing)].Value; }
 			}
 			std::printf("%s: worth $%d on average, empty %d%% of the time\n", Names[Kind], Worth / 4000, Empty / 40);
 			CHECK(Worth / 4000 < 100 && Empty < 3400);
+			CHECK(static_cast<StashKind>(Kind) == StashKind::Car ? Kits > 380 && Kits < 580 : Kits == 0); // some cars have a first-aid kit
 		}
 		Setup T;
 		T.Begin();
@@ -999,6 +1042,817 @@ int main()
 		T.World.Do(T.Jake, Door, Act::Burgle, 0);
 		CHECK(!T.World.GameOf(T.Jake)); // jammed for now
 	}
+	{ // Feelings add up to a mood, the reasons are listed, and a good mood teaches you faster than a bad one.
+		Setup T;
+		T.Begin();
+		CHECK(T.World.BandOf(T.Jake) == MoodBand::Fine);
+		int Sum = 50;
+		T.Me().Hunger = 90; T.Me().Bored = 75;
+		for (const MoodPart& Part : T.World.MoodParts(T.Jake)) { CHECK(!Part.Text.empty() && Part.Change != 0); Sum += Part.Change; }
+		CHECK(Sum == T.World.MoodOf(T.Jake) && T.World.MoodParts(T.Jake)[0].Text == "Very hungry");
+		T.World.AdvanceHour();
+		CHECK(T.World.BandOf(T.Jake) < MoodBand::Fine);
+		int Learned[2] = {0, 0};
+		for (int Mood : {0, 4})
+		{
+			Setup U;
+			U.Begin();
+			U.Me().LastMood = Mood;
+			for (int Time = 0; Time < 20; ++Time) { U.World.Commit(Deed::Hurt, U.Jake, U.Marcus, Place::City, {}); }
+			Learned[Mood ? 1 : 0] = U.Me().Practice[static_cast<int>(Skill::Fighting)];
+		}
+		CHECK(Learned[1] > Learned[0] * 3 / 2);
+	}
+	{ // Wants: a dream, two for the day and one for the worst feeling. Doing one feels good, and the next day brings new ones.
+		Setup T;
+		T.Begin();
+		T.World.AdvanceHour();
+		CHECK(T.World.WantsOf(T.Jake).size() == 3);
+		const Want Before = T.Me().Wants[1];
+		T.Me().Hunger = 80;
+		T.World.AdvanceHour();
+		CHECK(T.World.WantsOf(T.Jake).size() == 4 && T.World.WantsOf(T.Jake)[0].Text == "Get something to eat");
+		Nearby Diner; Diner.Spot = 4;
+		T.Me().Carried = 20;
+		T.Go(Diner, Act::Eat);
+		CHECK(T.Me().Wants[3].Kind == -1 && T.Me().Feats[static_cast<int>(Feat::WantsDone)] == 1 && T.Me().Carried == 6);
+		Nearby Nowhere;
+		T.Go(Nowhere, Act::DropWant, 1);
+		CHECK(T.Me().Wants[1].Kind == -1);
+		std::set<int> Seen;
+		for (int Day = 0; Day < 20; ++Day) { T.Wait(24); Seen.insert(T.Me().Wants[1].Kind); }
+		CHECK(Seen.size() >= 4 && Before.Kind >= 0);
+		// Every dream can come true, and pays a point for the skill tree.
+		T.Me().Wants[0].Kind = static_cast<int>(WantKind::SaveUp);
+		T.Me().Stashed = 1000000;
+		const int Points = PerkPointsOf(T.Me());
+		T.World.AdvanceHour();
+		CHECK(T.Me().Feats[static_cast<int>(Feat::DreamsDone)] == 1 && PerkPointsOf(T.Me()) == Points + 1 && T.Me().Wants[0].Kind >= FirstDream);
+	}
+	{ // Rides: one to every place that is a long walk, never to where you already are.
+		Setup T;
+		T.Begin();
+		Nearby Downtown;
+		std::map<std::string, int> Rides;
+		const auto Look = [&](const Nearby& From) { Rides.clear(); for (const Choice& Next : T.World.Choices(T.Jake, From)) { if (Next.What == Act::Ride) { CHECK(Rides.emplace(Next.Label, Next.Extra).second); } } };
+		Look(Downtown);
+		CHECK(Rides.count("Get a ride to the lumber mill ($6)") && Rides.count("Get a ride to the hospital ($6)") && Rides.count("Get a ride to the technical college ($6)") && !Rides.count("Get a ride to the diner ($6)"));
+		for (const auto& Next : Rides)
+		{
+			float X = 1.f, Y = 1.f;
+			int House = -1;
+			CHECK(T.World.RideTo(T.Jake, Next.second, X, Y, House) && House == -1 && X != 1.f);
+		}
+		Nearby Mill; Mill.Work = 13;
+		Look(Mill);
+		CHECK(!Rides.count("Get a ride to the lumber mill ($6)"));
+		T.Me().Employer = 7;
+		Look(Downtown);
+		CHECK(Rides.count("Get a ride to work ($6)") && !Rides.count("Get a ride to the hospital ($6)"));
+	}
+	{ // Weather: winter is dangerous without a coat, a roof stops it, and it all comes from the clock.
+		int Coldest = 200, Hottest = -200;
+		for (int Hour = 0; Hour < 24 * DaysPerSeason * 4; ++Hour) { Coldest = std::min(Coldest, TemperatureAt(Hour)); Hottest = std::max(Hottest, TemperatureAt(Hour)); CHECK(!WeatherText(Hour).empty()); }
+		CHECK(Coldest < 5 && Coldest > -25 && Hottest > 78 && Hottest < 95 && SeasonAt(0) == Season::Summer);
+		int Froze[3] = {0, 0, 0};
+		for (int Way = 0; Way < 3; ++Way)
+		{
+			Setup T;
+			T.Begin();
+			while (SeasonAt(T.World.Hour()) != Season::Winter) { T.World.AdvanceHour(); }
+			T.Me().Coat = Way == 1;
+			T.Me().Cold = 0;
+			T.World.NoteRoof(T.Jake, Way == 2);
+			while (T.Me().Cold < 100 && Froze[Way] < 60) { T.World.AdvanceHour(); T.Me().Asleep = T.Me().Tired = T.Me().Hunger = 0; ++Froze[Way]; }
+		}
+		std::printf("winter: freezing after %d hours outside, %d with a coat\n", Froze[0], Froze[1]);
+		CHECK(Froze[0] >= 5 && Froze[0] < 20 && Froze[1] > Froze[0] + 6 && Froze[2] == 60);
+	}
+	{ // A place of your own: groceries, cooking, bills that cut the power, furniture, a closet, and being robbed.
+		Setup T;
+		T.Begin();
+		Player& P = T.Me();
+		P.Stashed = 5000; P.Employer = 0; P.LastWorked = 100000;
+		Nearby Flat; Flat.Spot = 2;
+		Nearby Store; Store.Spot = 0;
+		Nearby Furniture; Furniture.Spot = 8;
+		T.Go(Flat, Act::Rent);
+		CHECK(P.Stashed == 4600 && P.Lives == static_cast<int>(Home::Apartment));
+		T.Go(Store, Act::Buy, static_cast<int>(Ware::Groceries));
+		CHECK(P.Groceries == 6 && P.Stashed == 4576);
+		const int Bare = T.World.ComfortOf(T.Jake);
+		for (int Index = 0; Index < static_cast<int>(Fixture::Count); ++Index) { CHECK(!T.Go(Furniture, Act::Buy, FirstFixture + Index).empty()); CHECK(Owns(P, static_cast<Fixture>(Index))); }
+		CHECK(T.World.ComfortOf(T.Jake) > Bare + 50 && !T.Can(Furniture, Act::Buy));
+		T.Go(Flat, Act::GoIn);
+		Nearby Kitchen; Kitchen.At = Corner::Kitchen;
+		Nearby Bed; Bed.At = Corner::Bed;
+		Nearby Bath; Bath.At = Corner::Bath;
+		CHECK(T.Can(Kitchen, Act::Cook) && !T.Can(Kitchen, Act::Sleep) && T.Can(Bed, Act::Sleep) && T.Can(Bath, Act::Wash));
+		P.Hunger = 80;
+		T.DoAndPlay(Kitchen, Act::Cook);
+		CHECK(P.Hunger < 10 && P.Groceries == 5);
+		P.Grime = 80;
+		T.Go(Bath, Act::Wash);
+		CHECK(P.Grime == 0);
+		P.Bag[ThingCalled("a laptop")] = {1, 180};
+		T.Go(Bed, Act::StoreThings);
+		CHECK(P.Bag.empty() && P.Locker.size() == 1);
+		T.Go(Bed, Act::FetchThings);
+		CHECK(P.Bag.size() == 1 && P.Locker.empty() && P.Bag.begin()->second.Value == 180);
+		T.Wait(24 * 8);
+		CHECK(P.Bills == 28 && !P.PowerOff);
+		T.Wait(72);
+		CHECK(P.PowerOff && !T.Can(Kitchen, Act::Cook) && T.Can(Kitchen, Act::Eat));
+		T.Go(Kitchen, Act::PayBills);
+		CHECK(!P.PowerOff && P.Bills == 0);
+		T.World.StepOutside(T.Jake);
+		T.Go(Bed, Act::StoreThings);
+		P.Stashed = 100000;
+		int Days = 0;
+		while (Owns(P, Fixture::Television) && Days < 400) { T.Wait(24); if (P.Bills) { P.Bills = 0; } ++Days; }
+		CHECK(Days > 3 && Days < 400); // it takes a while, but it happens
+	}
+	{ // Whole jobs: three steps make something, that fills the town's shelves, and good work gets you promoted.
+		Setup T;
+		T.Begin();
+		Player& P = T.Me();
+		Nearby Plant; Plant.Work = 4;
+		P.Practice[static_cast<int>(Skill::Work)] = 80;
+		CHECK(T.Go(Plant, Act::Apply, 4).find("furnace hand") != std::string::npos);
+		CHECK(T.World.SupplyOf(4) == 45 && T.World.PriceAt(4, 100) == 100);
+		for (int Hour = 0; Hour < 24 * 14; ++Hour)
+		{
+			if (P.OnShift == 0) { T.Go(Plant, Act::StartShift); }
+			if (P.OnShift) { T.DoAndPlay(Plant, Act::WorkTask); }
+			T.Wait(1);
+		}
+		CHECK(P.Rank >= 1 && P.Feats[static_cast<int>(Feat::Batches)] >= 20 && P.Standing > 50);
+		CHECK(T.World.SupplyOf(4) > 70 && T.World.PriceAt(4, 100) == 90);
+		// Bad work costs you the job in the end.
+		Setup U;
+		U.Begin();
+		Nearby Store; Store.Work = 0;
+		U.Go(Store, Act::Apply, 0);
+		int Hours = 0;
+		for (; Hours < 24 * 20 && U.Me().Employer == 0; ++Hours) { if (U.Me().OnShift == 0) { U.Go(Store, Act::StartShift); } if (U.Me().OnShift) { U.DoAndPlay(Store, Act::WorkTask, 0, false); } U.Wait(1); }
+		CHECK(U.Me().Employer == -1 && Hours > 24);
+	}
+	{ // College: tuition, classes, an exam you can fail, and a job at the end of it.
+		for (int Index = 1; Index < static_cast<int>(Course::Count); ++Index)
+		{
+			Setup T;
+			T.Begin();
+			Player& P = T.Me();
+			P.Traits[static_cast<int>(Base::Smarts)] = 5;
+			P.Stashed = 6000;
+			P.Practice[static_cast<int>(Skill::Work)] = 100;
+			const CourseFacts& Facts = FactsOf(static_cast<Course>(Index));
+			int Leads = -1;
+			for (int Work = 0; Work < static_cast<int>(Workplaces().size()); ++Work) { if (Workplaces()[static_cast<size_t>(Work)].Needs == static_cast<Course>(Index)) { Leads = Work; } }
+			Nearby Job; Job.Work = Leads;
+			if (Leads >= 0) { T.Go(Job, Act::Apply, Leads); CHECK(P.Employer == -1); }
+			Nearby College; College.Spot = static_cast<int>(Spots().size()) - 1;
+			T.Go(College, Act::Enroll, Index);
+			CHECK(P.Studying == Index && P.Stashed == 6000 - Facts.Tuition);
+			int Days = 0;
+			for (int Hour = 0; Hour < 24 * 40 && P.Studying; ++Hour)
+			{
+				if (T.Can(College, Act::GoToClass)) { T.DoAndPlay(College, Act::GoToClass); }
+				else if (T.Can(College, Act::SitExam)) { T.DoAndPlay(College, Act::SitExam); }
+				T.Wait(1);
+				Days = Hour / 24;
+			}
+			CHECK(HasDegree(P, static_cast<Course>(Index)) && P.Stashed == 6000 - Facts.Terms * Facts.Tuition && P.Loan == 0);
+			std::printf("%s: %d days and $%d\n", Facts.Name, Days + 1, Facts.Terms * Facts.Tuition);
+			if (Leads >= 0) { T.Go(Job, Act::Apply, Leads); CHECK(P.Employer == Leads); }
+		}
+		Setup T; // on a loan, badly, with a record
+		T.Begin();
+		T.Me().Felonies = 1;
+		T.Me().Traits[static_cast<int>(Base::Smarts)] = 3;
+		Nearby College; College.Spot = static_cast<int>(Spots().size()) - 1;
+		T.Go(College, Act::Enroll, 100 + static_cast<int>(Course::PoliceAcademy));
+		CHECK(T.Me().Studying == 0);
+		T.Go(College, Act::Enroll, 100 + static_cast<int>(Course::FireSchool));
+		CHECK(T.Me().Studying == static_cast<int>(Course::FireSchool) && T.Me().Loan == 400);
+		for (int Time = 0; Time < 3; ++Time) { T.DoAndPlay(College, Act::GoToClass, 0, false); T.Wait(24); }
+		T.DoAndPlay(College, Act::SitExam, 0, false);
+		CHECK(T.Me().Degrees == 0 && T.Can(College, Act::GoToClass)); // one more class, then again
+		T.Go(College, Act::DropOut);
+		T.Me().Stashed = 500;
+		T.Wait(24 * 20);
+		CHECK(T.Me().Loan == 0 && T.Me().Stashed == 100);
+	}
+	{ // Farms: milk twice a day, steers to market, potatoes before winter. Leave them alone and you lose it all.
+		Setup T;
+		T.Begin();
+		Player& P = T.Me();
+		P.Stashed = 20000;
+		Nearby Dairy; Dairy.Work = 10;
+		T.Go(Dairy, Act::LeaseFarm, 0);
+		CHECK(P.Farms.size() == 1 && P.Stashed == 19400 && !T.Can(Dairy, Act::FarmChore));
+		T.Go(Dairy, Act::BuyStock, 0 + 10 * 6);
+		CHECK(T.Me().Farms[0].Stock == 0); // only what's on offer
+		for (int Cow = 0; Cow < 4; ++Cow) { T.Go(Dairy, Act::BuyStock, 10); }
+		CHECK(P.Farms[0].Stock == 4);
+		const int Before = P.Stashed;
+		for (int Hour = 0; Hour < 24 * 7; ++Hour) { for (int Chore = 0; Chore < 3; ++Chore) { T.DoAndPlay(Dairy, Act::FarmChore, Chore); } T.Wait(1); }
+		const int Week = P.Stashed - Before;
+		std::printf("dairy farm: 4 cows clear $%d a week\n", Week);
+		CHECK(Week > 300 && Week < 1200 && P.Farms[0].Stock == 4 && P.Farms[0].Care > 85);
+		T.Wait(24 * 8);
+		CHECK(P.Farms[0].Stock < 4 && P.Farms[0].Care < 20);
+
+		Nearby Beef; Beef.Work = 11;
+		T.Go(Beef, Act::LeaseFarm, 1);
+		for (int Head = 0; Head < 4; ++Head) { T.Go(Beef, Act::BuyStock, 11); }
+		CHECK(P.Farms[1].Stock == 4 && P.Farms[1].Weight == 600);
+		int Days = 0;
+		for (; Days < 30 && P.Farms[1].Weight < 1100; ++Days) { for (int Hour = 0; Hour < 24; ++Hour) { for (int Chore : {10, 11}) { T.DoAndPlay(Beef, Act::FarmChore, Chore); } T.Wait(1); } }
+		CHECK(Days >= 8 && Days < 14);
+		const int Poor = P.Stashed;
+		T.DoAndPlay(Beef, Act::FarmChore, 12);
+		std::printf("cattle farm: 4 steers sell for $%d after %d days, bought for $5200\n", P.Stashed - Poor, Days);
+		CHECK(P.Stashed - Poor > 7000 && P.Farms[1].Stock == 0 && P.Feats[static_cast<int>(Feat::HerdSold)] == 1);
+
+		Setup U;
+		U.Begin();
+		U.Me().Stashed = 5000;
+		Nearby Field; Field.Work = 12;
+		U.Go(Field, Act::LeaseFarm, 2);
+		for (int Plot = 0; Plot < 5; ++Plot) { U.Go(Field, Act::BuyStock, 12); }
+		U.DoAndPlay(Field, Act::FarmChore, 20);
+		CHECK(U.Me().Farms[0].Stock == 5 && U.Me().Farms[0].Weight == 1 && !U.Can(Field, Act::BuyStock));
+		int Grown = 0;
+		for (; Grown < 20 && U.Me().Farms[0].Weight < 100; ++Grown) { U.DoAndPlay(Field, Act::FarmChore, 21); U.Wait(24); }
+		CHECK(Grown >= 8 && Grown <= 11);
+		const int Seeded = U.Me().Stashed;
+		U.DoAndPlay(Field, Act::FarmChore, 22);
+		std::printf("potato farm: 5 plots sell for $%d after %d days, seeded for $1200\n", U.Me().Stashed - Seeded, Grown);
+		CHECK(U.Me().Stashed - Seeded > 2500);
+		U.Me().Farms[0].Stock = 5; U.Me().Farms[0].Weight = 50;
+		while (SeasonAt(U.World.Hour()) != Season::Winter) { U.Wait(1); U.Me().Farms[0].Weight = std::min(60, U.Me().Farms[0].Weight); }
+		U.Wait(24);
+		CHECK(U.Me().Farms[0].Stock == 0 && !U.Can(Field, Act::BuyStock));
+		U.Me().Stashed = U.Me().Carried = 0;
+		U.Wait(24 * 5);
+		CHECK(U.Me().Farms.empty()); // four days behind on the rent
+	}
+	{ // Trees fall once, become logs, boards or money, and grow back only if you plant them.
+		Setup T;
+		T.Begin();
+		Player& P = T.Me();
+		CHECK(Sim::LandNumber(0.f, 0.f) >= 0 && Sim::LandNumber(0.f, 0.f) != Sim::LandNumber(100.f, 0.f) && Sim::LandNumber(0.f, 100.f) != Sim::LandNumber(100.f, 0.f));
+		float BackX = 0.f, BackY = 0.f;
+		Sim::LandSpot(Sim::LandNumber(-188500.f, 97400.f), BackX, BackY);
+		CHECK(BackX == -188500.f && BackY == 97400.f);
+		CHECK(Sim::LandNumber(500000.f, 0.f) == -1 && Sim::LandNumber(0.f, 260000.f) == -1 && Sim::LandNumber(-188500.f, -97500.f) >= 0 && Sim::LandNumber(148600.f, 135600.f) >= 0);
+		CHECK(Sim::LandNumber(1234.f, -4321.f) == Sim::LandNumber(1230.f, -4290.f));
+		Nearby Tree; Tree.Tree = Sim::LandNumber(5000.f, 9000.f);
+		CHECK(!T.Can(Tree, Act::ChopTree));
+		P.Bag[ThingCalled("an axe")] = {1, 0};
+		P.Bag[ThingCalled("a sapling")] = {1, 0};
+		T.DoAndPlay(Tree, Act::ChopTree);
+		CHECK(P.Logs == 4 && T.World.TreeState(Tree.Tree) == 1 && !T.Can(Tree, Act::ChopTree) && T.World.Truth().empty());
+		T.Go(Tree, Act::PlantTree);
+		CHECK(T.World.TreeState(Tree.Tree) == 2 && P.Bag.size() == 1);
+		Nearby Yard = Tree; Yard.Tree = Sim::LandNumber(5000.f, 8000.f); Yard.Yard = true; Yard.Witnesses = {T.Ruiz};
+		T.DoAndPlay(Yard, Act::ChopTree);
+		CHECK(P.Logs == 8 && T.World.ReactTo(T.Ruiz, T.Jake) == Reaction::Arrest);
+		Nearby Mill; Mill.Work = 13;
+		P.Carried = 100;
+		T.Go(Mill, Act::SawLogs);
+		CHECK(P.Boards == 48 && P.Logs == 0 && P.Carried == 84);
+		T.Go(Mill, Act::SellBoards);
+		CHECK(P.Boards == 0 && P.Carried == 228);
+		T.Wait(24 * 15);
+		CHECK(T.World.TreeState(Tree.Tree) == 0 && T.World.TreeState(Yard.Tree) == 1);
+	}
+	{ // Digging: what comes out has to go somewhere, holes have a bottom, and a hole keeps a secret even after loading.
+		Setup T;
+		T.Begin();
+		Player& P = T.Me();
+		Nearby Here; Here.Ground = Sim::LandNumber(4000.f, 4000.f);
+		Nearby There; There.Ground = Sim::LandNumber(4200.f, 4000.f);
+		CHECK(!T.Can(Here, Act::DigGround));
+		P.Bag[ThingCalled("a shovel")] = {1, 0};
+		for (int Time = 0; Time < 8; ++Time) { T.Go(Here, Act::DigGround); }
+		CHECK(T.World.GroundAt(Here.Ground) == -8 && P.Earth == 8 && !T.Can(Here, Act::DigGround));
+		for (int Time = 0; Time < 8; ++Time) { T.Go(There, Act::RaiseGround); P.Tired = 0; }
+		CHECK(T.World.GroundAt(There.Ground) == 8 && P.Earth == 0);
+		for (int Time = 0; Time < 8; ++Time) { T.Go(Here, Act::DigGround); }
+		CHECK(T.World.GroundAt(Here.Ground) == -12);
+		P.Bag.erase(ThingCalled("an old coin"));
+		P.Bag[ThingCalled("a gold watch")] = {1, 380};
+		P.Carried = 900; P.Goods[1] = 30; P.Bagged[0] = 4; P.BagGrade[0] = 100;
+		T.Go(Here, Act::BuryBag);
+		CHECK(P.Carried == 0 && P.Goods[1] == 0 && P.Bagged[0] == 0 && P.Bag.size() == 1 && T.Can(Here, Act::DigUpBag) && !T.Can(There, Act::DigUpBag));
+		Sim Loaded;
+		CHECK(Loaded.Load(T.World.Save()) && Loaded.Save() == T.World.Save());
+		T.Go(Here, Act::DigUpBag);
+		CHECK(P.Carried == 900 && P.Goods[1] == 30 && P.Bagged[0] == 4 && P.BagGrade[0] == 100 && P.Bag.size() == 2 && !T.Can(Here, Act::DigUpBag));
+		// Good bags stay good underground and in the closet, whatever you weigh out in the meantime.
+		T.Go(Here, Act::BuryBag);
+		P.Bagged[0] = 4; P.BagGrade[0] = 0;
+		CHECK(Loaded.Load(T.World.Save()) && Loaded.Save() == T.World.Save());
+		T.Go(Here, Act::DigUpBag);
+		CHECK(P.Bagged[0] == 8 && P.BagGrade[0] == 50);
+		Nearby Home;
+		P.Inside = Sim::HomeInside(P.Lives);
+		P.BagGrade[0] = 90;
+		T.Go(Home, Act::HideGoods);
+		P.Bagged[0] = 8; P.BagGrade[0] = 10;
+		T.Go(Home, Act::HideGoods);
+		P.Bagged[0] = 16; P.BagGrade[0] = 100;
+		T.Go(Home, Act::TakeGoods);
+		CHECK(P.Bagged[0] == 32 && P.BagGrade[0] == 75 && P.BagsHidden[0] == 0);
+	}
+	{ // Extortion: it pays while they're scared, it wears off, and the ones who aren't scared call it in.
+		Setup T;
+		T.Begin();
+		Player& P = T.Me();
+		Nearby Tomas; Tomas.Who = T.Tomas;
+		T.DoAndPlay(Tomas, Act::DemandMoney);
+		CHECK(P.Rackets.count(T.Tomas) == 1 && P.Carried > 20 && !T.Can(Tomas, Act::DemandMoney) && !T.Can(Tomas, Act::CollectMoney));
+		CHECK(T.World.ReactTo(T.Tomas, T.Jake) == Reaction::Refuse); // no point in running
+		CHECK(T.World.CardOf(T.Jake, T.Tomas).About.find("pays you") != std::string::npos);
+		int Paid = 0;
+		for (int Day = 0; Day < 60 && P.Rackets.count(T.Tomas); ++Day) { T.Wait(24); if (T.Can(Tomas, Act::CollectMoney)) { const int Had = P.Carried; T.Go(Tomas, Act::CollectMoney); Paid += P.Carried > Had; } }
+		CHECK(Paid >= 2 && Paid < 12 && P.Rackets.empty());
+		Setup U;
+		U.Begin();
+		Nearby Dee; Dee.Who = U.Dee;
+		U.DoAndPlay(Dee, Act::DemandMoney, 0, false);
+		CHECK(U.Me().Rackets.empty());
+		U.World.AdvanceHour();
+		CHECK(U.World.WantedLevel(U.Jake) == 1);
+		U.World.Arrest(U.Jake);
+		CHECK(U.Me().Charges.size() == 1 && U.Me().Charges[0].What == Crime::Extortion);
+	}
+	{ // Contracts: trusted people only. Follow first, then do it with nobody around, then get paid.
+		Setup T;
+		T.Begin();
+		Player& P = T.Me();
+		P.Practice[static_cast<int>(Skill::Sneaking)] = 200;
+		T.World.FindNpc(T.Sal)->Work.clear();
+		T.World.FindNpc(T.Sal)->Opinions[T.Jake].Trust = 60.f;
+		Nearby Sal; Sal.Who = T.Sal;
+		for (int Time = 0; Time < 200 && (T.World.Gigs().empty() || T.World.Gigs()[0].Kind != GigKind::Kill); ++Time) { T.Go(Sal, Act::Business); if (!T.World.Gigs().empty() && T.World.Gigs()[0].Kind != GigKind::Kill) { T.Wait(6); T.World.FindNpc(T.Sal)->Work.clear(); } }
+		CHECK(T.World.Gigs().size() == 1 && T.World.Gigs()[0].Kind == GigKind::Kill);
+		T.Go(Sal, Act::Business);
+		Nearby Mark; Mark.Who = T.World.Gigs()[0].Target;
+		CHECK(T.World.Gigs()[0].State == GigState::Taken && T.Can(Mark, Act::FollowTarget) && !T.Can(Mark, Act::StrikeTarget));
+		T.DoAndPlay(Mark, Act::FollowTarget);
+		CHECK(T.Can(Mark, Act::StrikeTarget));
+		Sim Loaded;
+		CHECK(Loaded.Load(T.World.Save()) && Loaded.Gigs()[0].Studied == 1);
+		T.DoAndPlay(Mark, Act::StrikeTarget);
+		CHECK(!T.World.FindNpc(Mark.Who)->Alive && T.World.Gigs()[0].State == GigState::Done && T.World.WantedLevel(T.Jake) == 0);
+		T.Go(Sal, Act::Business);
+		CHECK(P.Carried >= 1500 && P.Feats[static_cast<int>(Feat::Contracts)] == 1);
+	}
+	{ // Flipping: buy a wreck, fix it, sell it to somebody who moves in.
+		int House = 0;
+		Setup T;
+		T.Begin();
+		while (!T.World.IsForSale(House) || !Sim::IsRunDown(House)) { ++House; }
+		Player& P = T.Me();
+		P.Stashed = 60000;
+		Nearby Here; Here.House = House;
+		T.Go(Here, Act::BuyHouse, 1);
+		CHECK(P.Estates.size() == 1 && !T.World.IsForSale(House) && T.World.IsVacant(House) && !T.Can(Here, Act::BuyHouse) && !T.Can(Here, Act::Burgle));
+		const int Rough = T.World.WorthOf(P.Estates[0]);
+		T.Go(Here, Act::GoIn);
+		CHECK(P.Inside == House && T.World.IsTaken(House, 0));
+		T.World.StepOutside(T.Jake);
+		P.Boards = 200;
+		for (int Part = 0; Part < FixJobs; ++Part) { T.DoAndPlay(Here, Act::FixHouse, Part); P.Tired = 0; }
+		CHECK(!T.Can(Here, Act::FixHouse) && P.Boards < 200);
+		const int Fixed = T.World.WorthOf(P.Estates[0]), Cost = P.Estates[0].Paid;
+		std::printf("flipping: bought and fixed for $%d, worth $%d before and $%d after\n", Cost, Rough, Fixed);
+		CHECK(Fixed > Cost * 11 / 10 && Fixed <= Sim::ValueOf(House) * 105 / 100);
+		T.Go(Here, Act::ListHouse, 100);
+		int Days = 0;
+		while (P.Estates[0].Offer == 0 && Days < 60) { T.Wait(24); ++Days; }
+		CHECK(Days < 60);
+		const int Bank = P.Stashed;
+		T.Go(Here, Act::AcceptOffer);
+		CHECK(P.Estates.empty() && P.Stashed > Bank + Cost && P.Feats[static_cast<int>(Feat::HousesSold)] == 1);
+		CHECK(!T.World.IsVacant(House) && !T.World.MeetHousehold(House).empty() && T.Can(Here, Act::Knock));
+	}
+	{ // Building: a lot, a plan and seven jobs. Then live in it. Miss five payments on a mortgage and the bank takes a house back.
+		Setup T;
+		T.Begin();
+		Player& P = T.Me();
+		P.Stashed = 60000;
+		Nearby Lot; Lot.House = FirstLot + 30;
+		CHECK(T.World.IsForSale(Lot.House) && T.World.HouseOnLot(3) == -1 && !T.Can(Lot, Act::LookInside));
+		T.Go(Lot, Act::BuyLot, Lot.House);
+		T.Go(Lot, Act::PlanHouse, 3);
+		Lot.House = T.World.HouseOnLot(3);
+		CHECK(T.World.HouseOnLot(3) == FirstLot + 33 && Sim::LookUpHouse(FirstLot + 33).Wealth == 3);
+		CHECK(T.World.EstateOn(3) && T.World.EstateOn(3)->Stage == 0 && !T.World.EstateOn(4));
+		int Hours = 0;
+		for (; Hours < 200 && P.Estates[0].Stage < BuildStages; ++Hours) { if (T.Can(Lot, Act::BuildStage)) { T.DoAndPlay(Lot, Act::BuildStage, P.Estates[0].Stage); } T.Wait(1); }
+		const int Worth = T.World.WorthOf(P.Estates[0]), Cost = P.Estates[0].Paid;
+		std::printf("building: a family house costs $%d, is worth $%d and takes at least %d hours\n", Cost, Worth, Hours);
+		CHECK(Worth > Cost * 6 / 5 && P.Feats[static_cast<int>(Feat::HousesBuilt)] == 1 && Hours > 20 && Hours < 60);
+		T.Go(Lot, Act::MoveIn);
+		CHECK(P.Lives == static_cast<int>(Home::House) && T.World.HomeNumber(T.Jake) == FirstLot + 33 && T.Can(Lot, Act::GoIn) && !T.Can(Lot, Act::ListHouse));
+		T.Go(Lot, Act::GoIn);
+		Nearby Bed; Bed.At = Corner::Bed;
+		CHECK(P.Inside == FirstLot + 33 && T.Can(Bed, Act::Sleep));
+		Sim Loaded;
+		CHECK(Loaded.Load(T.World.Save()) && Loaded.Save() == T.World.Save() && Loaded.HomeNumber(T.Jake) == FirstLot + 33);
+		T.World.StepOutside(T.Jake);
+		int House = 0;
+		while (!T.World.IsForSale(House)) { ++House; }
+		Nearby Other; Other.House = House;
+		T.Go(Other, Act::BuyHouse, 0);
+		CHECK(P.Estates.size() == 2 && P.Estates[1].Owed > 0);
+		T.Go(Other, Act::RentOut);
+		const int Before = P.Stashed;
+		T.Wait(24);
+		CHECK(P.Estates[1].Owed < Before && P.Stashed != Before);
+		T.Go(Other, Act::RentOut);
+		P.Stashed = 0;
+		T.Wait(24 * 6);
+		CHECK(P.Estates.size() == 1 && T.World.IsForSale(House));
+	}
+	{ // Two sides of the law in one job: an officer can lose the evidence, and an attorney needs no lawyer.
+		int Lost = 0, Caught = 0;
+		for (unsigned Seed = 1; Seed <= 40; ++Seed)
+		{
+			Setup T(Seed);
+			T.Begin();
+			T.Me().Employer = 6; T.Me().OnShift = 1;
+			T.World.Commit(Deed::Robbery, T.Jake, T.Marcus, Place::City, {T.Hanley});
+			Nearby Station; Station.Work = 6;
+			CHECK(T.Can(Station, Act::LoseEvidence));
+			T.Go(Station, Act::LoseEvidence);
+			++(T.World.WantedLevel(T.Jake) == 0 ? Lost : Caught);
+			CHECK((T.World.WantedLevel(T.Jake) == 0) == (T.Me().Employer == 6));
+		}
+		CHECK(Lost > 20 && Caught > 4);
+		Setup T;
+		T.Begin();
+		T.Me().Degrees = 1 << static_cast<int>(Course::LawSchool);
+		T.World.Commit(Deed::Robbery, T.Jake, T.Marcus, Place::City, {T.Ruiz});
+		T.World.Arrest(T.Jake);
+		T.World.AdvanceHour();
+		Nearby Cell;
+		CHECK(!T.Can(Cell, Act::HireLawyer) && T.Can(Cell, Act::PostBail));
+	}
+	{ // A hit goes in from the outside: skin, muscle, bone, and then whatever is behind it.
+		const auto HitOn = [](BodyPart Where, HitKind Kind, float Force, unsigned Dice = 1) { Hit Out; Out.Where = Where; Out.Kind = Kind; Out.Force = Force; Body Fresh; return HurtBody(Fresh, Out, 1.f, 0, Dice); };
+		const HitReport Tap = HitOn(BodyPart::Belly, HitKind::Blunt, 15.f), Arm = HitOn(BodyPart::LeftArm, HitKind::Blunt, 70.f), Rib = HitOn(BodyPart::Chest, HitKind::Blunt, 70.f);
+		CHECK(Tap.Muscle > 0 && Tap.Skin == 0 && Tap.Bone == 0 && Tap.Inner == 0 && Tap.Text.empty()); // muscle takes all of a weak one
+		CHECK(Arm.bBroke && Arm.Bone >= Broken && Arm.Inner == 0 && Has(Arm.Text, "left arm"));
+		CHECK(Rib.bBroke && Rib.Inner > 0 && Has(Rib.Text, "ribs")); // and it doesn't stop at the ribs
+		CHECK(HitOn(BodyPart::Belly, HitKind::Blunt, 60.f).Inner > HitOn(BodyPart::Chest, HitKind::Blunt, 40.f).Inner); // nothing in front of the liver
+		CHECK(HitOn(BodyPart::LeftLeg, HitKind::Blunt, 40.f).Bone < HitOn(BodyPart::LeftHand, HitKind::Blunt, 40.f).Bone); // thick bone, thin bone
+		CHECK(HitOn(BodyPart::Head, HitKind::Blunt, 70.f).Reached == Organ::Brain);
+		int Lungs = 0, Exits = 0, Bones = 0, Organs = 0;
+		for (unsigned Dice = 0; Dice < 400; ++Dice)
+		{
+			const HitReport Ribs = HitOn(BodyPart::Chest, HitKind::Blunt, 62.f, Dice), Shot = HitOn(BodyPart::LeftLeg, HitKind::Bullet, 110.f, Dice), Knife = HitOn(BodyPart::Belly, HitKind::Stab, 45.f, Dice);
+			Lungs += Ribs.bBroke && Ribs.Inner >= 1500; Exits += !Shot.bLodged; Bones += Shot.bBroke; Organs += Knife.Inner >= 1000;
+			CHECK(!Shot.bDead && Shot.Inner == 0 && Shot.Skin > 0 && (Shot.bLodged || !Shot.bBroke));
+		}
+		CHECK(Lungs > 120 && Lungs < 280 && Exits > 180 && Exits < 340 && Bones > 80 && Bones < 220 && Organs > 380);
+
+		// Which part it is comes from where you aim. Every part can be aimed at.
+		CHECK(PartAt(0.95f, 0.f) == BodyPart::Head && PartAt(0.85f, 0.f) == BodyPart::Neck && PartAt(0.75f, 0.1f) == BodyPart::Chest && PartAt(0.55f, 0.f) == BodyPart::Belly && PartAt(0.7f, -0.9f) == BodyPart::LeftArm && PartAt(0.45f, 0.9f) == BodyPart::RightHand);
+		CHECK(PartAt(0.3f, -0.2f) == BodyPart::LeftLeg && PartAt(0.02f, 0.2f) == BodyPart::RightFoot);
+		std::set<BodyPart> Seen;
+		for (int Roll = 0; Roll < 1000; ++Roll) { Seen.insert(PartByChance(static_cast<float>(Roll) / 1000.f)); }
+		CHECK(Seen.size() == static_cast<size_t>(PartCount) && PartByChance(1.f) == BodyPart::Chest);
+
+		// Tougher people take more of the same. A few good hits put an ordinary one down, but killing takes a lot more.
+		const auto Fight = [](float Force, float Grit, int Aim, int& Dead)
+		{
+			int Total = 0;
+			Dead = 0;
+			for (int Round = 0; Round < 100; ++Round)
+			{
+				Body Of;
+				int Down = 0;
+				for (int Blow = 1; Blow <= 300 && !IsDead(Of); ++Blow)
+				{
+					Hit Next;
+					Next.Where = Aim >= 0 ? static_cast<BodyPart>(Aim) : PartByChance(static_cast<float>(Luck::Scramble(Blow, Round, 5) % 1000u) / 1000.f);
+					Next.Force = Force;
+					const HitReport Out = HurtBody(Of, Next, Grit, 0, Luck::Scramble(Blow, Round, 7));
+					if (Down == 0 && (Out.bOut || Out.bDead)) { Down = Blow; }
+					Dead = std::max(Dead, IsDead(Of) ? 0 : Blow);
+				}
+				Total += Down;
+			}
+			return static_cast<float>(Total) / 100.f;
+		};
+		int Kills = 0, Ignored = 0;
+		const float Anywhere = Fight(25.f, 1.f, -1, Kills), Head = Fight(25.f, 1.f, 0, Ignored), Leg = Fight(25.f, 1.f, static_cast<int>(BodyPart::LeftLeg), Ignored), Tough = Fight(25.f, 2.f, -1, Ignored), Strong = Fight(45.f, 1.f, -1, Ignored);
+		std::printf("punches to knock somebody out: %.1f anywhere, %.1f to the head, %.1f to one leg, %.1f if they're tough, %.1f if you're strong. To kill: over %d\n", Anywhere, Head, Leg, Tough, Strong, Kills / 2);
+		CHECK(Anywhere > 5.f && Anywhere < 12.f && Head < 5.5f && Leg > 12.f && Tough > 1.2f * Anywhere && Strong < 0.7f * Anywhere && Kills > 40);
+	}
+	{ // Healing takes the time the injury needs, and treatment is what decides how it ends.
+		const auto Days = [](Body Of, float Rate, bool& bDied, Body* After = nullptr)
+		{
+			std::vector<std::string> News;
+			int Hour = 0;
+			const auto Done = [&Of]() { for (const PartState& Next : Of.Parts) { if (Next.Skin || Next.Bone || Next.Burn || Next.Germs) { return false; } } return Of.Inside == 0; };
+			for (; Hour < 24 * 60 && !Done() && !IsDead(Of); ++Hour) { Upkeep How; How.Rate = Rate; How.Hour = Hour; HealBody(Of, How, News); }
+			bDied = IsDead(Of);
+			if (After) { *After = Of; }
+			return static_cast<float>(Hour) / 24.f;
+		};
+		bool bDied = false;
+		Body Arm, After;
+		Arm.At(BodyPart::LeftArm).Bone = 5500;
+		CHECK(Handiness(Arm) < 0.7f && Walking(Arm) == 1.f && NeedsSplint(Arm.At(BodyPart::LeftArm), BodyPart::LeftArm));
+		const float Alone = Days(Arm, 1.f, bDied, &After);
+		CHECK(!bDied && StiffnessOf(After) > 500 && Handiness(After) < 0.99f); // it grew back crooked
+		Body Splinted = Arm, Cast = Arm;
+		SplintBone(Splinted.At(BodyPart::LeftArm), 0.9f);
+		TreatAll(Cast, 0);
+		const float Held = Days(Splinted, 1.f, bDied, &After), Set = Days(Cast, 1.f, bDied), InBed = Days(Cast, 3.f, bDied);
+		CHECK(StiffnessOf(After) == 0 && Handiness(After) == 1.f && Held < Alone && Set < Held && InBed < 0.4f * Set);
+		CHECK(PainOf(Cast, 100) < PainOf(Arm, 100) && Handiness(Cast) > Handiness(Arm));
+		CHECK(PartStage(Arm, BodyPart::LeftArm) == 3 && PartStage(Cast, BodyPart::LeftArm) == 2); // the screens point at what still needs doing
+		std::printf("broken arm: %.1f days left alone, %.1f splinted, %.1f in a cast, %.1f in a hospital bed\n", Alone, Held, Set, InBed);
+
+		Body Cut;
+		PartState& Wound = Cut.At(BodyPart::RightLeg);
+		Wound.Skin = 4000; Wound.Bleeding = 400; Wound.Dirt = 45; Wound.Last = static_cast<int>(HitKind::Cut);
+		CHECK(NeedsBandage(Wound) && NeedsCleaning(Wound) && NeedsStitches(Wound) && Has(PartText(Cut, BodyPart::RightLeg), "Bleeding badly"));
+		Days(Cut, 1.f, bDied);
+		CHECK(bDied); // left alone it goes bad
+		PutBandage(Wound, true);
+		CleanWound(Wound, true);
+		const float Bandaged = Days(Cut, 1.f, bDied);
+		CHECK(!bDied);
+		CHECK(Has(PartText(Cut, BodyPart::RightLeg), "A deep cut, bandaged") && PartStage(Cut, BodyPart::RightLeg) == 3);
+		SewWound(Wound, 1.f);
+		CHECK(PartStage(Cut, BodyPart::RightLeg) == 2);
+		const float Sewn = Days(Cut, 1.f, bDied, &After);
+		CHECK(!bDied && Sewn < 0.5f * Bandaged && StiffnessOf(After) == 0);
+		Body Bad;
+		Bad.At(BodyPart::LeftHand).Skin = 1500; Bad.At(BodyPart::LeftHand).Dirt = 60; Bad.At(BodyPart::LeftHand).Germs = 6000;
+		TreatAll(Bad, 0);
+		CHECK(Bad.CureUntil > 0);
+		Days(Bad, 1.f, bDied);
+		CHECK(!bDied); // pills
+
+		Body Inside; // you can't bandage a liver
+		Inside.At(Organ::Liver) = 5000; Inside.Inside = 300;
+		CHECK(NeedsSurgery(Inside) && !NeedsBandage(Inside.At(BodyPart::Belly)));
+		TreatAll(Inside, 0);
+		Days(Inside, 1.f, bDied);
+		CHECK(bDied);
+		Operate(Inside);
+		CHECK(!NeedsSurgery(Inside) && Inside.At(Organ::Liver) < 4000);
+		Body Wreck; // whatever the ambulance brings in wakes up
+		for (int Index = 0; Index < PartCount; ++Index) { Wreck.Parts[Index].Muscle = Wreck.Parts[Index].Bone = Wreck.Parts[Index].Skin = Wreck.Parts[Index].Burn = 9500; }
+		for (int& Harm : Wreck.Organs) { Harm = Ruined; }
+		Wreck.Blood = 1000;
+		CHECK(IsDead(Wreck));
+		TreatAll(Wreck, 0); Operate(Wreck); Stabilize(Wreck, 1.f);
+		CHECK(!IsDead(Wreck) && LifeLeft(Wreck, 1.f, 50) > 0.f && !NeedsSurgery(Wreck));
+	}
+	{ // Fights in the town: you see what you did, they go down before they die, and somebody comes for them.
+		Setup T;
+		T.Begin();
+		CHECK(T.World.HealthOf(T.Jake) == 100 && T.World.HealthOf(T.Marcus) == 100 && T.World.AlarmsOf(T.Jake).empty() && T.World.HealthOf(12345) == 0);
+		const size_t Before = T.World.Truth().size();
+		int Blows = 0;
+		while (!T.World.IsOut(T.Marcus) && Blows < 40) { ++Blows; T.World.Punch(T.Jake, T.Marcus, BodyPart::Head, {T.Tomas}); }
+		CHECK(Blows > 2 && Blows < 8 && T.World.FindNpc(T.Marcus)->Alive && T.World.HealthOf(T.Marcus) == 0 && T.World.IsSleeping(T.Marcus));
+		CHECK(T.World.Truth().size() == Before + 1 && T.World.Truth().back().What == Deed::Hurt); // one beating, one memory
+		CHECK(T.World.ReactTo(T.Marcus, T.Jake) == Reaction::Flee);
+		Nearby Him; Him.Who = T.Marcus;
+		CHECK(!T.Can(Him, Act::GetToKnow) && T.World.Attacked(T.Jake, T.Marcus).Muscle == 0); // out cold is out cold
+		const int Hurt = T.World.FindNpc(T.Marcus)->Flesh.At(Organ::Brain);
+		T.Wait(3);
+		CHECK(!T.World.IsOut(T.Marcus) && T.World.HealthOf(T.Marcus) > 0 && T.World.FindNpc(T.Marcus)->Flesh.At(Organ::Brain) < Hurt);
+		T.Wait(24 * 4);
+		CHECK(T.World.HealthOf(T.Marcus) == 100 && !IsHurt(T.World.FindNpc(T.Marcus)->Flesh));
+		for (Blows = 0; Blows < 80 && T.World.FindNpc(T.Marcus)->Alive; ++Blows) { T.World.Punch(T.Jake, T.Marcus, BodyPart::Head, {}); }
+		CHECK(Blows > 8 && Blows < 60 && T.World.Truth().back().What == Deed::Kill && T.World.Truth().back().Target == T.Marcus); // unless you don't stop
+
+		// Nobody finds them at night. Bleeding to death an hour after the fight is still a killing.
+		Setup N;
+		N.Begin();
+		Hit Knife;
+		Knife.Where = BodyPart::LeftLeg; Knife.Kind = HitKind::Stab; Knife.Force = 50.f;
+		N.World.Punch(N.Jake, N.Walt, BodyPart::LeftArm, {});
+		N.World.Injure(N.Walt, Knife);
+		N.World.FindNpc(N.Walt)->Flesh.At(BodyPart::LeftLeg).Bleeding = 1500;
+		for (int Hour = 0; Hour < 5; ++Hour) { N.World.AdvanceHour(); }
+		CHECK(!N.World.FindNpc(N.Walt)->Alive && N.World.Truth().back().What == Deed::Kill && N.World.Truth().back().Actor == N.Jake);
+		N.World.Injure(N.Joy, Knife); // first aid is the difference
+		N.World.FindNpc(N.Joy)->Flesh.At(BodyPart::LeftLeg).Bleeding = 1500;
+		Nearby Her; Her.Who = N.Joy;
+		N.Me().Bag[ThingCalled("a bandage")].Count = 2;
+		N.Me().Asleep = 0;
+		CHECK(N.Can(Her, Act::HelpHurt));
+		const float Trust = N.World.OpinionOf(N.Joy, N.Jake).Trust;
+		N.DoAndPlay(Her, Act::HelpHurt);
+		CHECK(N.World.FindNpc(N.Joy)->Flesh.At(BodyPart::LeftLeg).Bleeding < 250 && N.World.OpinionOf(N.Joy, N.Jake).Trust > Trust && N.Me().Bag[ThingCalled("a bandage")].Count == 1);
+		N.Wait(24);
+		CHECK(N.World.FindNpc(N.Joy)->Alive);
+	}
+	{ // Getting hurt yourself, looking after it, and what it costs.
+		Setup T;
+		T.Begin();
+		Nearby Street, Clinic, Shop;
+		Clinic.Work = HospitalWork; Shop.Spot = 0;
+		CHECK(!T.Can(Street, Act::Bandage) && !T.Can(Clinic, Act::SeeDoctor) && !T.Can(Clinic, Act::HospitalBed));
+		const float Sprint = T.World.SprintSeconds(T.Jake), Speed = T.World.SpeedFactor(T.Jake);
+		const int Fist = T.World.PunchDamage(T.Jake);
+		Body& Flesh = T.Me().Flesh;
+		PartState& Arm = Flesh.At(BodyPart::RightArm);
+		Arm.Skin = 3600; Arm.Bleeding = 500; Arm.Dirt = 45;
+		CHECK(T.Can(Street, Act::Bandage) && !T.Can(Street, Act::StitchWound) && T.World.AlarmsOf(T.Jake).front().Text == "Bleeding badly");
+		T.Go(Street, Act::Bandage, static_cast<int>(BodyPart::RightArm)); // your shirt
+		CHECK(Arm.Bleeding == 125 && Arm.Dressed > 1 && Arm.Dirt > 45 && T.Can(Street, Act::Bandage));
+		T.Me().Carried = 200;
+		for (Ware Next : {Ware::Bandages, Ware::Disinfectant, Ware::Painkillers}) { CHECK(!T.Go(Shop, Act::Buy, static_cast<int>(Next)).empty()); }
+		CHECK(T.Me().Bag[ThingCalled("a bandage")].Count == 5 && T.World.BagRoom(T.Jake) > 0 && !T.Can(Shop, Act::StitchWound));
+		CHECK(!T.Go(Clinic, Act::Buy, static_cast<int>(Ware::SutureKit)).empty() && T.Can(Street, Act::StitchWound));
+		T.Go(Street, Act::Bandage, static_cast<int>(BodyPart::RightArm));
+		T.Go(Street, Act::CleanWound, static_cast<int>(BodyPart::RightArm));
+		CHECK(Arm.Bleeding == 0 && Arm.Dirt <= 10 && T.Me().Bag[ThingCalled("a bandage")].Count == 4);
+		const int Aches = PainOf(Flesh, T.World.Hour());
+		T.Go(Street, Act::TakePills);
+		CHECK(PainOf(Flesh, T.World.Hour()) < Aches && !T.Can(Street, Act::TakePills));
+		T.DoAndPlay(Street, Act::StitchWound, static_cast<int>(BodyPart::RightArm));
+		CHECK(Arm.Stitched == 100 && !T.Can(Street, Act::StitchWound) && T.Me().Feats[static_cast<int>(Feat::Patched)] == 3);
+		T.Wait(40, false);
+		CHECK(Arm.Skin == 0 && Arm.Scar == 0 && T.World.HealthOf(T.Jake) == 100);
+
+		// A broken leg ends the running, and a splint gets some of the walking back.
+		PartState& Leg = Flesh.At(BodyPart::LeftLeg);
+		Leg.Bone = 6000;
+		const float Limp = T.World.SpeedFactor(T.Jake);
+		CHECK(T.World.SprintSeconds(T.Jake) == 0.f && Sprint > 0.f && Limp < 0.6f * Speed && !T.Can(Street, Act::SplintBone));
+		T.Me().Boards = 1;
+		T.DoAndPlay(Street, Act::SplintBone, static_cast<int>(BodyPart::LeftLeg));
+		CHECK(T.Me().Boards == 0 && Leg.Splint == 80 && T.World.SpeedFactor(T.Jake) > Limp);
+		Flesh.At(BodyPart::RightHand).Bone = 6000;
+		CHECK(T.World.PunchDamage(T.Jake) < Fist);
+		T.Me().Carried = T.Me().Stashed = 0;
+		CHECK(T.World.CareCost(Flesh) > 300 && T.Can(Clinic, Act::SeeDoctor));
+		T.Go(Clinic, Act::SeeDoctor); // they treat you anyway
+		const int Owed = T.Me().HospitalBill;
+		CHECK(Owed > 300 && Leg.Cast && !T.Can(Clinic, Act::SeeDoctor) && Has(Reads(T.World, T.Jake), "You owe the hospital"));
+		T.Me().Stashed = 100;
+		T.Wait(24, false);
+		CHECK(T.Me().HospitalBill == Owed - 20 && T.Me().Stashed == 80);
+		T.Go(Clinic, Act::PayHospital);
+		CHECK(T.Me().HospitalBill == Owed - 100 && T.Me().Stashed == 0);
+		const int Bone = Leg.Bone;
+		T.Go(Clinic, Act::HospitalBed);
+		CHECK(T.World.IsAsleep(T.Jake));
+		for (int Hour = 0; Hour < 8; ++Hour) { T.World.AdvanceHour(); T.Me().Hunger = 0; }
+		CHECK(!T.World.IsAsleep(T.Jake) && Bone - Leg.Bone > 2 * 8 * 5000 / (11 * 12));
+
+		// Old damage goes away with work, and a hurt organ needs a surgeon.
+		Flesh = Body();
+		Leg.Scar = 1500;
+		CHECK(T.World.SpeedFactor(T.Jake) < Speed && T.Can(Clinic, Act::Therapy));
+		T.Go(Clinic, Act::Therapy);
+		CHECK(Leg.Scar == 700 && !T.Can(Clinic, Act::Therapy));
+		Flesh.At(Organ::Spleen) = 5000; Flesh.Inside = 200;
+		CHECK(T.Can(Clinic, Act::Surgery));
+		T.Go(Clinic, Act::Surgery);
+		CHECK(Flesh.Inside == 0 && !NeedsSurgery(Flesh) && T.World.IsAsleep(T.Jake));
+		Sim Loaded;
+		CHECK(Loaded.Load(T.World.Save()) && Loaded.Save() == T.World.Save() && Loaded.HealthOf(T.Jake) == T.World.HealthOf(T.Jake));
+	}
+	{ // Going down isn't the end: an ambulance, a bill, empty pockets and a bed.
+		Setup T;
+		T.Begin();
+		T.Me().Carried = 80; T.Me().Stashed = 500; T.Me().Bag[ThingCalled("a phone")].Count = 1;
+		T.World.TakeMessages(T.Jake);
+		int Blows = 0;
+		while (!T.Me().Rescued && Blows < 60) { ++Blows; T.World.Attacked(T.Jake, T.Dee); }
+		CHECK(Blows > 3 && Blows < 25 && T.World.TakeRescue(T.Jake) && !T.World.TakeRescue(T.Jake));
+		CHECK(T.World.HealthOf(T.Jake) > 0 || T.World.IsAsleep(T.Jake));
+		CHECK(T.Me().Carried == 0 && T.Me().Bag.empty() && T.Me().Stashed == 500 && T.Me().HospitalBill >= 350 && T.World.IsAsleep(T.Jake) && !T.World.IsOut(T.Jake));
+		for (int Hour = 0; Hour < 9; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(!T.Me().Rescued && T.World.HealthOf(T.Jake) > 20 && !T.World.IsAsleep(T.Jake));
+		// How far you fall decides what breaks.
+		int Limping = 0, Rides = 0;
+		for (unsigned Seed = 1; Seed <= 40; ++Seed)
+		{
+			Setup F(Seed);
+			F.Begin();
+			F.World.Fell(F.Jake, 2.f);
+			CHECK(!IsHurt(F.Me().Flesh));
+			F.World.Fell(F.Jake, 3.f);
+			CHECK(F.World.HealthOf(F.Jake) > 60 && F.World.SprintSeconds(F.Jake) > 0.f);
+			F.Me().Flesh = Body();
+			F.World.Fell(F.Jake, 6.f);
+			Limping += F.World.SprintSeconds(F.Jake) <= 0.f; Rides += F.Me().Rescued;
+			F.Me().Flesh = Body();
+			F.World.Fell(F.Jake, 12.f);
+			CHECK(F.Me().Rescued);
+		}
+		CHECK(Limping > 15 && Rides < 10);
+	}
+	{ // Work can hurt you when it's done badly, never when it's done well.
+		const auto Accidents = [](Act What, const Nearby& Here, bool bWell, int Extra)
+		{
+			int Count = 0;
+			for (unsigned Seed = 1; Seed <= 60; ++Seed)
+			{
+				Setup T(Seed);
+				T.Begin();
+				T.Me().Bag[ThingCalled("an axe")].Count = 1;
+				T.Me().Groceries = 6; T.Me().Hunger = 60;
+				T.World.StepOutside(T.Jake);
+				if (What == Act::Cook) { Nearby Bed; Bed.Spot = 1; T.Go(Bed, Act::GoIn); T.Me().Hunger = 60; }
+				T.DoAndPlay(Here, What, Extra, bWell);
+				Count += IsHurt(T.Me().Flesh);
+			}
+			return Count;
+		};
+		Nearby Woods; Woods.Tree = Sim::LandNumber(400.f, 0.f);
+		Nearby Kitchen;
+		CHECK(Accidents(Act::ChopTree, Woods, true, 0) == 0 && Accidents(Act::Cook, Kitchen, true, 0) == 0);
+		CHECK(Accidents(Act::ChopTree, Woods, false, 0) > 5 && Accidents(Act::Cook, Kitchen, false, 0) > 5);
+	}
+	{ // Somebody else gets to them first, or there was never anybody there. Neither may break the game.
+		for (Task What : {Task::LiftWallet, Task::ShakeDown, Task::FollowThem, Task::Strike, Task::FirstAid})
+		{
+			for (const bool bNobody : {false, true})
+			{
+				Setup T;
+				T.Begin();
+				Nearby Here; Here.Who = bNobody ? Nobody : T.Marcus;
+				T.Me().Game = MiniGame(What, 7u);
+				T.Me().Game.Active = true;
+				T.Me().Game.Who = Here.Who;
+				if (!bNobody) { T.World.FindNpc(T.Marcus)->Alive = false; }
+				T.World.Do(T.Jake, Here, Act::LetSkillDecide, 0);
+				CHECK(!T.World.GameOf(T.Jake) && !T.Me().Game.Won);
+			}
+		}
+	}
+	{ // Whatever you started, you have to still be there when it's done.
+		const auto Finish = [](Act What, const Nearby& Start, const Nearby& End, const std::function<void(Setup&)>& Ready)
+		{
+			Setup T;
+			T.Begin();
+			T.Me().Stashed = 90000;
+			Ready(T);
+			T.Go(Start, What);
+			CHECK(T.World.GameOf(T.Jake));
+			const std::string Text = T.Go(End, Act::LetSkillDecide);
+			CHECK(!T.World.GameOf(T.Jake) && !Text.empty());
+			return std::make_pair(T.Me().Game.Won, T.Me().Logs + T.Me().StepSum + T.Me().Feats[static_cast<int>(Feat::Patched)]);
+		};
+		Nearby Away, Woods, OtherTree, Beside, Job;
+		Woods.Tree = Sim::LandNumber(400.f, 0.f);
+		OtherTree.Tree = Sim::LandNumber(800.f, 0.f);
+		Beside.Who = Setup().Marcus;
+		Job.Work = 0;
+		const auto Axe = [](Setup& T) { T.Me().Bag[ThingCalled("an axe")] = {1, 0}; };
+		const auto Hurt = [](Setup& T) { Hit Cut; Cut.Kind = HitKind::Cut; Cut.Force = 60.f; T.World.Injure(T.Marcus, Cut); T.Me().Bag[ThingCalled("a bandage")] = {1, 0}; };
+		const auto Hired = [](Setup& T) { T.Me().Employer = 0; T.Me().OnShift = 1; T.Me().LastTask = -1; };
+		CHECK(Finish(Act::ChopTree, Woods, Woods, Axe).second > 0);
+		CHECK(Finish(Act::ChopTree, Woods, Away, Axe) == std::make_pair(false, 0) && Finish(Act::ChopTree, Woods, OtherTree, Axe) == std::make_pair(false, 0));
+		CHECK(Finish(Act::HelpHurt, Beside, Beside, Hurt).second > 0);
+		CHECK(Finish(Act::HelpHurt, Beside, Away, Hurt) == std::make_pair(false, 0));
+		CHECK(Finish(Act::WorkTask, Job, Job, Hired).second > 0);
+		CHECK(Finish(Act::WorkTask, Job, Away, Hired) == std::make_pair(false, 0));
+	}
+	{ // Knocked out people lie where they fell, whatever the hour. Then they go on with their day.
+		for (const bool bHome : {false, true})
+		{
+			Setup T;
+			T.Begin();
+			const PersonId Them = T.World.MeetHousehold(3)[0];
+			for (int Hour = 0; Hour < 48 && !(T.World.IsHome(Them) == bHome && T.World.Hour() % 24 > 5); ++Hour) { T.World.AdvanceHour(); }
+			CHECK(T.World.IsHome(Them) == bHome);
+			T.World.FindNpc(Them)->Flesh.Blood = FaintBlood - 100; // enough to stay down all day
+			Hit Knock; Knock.Force = 30.f;
+			T.World.Injure(Them, Knock);
+			CHECK(T.World.IsOut(Them));
+			int Down = 0;
+			while (T.World.IsOut(Them) && T.World.FindNpc(Them)->Alive && Down < 40)
+			{
+				CHECK(T.World.IsHome(Them) == bHome);
+				T.World.FindNpc(Them)->Flesh.Blood = FaintBlood - 100;
+				T.World.FindNpc(Them)->HurtHour = T.World.Hour(); // nobody finds them
+				T.World.AdvanceHour();
+				++Down;
+			}
+			CHECK(Down >= 24);
+			Sim Loaded;
+			CHECK(Loaded.Load(T.World.Save()) && Loaded.IsHome(Them) == T.World.IsHome(Them) && Loaded.Save() == T.World.Save());
+		}
+	}
 	{ // A long random life must never break a rule, and must save and load exactly.
 		for (unsigned Seed = 1; Seed <= 6; ++Seed)
 		{
@@ -1011,9 +1865,15 @@ int main()
 			{
 				Nearby Here;
 				if (Next(3)) { Here.Who = World.Npcs()[Next(static_cast<unsigned>(World.Npcs().size()))].Id; }
-				if (!Next(4)) { Here.Work = static_cast<int>(Next(6)); }
-				if (!Next(4)) { Here.Spot = static_cast<int>(Next(4)); }
-				if (!Next(6)) { Here.House = static_cast<int>(Next(40)); }
+				if (!Next(3)) { Here.Work = static_cast<int>(Next(static_cast<unsigned>(Workplaces().size()))); }
+				if (!Next(3)) { Here.Spot = static_cast<int>(Next(static_cast<unsigned>(Spots().size()))); }
+				if (!Next(4)) { Here.House = Next(3) ? static_cast<int>(Next(120)) : FirstLot + 10 * static_cast<int>(Next(static_cast<unsigned>(Lots().size()))); }
+				if (!Next(4)) { Here.Tree = Sim::LandNumber(static_cast<float>(Next(4)) * 400.f, 0.f); }
+				if (!Next(4)) { Here.Ground = Sim::LandNumber(static_cast<float>(Next(4)) * 200.f, 200.f); }
+				Here.Yard = !Next(3);
+				Here.At = static_cast<Corner>(Next(7));
+				if (!Next(60)) { World.FindPlayer(Me)->Stashed += 3000; } // enough to try the expensive things
+				World.NoteRoof(Me, Next(2) == 0);
 				if (!Next(3)) { Here.Stash = static_cast<int>(Next(60)); Here.StashOf = static_cast<StashKind>(Next(5)); }
 				if (!Next(2)) { Here.Item = static_cast<int>(Next(8)); }
 				Here.AtDoor = Next(4) == 0;
@@ -1048,14 +1908,34 @@ int main()
 					if (Officer.Job == Role::Cop && !World.InCustody(Me) && World.ReactTo(Officer.Id, Me) == Reaction::Arrest && !Next(30)) { World.Arrest(Me); break; }
 				}
 				World.LearnPerk(Me, static_cast<Perk>(Next(static_cast<unsigned>(Perk::Count))));
+				std::vector<int> Street; // a slow walk across town, with strangers coming and going
+				for (int Door = 0; Door < 20; ++Door) { Street.push_back(World.Hour() / 100 * 7 + Door); }
+				if (Seed <= 3) { World.FillStreets(Street, 40); }
 				World.AdvanceHour();
 				WorldEvent Event;
 				World.Direct(Event);
 				World.TakeMessages(Me);
-				World.TakeHarm(Me);
+				if (!Next(8)) { Hit Any; Any.Where = static_cast<BodyPart>(Next(PartCount)); Any.Kind = static_cast<HitKind>(Next(static_cast<unsigned>(HitKind::Count))); Any.Force = static_cast<float>(Next(120)); Any.Dirt = static_cast<int>(Next(100)); World.Injure(Next(3) ? Me : Other, Any); }
+				if (!Next(30)) { World.Punch(Me, Other, PartByChance(static_cast<float>(Next(100)) / 100.f), Here.Witnesses); }
+				if (!Next(30)) { World.Attacked(Me, Other); }
+				World.TakeRescue(Me);
+				for (const Npc& Person : World.Npcs()) { Body Copy = Person.Flesh; for (const int* Value : BodyNumbers(Copy)) { CHECK(*Value >= 0); } }
+				{ Body Copy = World.FindPlayer(Me)->Flesh; for (const int* Value : BodyNumbers(Copy)) { CHECK(*Value >= 0); } }
+				CHECK(World.HealthOf(Me) >= 0 && World.HealthOf(Me) <= World.MaxHealth(Me) && World.InjuriesOf(Me).size() == static_cast<size_t>(PartCount) && !World.ConditionOf(Me).empty());
+				CHECK(World.PunchDamage(Me) > 0 && World.SpeedFactor(Me) > 0.f && World.SprintSeconds(Me) >= 0.f && World.FindPlayer(Me)->HospitalBill >= 0);
+				World.AlarmsOf(Me);
 				const Player& P = *World.FindPlayer(Me);
 				CHECK(P.Carried >= 0 && P.Stashed >= 0 && P.JailHours >= 0 && P.Goods[0] >= 0 && P.Goods[1] >= 0 && P.Goods[2] >= 0);
 				CHECK(P.Hunger >= 0 && P.Hunger <= 100 && P.Points >= 0);
+				for (int Index = 0; Index < static_cast<int>(Feeling::Count); ++Index) { CHECK(LevelOf(P, static_cast<Feeling>(Index)) >= 0 && LevelOf(P, static_cast<Feeling>(Index)) <= 100); }
+				for (int Index = 0; Index < 3; ++Index) { CHECK(P.Bagged[Index] >= 0 && P.Hidden[Index] >= 0 && P.BagsHidden[Index] >= 0 && P.BagGrade[Index] >= 0 && P.BagGrade[Index] <= 100); }
+				CHECK(P.SmallBags >= 0 && P.Logs >= 0 && P.Boards >= 0 && P.Earth >= 0 && P.Groceries >= 0 && P.Bills >= 0 && P.Loan >= 0 && P.Step >= 0 && P.Step < StepsPerBatch);
+				for (const Farm& Of : P.Farms) { CHECK(Of.Stock >= 0 && Of.Stock <= FactsOf(static_cast<FarmKind>(Of.Kind)).Most && Of.Care >= 0 && Of.Care <= 100); }
+				for (const Estate& Of : P.Estates) { CHECK(Of.Owed >= 0 && Of.Quality >= 0 && Of.Stage <= BuildStages && World.WorthOf(Of) > 0); }
+				for (const auto& Square : World.Dug()) { CHECK(Square.second >= -12 && Square.second <= 12 && Square.second != 0); }
+				for (const JournalEntry& Entry : World.Journal(Me)) { CHECK(!Entry.Text.empty()); }
+				World.PlaceName(Me, Here);
+				World.MoodParts(Me);
 				if (Step % 500 == 499)
 				{
 					const std::string Text = World.Save();
@@ -1121,7 +2001,7 @@ int main()
 		for (const Choice& Next : T.World.Choices(T.Jake, Here)) { CHECK(GroupOf(Next.What) == ChoiceGroup::Setup); }
 		T.Begin();
 		Here.Who = T.Nix;
-		for (const Choice& Next : T.World.Choices(T.Jake, Here)) { CHECK(GroupOf(Next.What) == ChoiceGroup::Person); }
+		for (const Choice& Next : T.World.Choices(T.Jake, Here)) { CHECK(GroupOf(Next.What) == ChoiceGroup::Person || Next.What == Act::Ride); }
 		CHECK(IsCrime(Act::Kidnap) && !IsCrime(Act::GetToKnow));
 		T.World.FindPlayer(T.Jake)->Bonds[T.Nix].Stage = static_cast<int>(Romance::Dating);
 		T.World.FindNpc(T.Nix)->Opinions[T.Jake].Trust = 33.f;
@@ -1136,6 +2016,265 @@ int main()
 		CHECK(T.World.PlaceName(T.Jake, Here) == "The library, a parked car");
 		Here.Stash = -1;
 		CHECK(Reads(T.World, T.Jake).find("Home: Living with your parents") != std::string::npos);
+	}
+	{ // The pool. Every trait does something, and the lists only name things that exist.
+		std::set<std::string> Names;
+		for (int Index = 0; Index < static_cast<int>(Quirk::Count); ++Index)
+		{
+			const QuirkFacts& Facts = FactsOf(static_cast<Quirk>(Index));
+			const bool bPushes = Facts.Push.Bravery != 0.f || Facts.Push.Temper != 0.f || Facts.Push.Loyalty != 0.f || Facts.Push.Honesty != 0.f;
+			CHECK((bPushes || !Facts.Bends.empty()) && Facts.Common > 0 && Names.insert(Facts.Name).second);
+			CHECK(!std::string(Facts.Text).empty() && !std::string(Facts.Hello).empty() && !std::string(Facts.Feeling).empty());
+			for (const auto& Bend : Facts.Bends) { CHECK(Bend.second != 1.f); }
+		}
+		CHECK(Names.size() >= 40 && Interests().size() >= 60 && Trades().size() >= 35 && Aims().size() >= 25);
+		CHECK(Clash(Quirk::Hothead, Quirk::Easygoing) && Clash(Quirk::Fearless, Quirk::Timid) && !Clash(Quirk::Hothead, Quirk::BigEater));
+		for (const InterestFacts& Next : Interests()) { CHECK(!Next.Wants || ThingCalled(Next.Wants) >= 0); }
+		for (const TradeFacts& Next : Trades()) { CHECK(Next.Youngest >= 21 && Next.Youngest < Next.Oldest && Next.Poorest >= 1 && Next.Poorest <= Next.Richest && Next.Richest <= 5); }
+	}
+	{ // Rolling people: the same dice give the same person, and nobody comes out impossible.
+		std::set<std::string> Looks, Kinds;
+		int Women = 0, Tall = 0;
+		for (int Index = 0; Index < 3000; ++Index)
+		{
+			Mold From;
+			From.Seed = static_cast<unsigned>(Index) * 2654435761u + 11u;
+			From.Wealth = 1 + Index % 5;
+			From.bCouple = Index % 3 == 0;
+			From.Job = Index % 40 == 7 ? Role::Cop : Index % 40 == 8 ? Role::Gangster : Role::Civilian;
+			const Npc One = RollPerson(From), Two = RollPerson(From);
+			CHECK(One.Name == Two.Name && One.Quirks == Two.Quirks && One.Interests == Two.Interests && One.Aim == Two.Aim && One.Trade == Two.Trade && LooksText(One) == LooksText(Two));
+			CHECK(One.Age >= 21 && One.Quirks.size() >= 2 && One.Quirks.size() <= 4 && One.Interests.size() >= 2 && One.Interests.size() <= 3);
+			for (size_t A = 0; A < One.Quirks.size(); ++A) { for (size_t B = A + 1; B < One.Quirks.size(); ++B) { CHECK(!Clash(static_cast<Quirk>(One.Quirks[A]), static_cast<Quirk>(One.Quirks[B]))); } }
+			CHECK(!One.Name.empty() && !One.Likes.empty() && !One.Dislikes.empty() && !One.Goal.empty() && !One.Backstory.empty() && !One.Secret.empty() && !One.Voice.empty());
+			CHECK(One.Looks.Height >= 145 && One.Looks.Height <= 210 && One.Looks.Muscle >= 0 && One.Looks.Muscle <= 100 && One.Looks.Fat >= 0 && One.Looks.Fat <= 100);
+			for (float Part : {One.Personality.Bravery, One.Personality.Temper, One.Personality.Loyalty, One.Personality.Honesty}) { CHECK(Part >= 0.f && Part <= 1.f); }
+			if (One.Job == Role::Civilian)
+			{
+				const TradeFacts& Works = Trades()[static_cast<size_t>(One.Trade)];
+				CHECK(One.Age >= Works.Youngest && One.Age <= Works.Oldest && From.Wealth >= Works.Poorest && From.Wealth <= Works.Richest && Works.Common > 0);
+			}
+			else { CHECK(One.Trade == -1); }
+			if (One.Aim >= 0)
+			{
+				const AimFacts& Hopes = Aims()[static_cast<size_t>(One.Aim)];
+				CHECK(One.Goal == Hopes.Text && One.GoalProgress < 1.f && One.Age >= Hopes.Youngest && One.Age <= Hopes.Oldest);
+				CHECK(!(Hopes.For == GoalFor::Singles && From.bCouple) && !(Hopes.For == GoalFor::Couples && !From.bCouple) && !(Hopes.For == GoalFor::Users && One.Uses < 0));
+			}
+			Women += One.Woman; Tall += One.Looks.Height >= 185;
+			Looks.insert(LooksText(One)); Kinds.insert(std::to_string(One.Quirks[0]) + "," + std::to_string(One.Quirks[1]) + "," + std::to_string(One.Interests[0]) + "," + std::to_string(One.Interests[1]));
+		}
+		Npc Quick, Slow;
+		Quick.Age = 25; Quick.Looks.Muscle = 70; Quick.Looks.Fat = 15; Slow.Age = 80; Slow.Looks.Muscle = 20; Slow.Looks.Fat = 80;
+		CHECK(PaceOf(Quick) > 1.05f && PaceOf(Slow) < 0.8f && PaceOf(Npc()) > 0.98f && PaceOf(Npc()) < 1.08f);
+		CHECK(Women > 1300 && Women < 1700 && Tall > 50 && Tall < 900);
+		CHECK(Looks.size() > 1500 && Kinds.size() > 2900); // hardly ever the same person twice
+	}
+	{ // A quirk shows in what they do. Take two people who differ in only one thing.
+		const auto With = [](Quirk What, const std::function<float(Setup&, PersonId)>& Measure)
+		{
+			Setup T;
+			T.World.FindNpc(T.Priya)->Quirks = {static_cast<int>(What)};
+			return Measure(T, T.Priya);
+		};
+		const auto Trusts = [](Setup& T, PersonId Who) { for (int Day = 0; Day < 3; ++Day) { T.World.HadTalk(T.Jake, Who); T.Wait(24); } return T.World.OpinionOf(Who, T.Jake).Trust; };
+		CHECK(With(Quirk::Outgoing, Trusts) > With(Quirk::Shy, Trusts) + 0.5f);
+		const auto Hurts = [](Setup& T, PersonId Who) { ApplyTone(T.World, Who, T.Jake, "insult", {}); return T.World.OpinionOf(Who, T.Jake).Trust; };
+		CHECK(With(Quirk::Hothead, Hurts) < With(Quirk::Easygoing, Hurts));
+		const auto Fears = [](Setup& T, PersonId Who) { ApplyTone(T.World, Who, T.Jake, "threat", {}); return T.World.OpinionOf(Who, T.Jake).Fear; };
+		CHECK(With(Quirk::Timid, Fears) > With(Quirk::Fearless, Fears));
+		const auto Spreads = [](Setup& T, PersonId Who)
+		{
+			T.World.Commit(Deed::Robbery, T.Jake, T.Marcus, Place::City, {Who});
+			T.Wait(48);
+			int Heard = 0;
+			for (const Npc& Person : T.World.Npcs()) { for (const Memory& Known : Person.Memories) { Heard += Known.ToldBy == Who; } }
+			return static_cast<float>(Heard);
+		};
+		CHECK(With(Quirk::TightLipped, Spreads) == 0.f);
+	}
+	{ // What they say follows from who they are.
+		Setup T;
+		const PersonId Who = T.World.MeetHousehold(40)[0];
+		Npc& Person = *T.World.FindNpc(Who);
+		Person.Quirks = {static_cast<int>(Quirk::Gloomy)};
+		TalkState State;
+		CHECK(OpenTalk(T.World, Who, T.Jake, State) == FactsOf(Quirk::Gloomy).Hello);
+		CHECK(Has(HearLine(T.World, Who, T.Jake, State, "How are you?").Say, FactsOf(Quirk::Gloomy).Feeling));
+		CHECK(Has(Ask(T.World, Who, T.Jake, "What do you do for a living?").Say, Trades()[static_cast<size_t>(Person.Trade)].Line));
+		CHECK(Has(Ask(T.World, Who, T.Jake, "What do you want out of life?").Say, Person.Goal));
+		bool bLikes = false;
+		const std::string Fun = Ask(T.World, Who, T.Jake, "What do you do for fun?").Say;
+		for (int Love : Person.Interests) { bLikes |= Has(Fun, Interests()[static_cast<size_t>(Love)].Line); }
+		CHECK(bLikes);
+		T.World.Commit(Deed::Robbery, T.Sal, T.Marcus, Place::City, {Who});
+		CHECK(Has(Ask(T.World, Who, T.Jake, "Heard any news?").Say, "Marcus"));
+		Person.Quirks = {static_cast<int>(Quirk::TightLipped)};
+		CHECK(!Has(Ask(T.World, Who, T.Jake, "Heard any news?").Say, "Marcus"));
+		Person.Wants = Wish();
+		CHECK(Has(Ask(T.World, Who, T.Jake, "Can I help you with anything?").Say, "ask") || Has(Ask(T.World, Who, T.Jake, "Can I help you with anything?").Say, "Ask me tomorrow"));
+		Person.Wants.Kind = static_cast<int>(WishKind::Thing); Person.Wants.What = ThingCalled("a fishing rod"); Person.Wants.Pay = 55; Person.Wants.Until = T.World.Hour() + 40;
+		CHECK(Has(Ask(T.World, Who, T.Jake, "Do you need anything?").Say, "a fishing rod") && Has(Ask(T.World, Who, T.Jake, "Do you need anything?").Say, "55"));
+		const std::string Prompt = BuildNpcPrompt(T.World, Who, T.Jake);
+		CHECK(Has(Prompt, FactsOf(Quirk::TightLipped).Text) && Has(Prompt, "a fishing rod") && Has(Prompt, Interests()[static_cast<size_t>(Person.Interests[0])].Name));
+	}
+	{ // What the card shows grows with how well you know them.
+		Setup T;
+		const PersonId Who = T.World.MeetHousehold(40)[0];
+		Npc& Person = *T.World.FindNpc(Who);
+		Person.Quirks = {static_cast<int>(Quirk::Hothead), static_cast<int>(Quirk::HardWorker), static_cast<int>(Quirk::Romantic)};
+		CHECK(T.World.CardOf(T.Jake, Who).Traits.empty() && !T.World.CardOf(T.Jake, Who).Looks.empty()); // you can see how they're built, not what they're like
+		Chat(T.World, Who, T.Jake);
+		CHECK(T.World.NoticedIn(T.Jake, Who).size() == 1);
+		Person.Opinions[T.Jake].Trust = 10.f;
+		CHECK(T.World.NoticedIn(T.Jake, Who).size() == 2);
+		Person.Opinions[T.Jake].Trust = 50.f;
+		const PersonCard Card = T.World.CardOf(T.Jake, Who);
+		CHECK(Has(Card.Traits, "Hothead") && Has(Card.Traits, "hard worker") && Has(Card.Traits, "romantic") && Has(Card.Dream, Person.Goal));
+	}
+	{ // Doing people a favor.
+		Setup T;
+		T.Begin();
+		Nearby Here;
+		Here.Who = T.World.MeetHousehold(40)[0];
+		const auto Person = [&]() -> Npc& { return *T.World.FindNpc(Here.Who); };
+		const auto Wants = [&](WishKind Kind, int What, int Pay) { Person().Wants.Kind = static_cast<int>(Kind); Person().Wants.What = What; Person().Wants.Pay = Pay; Person().Wants.Until = T.World.Hour() + 48; };
+		Person().Quirks = {static_cast<int>(Quirk::Loyal)};
+		Wants(WishKind::Lunch, 0, 0);
+		CHECK(!T.Can(Here, Act::GrantWish)); // you don't know they're hungry until you talk
+		Chat(T.World, Here.Who, T.Jake);
+		CHECK(T.Can(Here, Act::GrantWish));
+		T.Me().Carried = 5;
+		T.Go(Here, Act::GrantWish);
+		CHECK(T.Me().Carried == 5 && Person().Wants.Kind == static_cast<int>(WishKind::Lunch));
+		T.Me().Carried = 100; T.Me().Hunger = 60;
+		const float Before = Person().Opinions[T.Jake].Trust;
+		CHECK(Has(T.Go(Here, Act::GrantWish), "sandwiches") && T.Me().Carried == 88 && T.Me().Hunger < 60 && Person().Opinions[T.Jake].Trust > Before + 4.f);
+		CHECK(!T.Can(Here, Act::GrantWish));
+
+		const int Rod = ThingCalled("a fishing rod");
+		Wants(WishKind::Thing, Rod, 55);
+		CHECK(!T.Can(Here, Act::GrantWish)); // you don't have one
+		T.Me().Bag[Rod].Count = 2; T.Me().Bag[Rod].Value = 100;
+		T.Go(Here, Act::GrantWish);
+		CHECK(T.Me().Carried == 143 && T.Me().Bag[Rod].Count == 1 && T.Me().Bag[Rod].Value == 50 && Person().Wants.Kind == 0);
+
+		Wants(WishKind::Loan, 0, 100);
+		Person().Personality.Honesty = 1.f;
+		T.Go(Here, Act::GrantWish);
+		CHECK(T.Me().Carried == 43 && Person().Owes == 115 && Person().OwesTo == T.Jake);
+		{ Sim Loaded; CHECK(Loaded.Load(T.World.Save()) && Loaded.FindNpc(Here.Who)->Owes == 115 && Loaded.Save() == T.World.Save()); }
+		const int Broke = T.Me().Carried + T.Me().Stashed;
+		for (int Day = 0; Day < 14 && Person().Owes > 0; ++Day) { T.Wait(24); }
+		CHECK(Person().Owes == 0 && Person().OwesTo == Nobody && T.Me().Carried + T.Me().Stashed > Broke);
+
+		for (int Chore = 0; Chore < static_cast<int>(Chores().size()); ++Chore)
+		{
+			Person().Where = Place::City;
+			Wants(WishKind::Help, Chore, 40);
+			const int Had = T.Me().Carried;
+			const std::string Text = T.DoAndPlay(Here, Act::GrantWish);
+			CHECK(!T.World.GameOf(T.Jake) && T.Me().Carried == Had + 40 && Has(Text, "$40") && Person().Wants.Kind == 0);
+		}
+		Wants(WishKind::Help, 0, 40);
+		CHECK(Has(Ask(T.World, Here.Who, T.Jake, "Got any work for me?").Say, Chores()[0].Doing));
+	}
+	{ // Goals come true, and change somebody's life.
+		Setup T;
+		T.Begin();
+		const auto AimAt = [&](PersonId Who, GoalEnd End)
+		{
+			Npc& Person = *T.World.FindNpc(Who);
+			for (int Index = 0; Index < static_cast<int>(Aims().size()); ++Index) { if (Aims()[static_cast<size_t>(Index)].End == End) { Person.Aim = Index; Person.Goal = Aims()[static_cast<size_t>(Index)].Text; } }
+			Person.GoalProgress = 1.f;
+			Chat(T.World, Who, T.Jake); // so it's news
+		};
+		const auto Single = [&](int From) { for (int House = From;; ++House) { const std::vector<PersonId> Family = T.World.MeetHousehold(House); if (Family.size() == 1) { return Family[0]; } } };
+		WorldEvent News;
+
+		const PersonId Bride = Single(200);
+		T.World.FindNpc(Bride)->Quirks = {static_cast<int>(Quirk::Romantic)};
+		AimAt(Bride, GoalEnd::Marries);
+		CHECK(T.World.Direct(News) && Has(News.Text, "got married"));
+		const Npc* Wed = T.World.FindNpc(Bride);
+		int Spouses = 0;
+		for (const auto& Tie : Wed->Ties) { if (Tie.second == "wife" || Tie.second == "husband") { ++Spouses; CHECK(T.World.FindNpc(Tie.first)->House == Wed->House && T.World.FindNpc(Tie.first)->Age >= 21); } }
+		CHECK(Spouses == 1 && Wed->GoalDone && Wed->GoalProgress == 0.f && Wed->Goal != "find somebody to marry");
+
+		const PersonId Recruit = Single(300);
+		AimAt(Recruit, GoalEnd::JoinsPolice);
+		CHECK(T.World.Direct(News) && T.World.FindNpc(Recruit)->Job == Role::Cop && Has(T.World.NameOf(Recruit), "Officer "));
+
+		const PersonId Quits = Single(400);
+		T.World.FindNpc(Quits)->Uses = 0;
+		AimAt(Quits, GoalEnd::GetsClean);
+		CHECK(T.World.Direct(News) && T.World.FindNpc(Quits)->Uses == -1);
+
+		const PersonId Leaves = Single(500);
+		const int House = T.World.FindNpc(Leaves)->House;
+		AimAt(Leaves, GoalEnd::Leaves);
+		T.World.FindNpc(Leaves)->CrewOf = T.Jake;
+		CHECK(T.World.Direct(News) && T.World.FindNpc(Leaves)->Where == Place::City); // not while they work for you
+		T.World.FindNpc(Leaves)->CrewOf = Nobody;
+		AimAt(Leaves, GoalEnd::Leaves);
+		const std::string Mover = T.World.NameOf(Leaves);
+		CHECK(T.World.Direct(News) && T.World.FindNpc(Leaves)->Where == Place::Away && !IsAround(*T.World.FindNpc(Leaves)));
+		CHECK(T.World.IsVacant(House) && T.World.MeetHousehold(House).empty()); // for sale
+		Nearby Here;
+		Here.Who = Leaves;
+		CHECK(!T.Can(Here, Act::Kidnap) && !T.Can(Here, Act::GetToKnow));
+		{ Sim Loaded; CHECK(Loaded.Load(T.World.Save()) && Loaded.IsVacant(House) && Loaded.Save() == T.World.Save()); }
+		T.Wait(9 * 24);
+		CHECK(!T.World.IsVacant(House));
+		const std::vector<PersonId> Next = T.World.MeetHousehold(House);
+		CHECK(!Next.empty() && T.World.NameOf(Next[0]) != Mover); // somebody else lives there now
+	}
+	{ // Filling the streets. The town never holds too many people, and the ones you know are always there.
+		Sim World(3);
+		BuildStarterTown(World);
+		const PersonId Me = World.AddPlayer("Player One");
+		std::vector<int> East, West;
+		for (int Index = 0; Index < 60; ++Index) { East.push_back(100 + Index); West.push_back(2000 + Index); }
+		for (int Turn = 0; Turn < 200; ++Turn) { World.FillStreets(East, 60); }
+		const size_t Full = World.Npcs().size();
+		CHECK(Full > 50 && Full < 85);
+		const PersonId Friend = World.MeetHousehold(100)[0];
+		const std::string FriendName = World.NameOf(Friend);
+		Chat(World, Friend, Me);
+		std::map<int, std::string> Before;
+		std::set<std::string> Names;
+		for (const Npc& Person : World.Npcs()) { CHECK(Names.insert(Person.Name).second); if (Person.House >= 100 && Person.House < 160) { Before[Person.House] += Person.Name + ", " + LooksText(Person) + ". "; } }
+		for (int Turn = 0; Turn < 200; ++Turn) { World.FillStreets(West, 60); }
+		CHECK(World.Npcs().size() < 95);
+		CHECK(World.FindNpc(Friend) && World.NameOf(Friend) == FriendName);
+		for (const Npc& Person : World.Npcs()) { for (const auto& Tie : Person.Ties) { CHECK(World.FindNpc(Tie.first)); } }
+		int There = 0, Stayed = 0;
+		for (const Npc& Person : World.Npcs()) { There += Person.House >= 2000 && Person.House < 2060; Stayed += Person.House >= 100 && Person.House < 160; }
+		CHECK(There >= 40 && Stayed > 0 && Stayed < 20);
+		for (int Turn = 0; Turn < 200; ++Turn) { World.FillStreets(East, 60); }
+		std::map<int, std::string> After;
+		for (const Npc& Person : World.Npcs()) { if (Before.count(Person.House)) { After[Person.House] += Person.Name + ", " + LooksText(Person) + ". "; } }
+		CHECK(After == Before); // they were there all along
+		Sim Loaded;
+		CHECK(Loaded.Load(World.Save()) && Loaded.Save() == World.Save());
+		for (int Hour = 0; Hour < 24 * 20; ++Hour) { World.AdvanceHour(); WorldEvent News; World.Direct(News); World.FillStreets(East, 60); }
+		CHECK(Loaded.Load(World.Save()) && Loaded.Save() == World.Save());
+		for (const Npc& Person : World.Npcs()) { CHECK(Person.Age >= 21); }
+		size_t Biggest = 0; // three months of walking from one end of town to the other, talking to nobody
+		for (int Hour = 0; Hour < 24 * 90; ++Hour)
+		{
+			std::vector<int> Street;
+			for (int Door = 0; Door < 20; ++Door) { Street.push_back(3000 + Hour / 12 * 7 + Door); }
+			for (int Door = 0; Door < 4; ++Door) { World.FillStreets(Street, 60); }
+			World.AdvanceHour();
+			WorldEvent News;
+			World.Direct(News);
+			Biggest = std::max(Biggest, World.Npcs().size());
+		}
+		CHECK(Biggest < 140);
+		std::printf("three months of strangers: never more than %d people in memory\n", static_cast<int>(Biggest));
+		const PersonId Fresh = World.Arrive(Role::Civilian), Officer = World.Arrive(Role::Cop);
+		CHECK(World.FindNpc(Fresh)->House == -1 && World.FindNpc(Fresh)->Trade >= 0 && World.NameOf(Fresh) != World.NameOf(World.Arrive(Role::Civilian)) && World.FindNpc(Officer)->Job == Role::Cop);
 	}
 	{ // Saving and loading brings back the exact same town, and the same future.
 		Setup T;

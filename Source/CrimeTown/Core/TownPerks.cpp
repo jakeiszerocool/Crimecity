@@ -1,5 +1,5 @@
 // The skill tree, and what the menus and the focus view show about the player and the person in front of them.
-// Levels come from practice. Every second level, in any mix of skills, gives a point to spend on a perk.
+// Levels come from practice. Every second level, in any mix of skills, gives a point to spend on a perk. So does a dream come true.
 #include "TownSim.h"
 #include <algorithm>
 
@@ -14,6 +14,11 @@ std::string Dollar(int Amount) { return "$" + std::to_string(Amount); }
 std::string Capital(std::string Text)
 {
 	if (!Text.empty() && Text[0] >= 'a' && Text[0] <= 'z') { Text[0] = static_cast<char>(Text[0] - 'a' + 'A'); }
+	return Text;
+}
+std::string Small(std::string Text)
+{
+	if (!Text.empty() && Text[0] >= 'A' && Text[0] <= 'Z') { Text[0] = static_cast<char>(Text[0] - 'A' + 'a'); }
 	return Text;
 }
 void Join(std::string& List, const std::string& Next) { List += (List.empty() ? "" : "\n") + Next; }
@@ -69,7 +74,7 @@ int PerkPointsOf(const Player& Who)
 {
 	int Levels = 0;
 	for (int Index = 0; Index < static_cast<int>(Skill::Count); ++Index) { Levels += LevelOf(Who, static_cast<Skill>(Index)); }
-	return std::max(0, Levels / LevelsPerPoint - static_cast<int>(Who.Perks.size()));
+	return std::max(0, Levels / LevelsPerPoint + Who.Feats[static_cast<int>(Feat::DreamsDone)] - static_cast<int>(Who.Perks.size()));
 }
 
 PerkState StateOf(const Player& Who, Perk What)
@@ -107,10 +112,12 @@ ChoiceGroup GroupOf(Act What)
 	case Act::ChooseBody: case Act::AddPoint: case Act::StartOver: case Act::FinishSetup: return ChoiceGroup::Setup;
 	case Act::Business: case Act::GetToKnow: case Act::Pressure: case Act::Recruit: case Act::Flirt: case Act::AskOut: case Act::GoOnDate: case Act::SpendNight:
 	case Act::TryForBaby: case Act::Propose: case Act::BreakUp: case Act::BuySome: case Act::BuyBulk: case Act::OfferGoods: case Act::Kidnap: case Act::WakeThem: case Act::AskGuard:
-	case Act::PickPocket: case Act::SellThings:
+	case Act::PickPocket: case Act::SellThings: case Act::DemandMoney: case Act::CollectMoney: case Act::FollowTarget: case Act::StrikeTarget: case Act::HelpHurt: case Act::GrantWish:
 		return ChoiceGroup::Person;
+	case Act::DropWant: return ChoiceGroup::Wants;
+	case Act::Bandage: case Act::CleanWound: case Act::StitchWound: case Act::TakeOutBullet: case Act::SplintBone: case Act::TakePills: return ChoiceGroup::Body;
 	case Act::FamilyTime: case Act::SleepRough: case Act::DemandRansom: case Act::Release:
-	case Act::UseThing: case Act::LetSkillDecide: case Act::StopGame: return ChoiceGroup::Anytime;
+	case Act::Ride: case Act::UseThing: case Act::LetSkillDecide: case Act::StopGame: return ChoiceGroup::Anytime;
 	default: return ChoiceGroup::Place;
 	}
 }
@@ -120,7 +127,7 @@ bool IsCrime(Act What)
 	switch (What)
 	{
 	case Act::Pressure: case Act::BuySome: case Act::BuyBulk: case Act::OfferGoods: case Act::Kidnap: case Act::DemandRansom: case Act::AskGuard:
-	case Act::Burgle: case Act::RobHouse: case Act::TakeItem:
+	case Act::Burgle: case Act::RobHouse: case Act::TakeItem: case Act::BagUp: case Act::DemandMoney: case Act::CollectMoney: case Act::FollowTarget: case Act::StrikeTarget: case Act::LoseEvidence:
 	case Act::StealStash: case Act::PickPocket: case Act::SellThings: case Act::ShutAlarm: return true;
 	default: return false;
 	}
@@ -132,12 +139,18 @@ std::string Sim::PlaceName(PersonId PlayerId, const Nearby& Here) const
 	if (!Human) { return std::string(); }
 	if (Human->Asleep > 0) { return "Asleep"; }
 	if (InCustody(PlayerId)) { return FindNpc(Human->Visitor) ? "Your cell door" : LockupOf(*Human) == Place::Prison ? "The prison" : "The county jail"; }
-	if (Human->Inside >= 0) { return "Inside the house"; }
+	if (Human->Inside >= 0) { return EstateOf(PlayerId, Human->Inside) ? "Your house" : "Inside the house"; }
 	std::string Out;
 	if (Here.Court) { Out = "The courthouse"; }
 	else if (Here.Spot >= 0 && Here.Spot < static_cast<int>(Spots().size())) { Out = Capital(Spots()[static_cast<size_t>(Here.Spot)].Name); }
 	else if (Here.Work >= 0 && Here.Work < static_cast<int>(Workplaces().size())) { Out = Capital(Workplaces()[static_cast<size_t>(Here.Work)].Name); }
-	else if (Here.House >= 0) { Out = "Somebody's house"; }
+	else if (Here.House >= 0)
+	{
+		const Estate* Mine = EstateOf(PlayerId, Here.House);
+		const bool bLot = Here.House >= FirstLot;
+		Out = Mine ? (Mine->Stage < BuildStages ? "Your building site" : "Your house") : IsForSale(Here.House) ? (bLot ? "An empty lot, for sale" : "A house for sale") : IsVacant(Here.House) ? "An empty house" : "Somebody's house";
+	}
+	else if (Here.Tree >= 0) { Out = TreeState(Here.Tree) == 1 ? "A stump" : TreeState(Here.Tree) == 2 ? "A young tree" : "A tree"; }
 	if (Here.Stash >= 0 && Here.StashOf <= StashKind::Wallet && !IsSearched(Here.StashOf, Here.Stash))
 	{
 		static const char* const Names[] = {"a trash can", "a dumpster", "a mailbox", "a parked car", "a lost wallet"};
@@ -153,12 +166,28 @@ PersonCard Sim::CardOf(PersonId PlayerId, PersonId NpcId) const
 	const Npc* Person = FindNpc(NpcId);
 	const Player* Human = FindPlayer(PlayerId);
 	if (!Person || !Human) { return Out; }
+	Out.Looks = LooksText(*Person);
+	if (Person->Alive && HasMet(PlayerId, NpcId))
+	{
+		const std::vector<Quirk> Noticed = NoticedIn(PlayerId, NpcId);
+		for (const Quirk Next : Noticed) { Out.Traits += (Out.Traits.empty() ? "" : ", ") + std::string(Out.Traits.empty() ? FactsOf(Next).Name : Small(FactsOf(Next).Name)); }
+		if (!Noticed.empty() && Noticed.size() < Person->Quirks.size()) { Out.Traits += ". There's more to them"; }
+		const std::string Wanted = WishText(*Person);
+		if (!Wanted.empty()) { Out.Wants = "Wants " + Wanted; }
+		if (!Person->Goal.empty() && Noticed.size() >= 2) { Out.Dream = "Hopes to " + Person->Goal + (Person->GoalProgress >= 0.75f ? ", and is nearly there" : Person->GoalProgress >= 0.4f ? ", and is about halfway" : ""); }
+	}
 	static const char* const Roles[] = {"Townsperson", "Store clerk", "Police officer", "Gangster", "Inmate", "Guard"};
 	Out.Name = Person->Name;
-	Out.About = Roles[static_cast<int>(Person->Job)];
+	Out.About = Person->Job == Role::Civilian && Person->Trade >= 0 && HasMet(PlayerId, NpcId) ? TradeText(*Person) : Roles[static_cast<int>(Person->Job)];
+	if (Person->Where == Place::Away) { Out.About += ", moved away"; }
 	if (Person->HeldBy == PlayerId) { Out.About += ", held by you"; }
+	else if (IsOut(NpcId)) { Out.About += ", out cold"; }
 	else if (IsSleeping(NpcId)) { Out.About += ", asleep"; }
 	else if (Person->CrewOf == PlayerId) { Out.About += ", works for you"; }
+	if (Person->Alive && BleedingOf(Person->Flesh) > 0) { Out.About += ", bleeding"; }
+	else if (Person->Alive && HealthOf(NpcId) <= 60) { Out.About += ", badly hurt"; }
+	if (Human->Rackets.count(NpcId)) { Out.About += ", pays you"; }
+	if (ContractOn(PlayerId, NpcId)) { Out.About += ", somebody wants them dead"; }
 	if (Human->Leads.count(NpcId) && Person->Sells >= 0) { Out.About += std::string(", sells ") + ToText(static_cast<Drug>(Person->Sells)); }
 	const Opinion View = OpinionOf(NpcId, PlayerId);
 	Out.Trust = static_cast<int>(View.Trust);
@@ -186,21 +215,58 @@ std::vector<JournalEntry> Sim::Journal(PersonId PlayerId) const
 	{
 		if (Open.Taker != PlayerId || Open.State == GigState::Offered) { continue; }
 		if (Open.State == GigState::Done) { Join(Jobs, "Collect " + Dollar(Open.Pay) + " from " + NameOf(Open.Giver)); continue; }
-		Join(Jobs, (Open.Kind == GigKind::Rob ? std::string("Rob the store") : (Open.Kind == GigKind::Scare ? "Scare " : "Deliver to ") + NameOf(Open.Target))
+		Join(Jobs, (Open.Kind == GigKind::Rob ? std::string("Rob the store") : (Open.Kind == GigKind::Scare ? "Scare " : Open.Kind == GigKind::Kill ? (Open.Studied ? "Kill " : "Follow, then kill ") : "Deliver to ") + NameOf(Open.Target))
 			+ " for " + NameOf(Open.Giver) + ", " + std::to_string(std::max(0, Open.Due - Clock)) + " hours left");
 	}
 	Note("Jobs", Jobs);
 	std::string Law = LawText(*Human);
 	Note("The law", Law.empty() ? Law : Law.substr(1));
 
-	static const char* const Homes[] = {"No place to live", "Living with your parents", "Living at the motel", "Living in an apartment"};
-	Note("Home", Homes[Human->Lives]);
+	std::string Wanted;
+	for (const WantCard& Next : WantsOf(PlayerId)) { Join(Wanted, (Next.bDream ? "Dream: " : "") + Next.Text + (Next.Done > 0.f ? " (" + std::to_string(static_cast<int>(100.f * Next.Done)) + "%)" : "")); }
+	Note("What you want", Wanted);
+
+	static const char* const Homes[] = {"No place to live", "Living with your parents", "Living at the motel", "Living in an apartment", "Living in your own house"};
+	std::string Living = Homes[Human->Lives];
+	if (Human->Lives == static_cast<int>(Home::Parents) && Human->Strikes > 0) { Living += ", and they found your drugs once"; }
+	if (Human->Lives == static_cast<int>(Home::Apartment) || Human->Lives == static_cast<int>(Home::House)) { Living += ", " + std::to_string(ComfortOf(PlayerId)) + " out of 100 cozy, " + std::to_string(Human->Groceries) + " meals in the kitchen"; }
+	if (Human->RentLate > 0) { Join(Living, "The rent is " + std::to_string(Human->RentLate) + (Human->RentLate == 1 ? " day late" : " days late")); }
+	if (Human->Bills > 0) { Join(Living, "Bills: " + Dollar(Human->Bills) + (Human->PowerOff ? ", and the power is off" : ", due in " + std::to_string(std::max(0, Human->BillsDue - Clock)) + " hours")); }
+	Note("Home", Living);
 	if (Human->Employer >= 0)
 	{
 		const Workplace& At = Workplaces()[static_cast<size_t>(Human->Employer)];
 		Note("Work", Capital(At.Title) + " at " + At.Name + ", " + Dollar(Wage(PlayerId)) + " an hour, " + std::to_string(At.Opens) + ":00 to " + std::to_string(At.Closes) + ":00"
-			+ (Human->OnShift ? " (on shift)" : ""));
+			+ (Human->OnShift ? " (on shift)" : "") + "\nNext: " + FactsOf(At.Steps[Human->Step]).Title + ", step " + std::to_string(Human->Step + 1) + " of 3. Whole jobs this week: " + std::to_string(Human->WeekBatches)
+			+ "\nThe boss is " + (Human->Standing >= 80 ? "impressed" : Human->Standing >= 45 ? "satisfied" : Human->Standing >= 20 ? "losing patience" : "about to fire you"));
 	}
+	std::string School;
+	if (Human->Studying)
+	{
+		const CourseFacts& Facts = FactsOf(static_cast<Course>(Human->Studying));
+		School = Capital(Facts.Name) + ", term " + std::to_string(Human->TermsDone + 1) + " of " + std::to_string(Facts.Terms) + ", " + (Human->ClassesDone >= Facts.Classes ? "exam next" : std::to_string(Facts.Classes - Human->ClassesDone) + " classes before the exam");
+	}
+	for (int Index = 1; Index < static_cast<int>(Course::Count); ++Index) { if (HasDegree(*Human, static_cast<Course>(Index))) { Join(School, "Finished " + std::string(FactsOf(static_cast<Course>(Index)).Name)); } }
+	if (Human->Loan > 0) { Join(School, "Student loan: " + Dollar(Human->Loan)); }
+	Note("College", School);
+
+	std::string Land;
+	for (const Farm& Of : Human->Farms)
+	{
+		const FarmFacts& Facts = FactsOf(static_cast<FarmKind>(Of.Kind));
+		Join(Land, Capital(Facts.Name) + ": " + std::to_string(Of.Stock) + " " + Facts.Many + (Of.Stock == 0 ? "" : Of.Kind == static_cast<int>(FarmKind::Beef) ? ", " + std::to_string(Of.Weight) + " pounds each" : Of.Kind == static_cast<int>(FarmKind::Potatoes) ? ", " + std::to_string(Of.Weight) + "% grown" : "")
+			+ ", care " + std::to_string(Of.Care) + "%");
+	}
+	for (const Estate& Of : Human->Estates)
+	{
+		std::string Text = Of.Stage < 0 ? "An empty lot" : Of.Stage < BuildStages ? "A house going up, job " + std::to_string(Of.Stage + 1) + " of " + std::to_string(BuildStages) + (Clock < Of.Ready ? ", ready in " + std::to_string(Of.Ready - Clock) + " hours" : "") : "A house worth about " + Dollar(WorthOf(Of));
+		if (Of.Owed > 0) { Text += ", " + Dollar(Of.Owed) + " owed to the bank"; }
+		if (Of.Rented) { Text += ", rented out"; }
+		if (Of.Asking > 0) { Text += ", for sale at " + Dollar(Of.Asking); }
+		if (Of.Offer > 0) { Text += ", with an offer of " + Dollar(Of.Offer); }
+		Join(Land, Text);
+	}
+	Note("Land and houses", Land);
 
 	std::string Family;
 	for (const auto& Tie : Human->Bonds)
@@ -214,7 +280,14 @@ std::vector<JournalEntry> Sim::Journal(PersonId PlayerId) const
 	for (const Child& Kid : Human->Children) { Join(Family, "Child: " + Kid.Name + ", age " + std::to_string((Clock - Kid.Born) / HoursPerChildYear) + (Kid.Care < 40 ? " (needs you)" : "")); }
 	Note("Family", Family);
 
-	std::string Crew, Held, Known, Pockets;
+	std::string Hurt;
+	for (const InjuryCard& Next : InjuriesOf(PlayerId)) { if (!Next.Text.empty()) { Join(Hurt, Next.Name + ": " + Next.Text); } }
+	if (Human->HospitalBill > 0) { Join(Hurt, "You owe the hospital " + Dollar(Human->HospitalBill) + ", $20 a day"); }
+	Note("Injuries", Hurt);
+
+	std::string Crew, Held, Known, Pockets, Dues;
+	for (const auto& Next : Human->Rackets) { Join(Dues, NameOf(Next.first) + ": " + Dollar(Next.second.Dues) + (Clock >= Next.second.Next ? ", due now" : " in " + std::to_string(Next.second.Next - Clock) + " hours")); }
+	Note("Pays you to be left alone", Dues);
 	for (const Npc& Person : People)
 	{
 		if (Person.HeldBy == PlayerId) { Join(Held, Person.Name); }
@@ -223,9 +296,18 @@ std::vector<JournalEntry> Sim::Journal(PersonId PlayerId) const
 	}
 	Note("Crew", Crew);
 	Note("Holding", Held);
+	if (LevelOf(*Human, Skill::Streetwise) >= 1) { Join(Known, std::string("Word is, buyers pay double for ") + Things()[static_cast<size_t>(WantedThing())].Name + " this week"); }
 	Note("Hookups", Known);
 	static const char* const Units[] = {" oz of weed", " g of cocaine", " pills"};
 	for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { if (Human->Goods[Index] > 0) { Pockets += (Pockets.empty() ? "" : ", ") + std::to_string(Human->Goods[Index]) + Units[Index]; } }
+	int Bags = 0;
+	for (int Count : Human->Bagged) { Bags += Count; }
+	const auto Carry = [&Pockets](int Count, const char* One, const char* Many) { if (Count > 0) { Pockets += (Pockets.empty() ? "" : ", ") + std::to_string(Count) + (Count == 1 ? One : Many); } };
+	Carry(Bags, " bag ready to sell", " bags ready to sell");
+	Carry(Human->SmallBags, " empty bag", " empty bags");
+	Carry(Human->Logs, " log", " logs");
+	Carry(Human->Boards, " board", " boards");
+	Carry(Human->Earth, " load of dirt", " loads of dirt");
 	Note("On you", Pockets);
 	Note("In your bag", BagText(PlayerId));
 	return Out;

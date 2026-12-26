@@ -18,7 +18,7 @@ struct Product
 };
 const Product& About(int What)
 {
-	static const Product List[] = {{"oz", 1, 120, 16, 1280, 1, 170, 1}, {"g", 3, 210, 56, 2240, 1, 100, 2}, {"pills", 10, 120, 200, 1200, 5, 100, 4}};
+	static const Product List[] = {{"oz", 1, 120, 16, 1280, 1, 190, 1}, {"g", 3, 210, 56, 2240, 1, 110, 2}, {"pills", 10, 120, 200, 1200, 5, 100, 4}};
 	return List[What];
 }
 constexpr float TipTrust = 20.f;
@@ -35,8 +35,6 @@ unsigned Mix(int House, unsigned Salt)
 	Value ^= Value >> 15; Value *= 2246822519u; Value ^= Value >> 13; Value *= 3266489917u; Value ^= Value >> 16;
 	return Value;
 }
-template <size_t Count> const char* PickFrom(const char* const (&List)[Count], unsigned Number) { return List[Number % Count]; }
-float Share(unsigned Number) { return static_cast<float>(Number % 1000u) / 1000.f; }
 }
 
 // Finding out
@@ -50,7 +48,7 @@ std::string Sim::AskAround(PersonId PlayerId, PersonId NpcId, const std::string&
 	const bool bAsked = std::any_of(std::begin(Words), std::end(Words), [&Text](const char* Word) { return Text.find(Word) != std::string::npos; });
 	const Npc* Person = FindNpc(NpcId);
 	Player* Human = FindPlayer(PlayerId);
-	if (!bAsked || !Person || !Human || Person->Job == Role::Cop || !WillDeal(NpcId, PlayerId) || OpinionOf(NpcId, PlayerId).Trust < TipTrust) { return std::string(); }
+	if (!bAsked || !Person || !Human || Person->Job == Role::Cop || !WillDeal(NpcId, PlayerId) || OpinionOf(NpcId, PlayerId).Trust < TipTrust / LeanOf(*Person, Bent::Daring)) { return std::string(); }
 	std::vector<PersonId> Sellers = Person->Tips;
 	if (Person->Sells >= 0) { Sellers.insert(Sellers.begin(), NpcId); }
 	for (PersonId Id : Sellers)
@@ -72,7 +70,7 @@ HouseFacts Sim::LookUpHouse(int House)
 {
 	HouseFacts Out;
 	const unsigned Number = Mix(House, 1) % 100;
-	Out.Wealth = Number < 25 ? 1 : Number < 55 ? 2 : Number < 80 ? 3 : Number < 94 ? 4 : 5;
+	Out.Wealth = House >= FirstLot ? std::max(1, std::min(5, House % 10)) : Number < 25 ? 1 : Number < 55 ? 2 : Number < 80 ? 3 : Number < 94 ? 4 : 5; // built by a player: they chose how nice it is
 	Out.Alarm = Mix(House, 2) % 100 < static_cast<unsigned>(Out.Wealth * Out.Wealth * 3);
 	Out.Dog = Mix(House, 3) % 100 < 30;
 	return Out;
@@ -81,62 +79,59 @@ HouseFacts Sim::LookUpHouse(int House)
 std::vector<PersonId> Sim::MeetHousehold(int House)
 {
 	std::vector<PersonId> Out;
-	if (House < 0) { return Out; }
+	if (House < 0 || IsVacant(House)) { return Out; }
 	bool bMet = false;
 	for (const Npc& Person : People) { if (Person.House == House) { bMet = true; if (Person.Alive) { Out.push_back(Person.Id); } } }
 	if (bMet) { return Out; }
 
-	static const char* const Women[] = {"Carol", "Dana", "Erin", "Gail", "Heidi", "Irene", "Jenna", "Kris", "Lena", "Monica", "Paula", "Tess"};
-	static const char* const Men[] = {"Alan", "Brett", "Curt", "Doug", "Evan", "Glen", "Kurt", "Luke", "Neil", "Pete", "Ross", "Wade"};
-	static const char* const Families[] = {"Aldrich", "Bergman", "Calloway", "Draeger", "Engstrom", "Fenner", "Halvorsen", "Jansen", "Kessler", "Lindqvist", "Maddox", "Norwood", "Oberlin", "Pruitt", "Sorensen", "Tillman"};
-	static const char* const Hobbies[] = {"ice fishing", "crosswords", "old trucks", "baking", "football on Sundays", "gardening", "country music", "bird watching"};
-	static const char* const Peeves[] = {"loud engines", "strangers at the door", "waste", "gossip", "being late", "people who don't wave back"};
-	static const char* const Goals[] = {"pay off the house", "get the kids through school", "fix up the garage", "save up for a cabin on the lake", "get a promotion", "sell the house and move south"};
-	static const char* const Pasts[] = {"grew up two streets over and never saw a reason to leave.", "moved here for a job at the plant that closed a year later.", "came back to town to look after a parent, and stayed.",
-		"met half the neighborhood at the county fair in one summer.", "worked nights at the hospital for ten years."};
-	static const char* const Hush[] = {"is three payments behind on the house and hasn't told anyone.", "lost most of the savings betting on football.", "has been secretly applying for jobs in another state.",
-		"backed into a parked car last winter and drove off.", "hasn't filed taxes in four years."};
-	static const char* const Voices[] = {"friendly and chatty, with plenty of weather talk", "short and careful with strangers", "dry, with a joke in most sentences", "tired, always on the way somewhere"};
-
-	const HouseFacts Facts = LookUpHouse(House);
-	const bool bCouple = Mix(House, 4) % 100 < 65;
-	const std::string Family = PickFrom(Families, Mix(House, 5));
-	const int Age = 23 + static_cast<int>(Mix(House, 6) % 48);
-	const bool bFirstWoman = Mix(House, 7) % 2 == 0;
-	const bool bSecondWoman = Mix(House, 8) % 12 == 0 ? bFirstWoman : !bFirstWoman;
-	for (unsigned Index = 0; Index < (bCouple ? 2u : 1u); ++Index)
+	// The house decides who can afford it, and the people decide the rest. The next people to live there get new dice.
+	const auto Turns = Turnover.find(House);
+	const unsigned Turn = Turns == Turnover.end() ? 0u : static_cast<unsigned>(Turns->second) * 1000u;
+	const auto Dice = [House, Turn](unsigned Salt) { return Mix(House, Salt + Turn); };
+	enum { Couple, GrownChild, Roommates, Alone };
+	Mold First;
+	First.House = House;
+	First.Wealth = LookUpHouse(House).Wealth;
+	const int Rolled = static_cast<int>(Dice(4) % 100u);
+	const int Sort = Rolled < 60 ? Couple : Rolled < 70 ? GrownChild : Rolled < 78 && First.Wealth <= 3 ? Roommates : Alone;
+	First.Seed = Dice(20);
+	First.bCouple = Sort == Couple;
+	if (Sort == GrownChild) { First.Youngest = 44; First.Oldest = 84; }
+	if (Sort == Roommates) { First.Oldest = 33; }
+	const Npc One = RollNew(First);
+	Out.push_back(AddNpc(One));
+	if (Sort != Alone)
 	{
-		const unsigned Salt = 20 + Index * 20;
-		Npc Person;
-		Person.Woman = Index == 0 ? bFirstWoman : bSecondWoman;
-		const unsigned FirstName = Mix(House, 20) + Index; // never the same first name twice in a house
-		const std::string First = Person.Woman ? PickFrom(Women, FirstName) : PickFrom(Men, FirstName);
-		Person.Name = First + " " + Family;
-		Person.Age = std::max(21, Age + static_cast<int>(Mix(House, Salt + 1) % 7) - 3);
-		Person.House = House;
-		Person.Personality = {Share(Mix(House, Salt + 2)), Share(Mix(House, Salt + 3)), 0.4f + 0.6f * Share(Mix(House, Salt + 4)), 0.2f + 0.8f * Share(Mix(House, Salt + 5))};
-		Person.Likes = PickFrom(Hobbies, Mix(House, Salt + 6));
-		Person.Dislikes = PickFrom(Peeves, Mix(House, Salt + 7));
-		Person.Goal = PickFrom(Goals, Mix(House, Salt + 8));
-		Person.Backstory = First + " " + PickFrom(Pasts, Mix(House, Salt + 9));
-		Person.Secret = First + " " + PickFrom(Hush, Mix(House, Salt + 10));
-		Person.SecretWorth = 60 * Facts.Wealth;
-		Person.Voice = PickFrom(Voices, Mix(House, Salt + 11));
-		if (Mix(House, Salt + 12) % 100 < 22) { Person.Uses = static_cast<int>(Mix(House, Salt + 13) % 3); }
-		Out.push_back(AddNpc(Person));
+		Mold Second = First;
+		Second.Seed = Dice(40);
+		if (Sort != Roommates) { Second.Family = One.Name.substr(One.Name.rfind(' ') + 1); }
+		if (Sort == Couple) { Second.Youngest = One.Age - 6; Second.Oldest = One.Age + 6; Second.Woman = Dice(8) % 12 == 0 ? One.Woman : !One.Woman; }
+		if (Sort == GrownChild) { Second.Youngest = 21; Second.Oldest = std::min(45, One.Age - 20); } // everyone in town is an adult
+		const Npc Two = RollNew(Second);
+		Out.push_back(AddNpc(Two));
+		const auto Call = [Sort](const Npc& Who, bool bOlder) { return Sort == Couple ? (Who.Woman ? "wife" : "husband") : Sort == Roommates ? "roommate" : bOlder ? (Who.Woman ? "mother" : "father") : Who.Woman ? "daughter" : "son"; };
+		SetTie(Out[0], Out[1], Call(One, true), Call(Two, false));
 	}
-	if (bCouple) { SetTie(Out[0], Out[1], bFirstWoman ? "wife" : "husband", bSecondWoman ? "wife" : "husband"); }
+	for (PersonId Id : Out) { MakeWish(*FindNpc(Id), 0); FindFriends(Id); }
 	return Out;
 }
 
+// Work takes them out of the house, and so do errands on a day off. Some evenings they go out, and some people more than others.
 bool Sim::IsHome(PersonId NpcId) const
 {
 	const Npc* Person = FindNpc(NpcId);
 	if (!Person || !Person->Alive || Person->House < 0 || Person->HeldBy != Nobody || Person->Where != Place::City) { return false; }
-	const int HourOfDay = Clock % 24;
-	const unsigned Habit = Mix(Person->House, 60u + static_cast<unsigned>(Person->Id));
-	const int Leaves = 7 + static_cast<int>(Habit % 4), Returns = 15 + static_cast<int>(Habit / 7 % 6);
-	return HourOfDay < Leaves || HourOfDay >= Returns;
+	const int Now = IsOut(NpcId) ? Person->DownSince : Clock; // knocked out, they stay wherever they fell
+	const int HourOfDay = Now % 24, Day = (Now + 18) / 24, Awake = (Now + 18) % 24; // a day runs from six to six
+	const auto Habit = [Person](int When, unsigned Salt) { return static_cast<int>(Mix(Person->House + When * 65537, Salt + static_cast<unsigned>(Person->Id)) % 1000u); };
+	int Leaves = 7 + Habit(0, 60u) % 4, Returns = 15 + Habit(0, 61u) % 6;
+	if (Person->Trade >= 0) { Leaves = Trades()[static_cast<size_t>(Person->Trade)].Leaves; Returns = Trades()[static_cast<size_t>(Person->Trade)].Returns; }
+	const bool bNights = Leaves > Returns;
+	if (!bNights && (Day + Habit(0, 62u)) % 7 < 2) { Leaves = 11; Returns = 14; } // a day off
+	if (bNights ? HourOfDay >= Leaves || HourOfDay < Returns : HourOfDay >= Leaves && HourOfDay < Returns) { return false; }
+	const float Roams = LeanOf(*Person, Bent::Roams);
+	if (bNights || static_cast<float>(Habit(Day, 63u)) >= 250.f * Roams) { return true; }
+	return Roams > 1.f ? Awake < 14 || Awake >= 20 : Awake < 12 || Awake >= 14; // eight until two, or a walk after supper
 }
 
 // The menu
@@ -157,17 +152,23 @@ void Sim::StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choic
 		}
 		for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index)
 		{
-			if (Who.Goods[Index] >= About(Index).Sale && Person->Sells != Index) { Offer(Act::OfferGoods, Index, std::string("Offer them ") + ToText(static_cast<Drug>(Index))); }
+			// Outside, nobody buys it loose. Inside, nobody has bags.
+			const bool bReady = InCustody(Who.Id) ? Who.Goods[Index] >= About(Index).Sale : Who.Bagged[Index] > 0;
+			if (bReady && Person->Sells != Index) { Offer(Act::OfferGoods, Index, std::string("Offer them ") + ToText(static_cast<Drug>(Index))); }
 		}
 	}
 	if (Person && Person->Alive && Person->HeldBy == Nobody && Person->Job != Role::Cop && Person->Where == Place::City) { Offer(Act::Kidnap, 0, "Kidnap them"); }
-	if (bSleeping) { Offer(Act::WakeThem, 0, "Wake them up"); }
+	if (bSleeping && !IsOut(Person->Id)) { Offer(Act::WakeThem, 0, "Wake them up"); }
 	if (Here.House >= 0 && Who.Inside == -1)
 	{
-		Offer(Act::LookInside, 0, "Look in the windows");
-		Offer(Act::Knock, 0, "Knock on the door");
-		Offer(Act::Burgle, 0, "Sneak in");
-		Offer(Act::RobHouse, 0, "Force your way in");
+		const bool bStanding = Here.House < FirstLot || Here.House % 10 > 0;
+		if (bStanding && !EstateOf(Who.Id, Here.House)) { Offer(Act::LookInside, 0, "Look in the windows"); }
+		if (!IsVacant(Here.House))
+		{
+			Offer(Act::Knock, 0, "Knock on the door");
+			Offer(Act::Burgle, 0, "Sneak in");
+			Offer(Act::RobHouse, 0, "Force your way in");
+		}
 	}
 	if (!Person || Person->HeldBy == Who.Id)
 	{
@@ -216,7 +217,7 @@ std::string Sim::DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int E
 		if (Buyer.Uses != Extra)
 		{
 			const std::string Name = Buyer.Name;
-			if (Buyer.Personality.Honesty > 0.65f && OpinionOf(Buyer.Id, PlayerId).Trust < 40.f)
+			if (OpinionOf(Buyer.Id, PlayerId).Trust < 40.f && !HasQuirk(Buyer, Quirk::HatesPolice) && (Buyer.Personality.Honesty > 0.65f || HasQuirk(Buyer, Quirk::ByTheBook)))
 			{
 				Commit(Deed::Dealing, PlayerId, Here.Who, FindNpc(Here.Who)->Where, {});
 				return Name + " is shocked, and might tell the police.";
@@ -225,17 +226,22 @@ std::string Sim::DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int E
 		}
 		if (Clock - Buyer.LastBought < 24) { return Buyer.Name + " is good for today."; }
 		Buyer.LastBought = Clock;
-		Who.Goods[Extra] -= Goods.Sale;
-		Who.Carried += Goods.SalePrice;
-		Shift(Buyer, PlayerId, 3.f, 0.f, 0.f);
+		// Well-weighed bags bring people back. Light ones are the last thing they buy from you for a while.
+		const bool bLoose = InCustody(PlayerId);
+		const int Grade = bLoose ? 67 : Who.BagGrade[Extra], Price = static_cast<int>(static_cast<float>(Goods.SalePrice * (70 + 45 * Grade / 100) / 100) * LeanOf(Buyer, Bent::Haggles));
+		if (bLoose) { Who.Goods[Extra] -= Goods.Sale; } else { --Who.Bagged[Extra]; ++Who.Feats[static_cast<int>(Feat::BagsSold)]; Did(Who, WantKind::SellBags); }
+		if (Grade < 40) { Buyer.LastBought = Clock + 24; }
+		Earn(Who, Price, false);
+		Shift(Buyer, PlayerId, Grade >= 40 ? 3.f : -4.f, 0.f, 0.f);
 		std::vector<PersonId> Seen = Here.Witnesses;
 		Seen.erase(std::remove(Seen.begin(), Seen.end(), Buyer.Id), Seen.end());
 		const std::string Name = Buyer.Name;
 		Commit(Deed::Dealing, PlayerId, Nobody, FindNpc(Here.Who)->Where, Seen);
-		return Name + " buys " + Amount(Goods.Sale, Extra) + " for " + Bucks(Goods.SalePrice) + ".";
+		return Name + " buys " + Amount(Goods.Sale, Extra) + " for " + Bucks(Price) + (Grade < 40 ? ", and weighs it in one hand with a frown." : ".");
 	}
 	case Act::LookInside:
 	{
+		if (IsVacant(Here.House)) { return IsRunDown(Here.House) ? "Bare floors, stained walls and wires hanging from the ceiling. Nobody lives here." : "Empty rooms, clean and quiet. Nobody lives here."; }
 		const HouseFacts Facts = LookUpHouse(Here.House);
 		static const char* const Looks[] = {"Not much in here", "An ordinary living room", "Nice furniture and a big TV", "Expensive art and a full liquor cabinet", "Jewelry on the dresser and a safe in the study"};
 		std::string Text = Looks[Facts.Wealth - 1];
@@ -246,7 +252,7 @@ std::string Sim::DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int E
 			if (!IsHome(Id)) { continue; }
 			++Inside;
 			Text += FindNpc(Id)->Name + " is home. ";
-			if (!Has(PlayerId, Perk::Ghost) && Roll() < 0.2f - 0.02f * static_cast<float>(SkillLevel(PlayerId, Skill::Sneaking)))
+			if (!Has(PlayerId, Perk::Ghost) && Roll() < (0.2f - 0.02f * static_cast<float>(SkillLevel(PlayerId, Skill::Sneaking))) * LeanOf(*FindNpc(Id), Bent::Notices))
 			{
 				Shift(*FindNpc(Id), PlayerId, -12.f, 8.f, 0.f);
 				Text += "They saw you. ";
@@ -275,10 +281,10 @@ std::string Sim::DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int E
 std::string Sim::Grab(Player& Who, PersonId Victim, const Nearby& Here)
 {
 	Npc& Person = *FindNpc(Victim);
-	if (Who.Lives != static_cast<int>(Home::Motel) && Who.Lives != static_cast<int>(Home::Apartment)) { return "You have nowhere to keep anybody. You need a room of your own first."; }
+	if (Who.Lives != static_cast<int>(Home::Motel) && Who.Lives != static_cast<int>(Home::Apartment) && Who.Lives != static_cast<int>(Home::House)) { return "You have nowhere to keep anybody. You need a room of your own first."; }
 	const std::string Name = Person.Name;
 	const float Chance = 0.35f + 0.07f * static_cast<float>(Who.Traits[static_cast<int>(Base::Strength)]) + 0.04f * static_cast<float>(SkillLevel(Who.Id, Skill::Fighting))
-		+ 0.1f * static_cast<float>(CrewSize(Who.Id)) - 0.35f * Person.Personality.Bravery;
+		+ 0.1f * static_cast<float>(CrewSize(Who.Id)) - 0.35f * Person.Personality.Bravery - 0.003f * static_cast<float>(Person.Looks.Muscle - 40) - 0.001f * static_cast<float>(Person.Looks.Fat - 35); // big people are hard to move
 	if (Roll() > Chance)
 	{
 		Commit(Deed::Threat, Who.Id, Victim, Place::City, Here.Witnesses);
@@ -341,7 +347,7 @@ void Sim::UpdateHostages()
 			continue;
 		}
 		const int Ransom = Victim.House >= 0 ? 700 * LookUpHouse(Victim.House).Wealth : 900;
-		FindPlayer(Taker)->Carried += Ransom;
+		Earn(*FindPlayer(Taker), Ransom, false);
 		Tell(Taker, Family->Name + " paid " + Bucks(Ransom) + ". " + Victim.Name + " is back home, and remembers your face.");
 		SetFree(Victim);
 	}
@@ -350,15 +356,19 @@ void Sim::UpdateHostages()
 // What the police find in your pockets. The amount decides the charge, as it does in Wisconsin.
 void Sim::ChargeForGoods(Player& Who)
 {
-	const int Ounces = Who.Goods[static_cast<int>(Drug::Weed)], Grams = Who.Goods[static_cast<int>(Drug::Cocaine)], Pills = Who.Goods[static_cast<int>(Drug::Pills)];
+	const auto Held = [&Who](Drug What) { return Who.Goods[static_cast<int>(What)] + Who.Bagged[static_cast<int>(What)] * About(static_cast<int>(What)).Sale; };
+	const int Ounces = Held(Drug::Weed), Grams = Held(Drug::Cocaine), Pills = Held(Drug::Pills);
+	// Small bags, already weighed, are what proves you meant to sell it.
+	const auto Mine = [&Who](Drug What, int Count) { return Who.Bagged[static_cast<int>(What)] == 0 && Count <= About(static_cast<int>(What)).Personal; };
 	const auto File = [&Who](Crime What) { Charge Found; Found.What = What; Who.Charges.push_back(Found); };
 	if (Ounces > 0)
 	{
 		const int Weight = Ounces * 28;
-		File(Ounces <= About(0).Personal ? Crime::Possession : Weight <= 200 ? Crime::DrugsI : Weight <= 1000 ? Crime::DrugsH : Weight <= 2500 ? Crime::DrugsG : Weight <= 10000 ? Crime::DrugsF : Crime::DrugsE);
+		File(Mine(Drug::Weed, Ounces) ? Crime::Possession : Weight <= 200 ? Crime::DrugsI : Weight <= 1000 ? Crime::DrugsH : Weight <= 2500 ? Crime::DrugsG : Weight <= 10000 ? Crime::DrugsF : Crime::DrugsE);
 	}
-	if (Grams > 0) { File(Grams <= About(1).Personal ? Crime::Possession : Grams <= 5 ? Crime::DrugsF : Grams <= 15 ? Crime::DrugsE : Grams <= 40 ? Crime::DrugsD : Crime::DrugsC); }
-	if (Pills > 0) { File(Pills <= About(2).Personal ? Crime::DrugsI : Crime::DrugsE); }
-	for (int& Held : Who.Goods) { Held = 0; }
+	if (Grams > 0) { File(Mine(Drug::Cocaine, Grams) ? Crime::Possession : Grams <= 5 ? Crime::DrugsF : Grams <= 15 ? Crime::DrugsE : Grams <= 40 ? Crime::DrugsD : Crime::DrugsC); }
+	if (Pills > 0) { File(Mine(Drug::Pills, Pills) ? Crime::DrugsI : Crime::DrugsE); }
+	for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Who.Goods[Index] = Who.Bagged[Index] = 0; }
+	Who.SmallBags = 0;
 }
 }

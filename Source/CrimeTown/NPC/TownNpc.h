@@ -3,10 +3,10 @@
 #include "AI/TownAiSubsystem.h"
 #include "Core/TownMind.h"
 #include "GameFramework/Character.h"
+#include "NPC/TownFigure.h"
 #include "TownNpc.generated.h"
 
 class ATownPlayer;
-class UStaticMeshComponent;
 
 // A body for one person in the town. What they know and feel lives in the brain, not here.
 UCLASS()
@@ -16,7 +16,7 @@ class ATownNpc : public ACharacter
 
 public:
 	ATownNpc();
-	void Setup(int32 InPersonId, const FString& InName, Town::Role InJob);
+	void Setup(const Town::Npc& Person); // again whenever their name, job or build changes
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -24,7 +24,8 @@ public:
 	int32 GetPersonId() const { return PersonId; }
 	const FString& GetPersonName() const { return PersonName; }
 	const FString& GetLastLine() const { return LastLine; }
-	bool IsDown() const { return bDown; }
+	bool IsDown() const { return bDown; }   // dead
+	bool IsLying() const { return bLying; } // asleep or knocked out
 	bool CanSee(const AActor* Other) const;
 
 	// Host only
@@ -34,7 +35,10 @@ public:
 	bool IsThinking() const { return bThinking; }
 	Town::Reaction ReactionTo(const ATownPlayer* Human) const;
 	const Town::TalkState& GetTalkState(int32 SpeakerId) { return Chats.FindOrAdd(SpeakerId).Mind; }
-	void TakeHit(ATownPlayer* Attacker);
+	void TakeHit(ATownPlayer* Attacker, Town::BodyPart Where);
+	void Fall(); // dead
+	void GoHome(const FVector& Door); // walks off
+	bool HasLeft() const;             // and is there, or out of time
 
 private:
 	void Say(const FString& Line);
@@ -43,11 +47,14 @@ private:
 	UPROPERTY(Replicated) FString PersonName;
 	UPROPERTY(Replicated) FString LastLine;
 	UPROPERTY(ReplicatedUsing = OnRep_Down) bool bDown = false;
-	UPROPERTY(Replicated) uint8 JobIndex = 0;
-	UPROPERTY(Replicated) bool bLying = false; // asleep in bed
+	UPROPERTY(ReplicatedUsing = OnRep_Looks) FTownLooks Looks;
+	UPROPERTY(Replicated) bool bLying = false; // asleep in bed, or knocked out
 	UFUNCTION() void OnRep_Down();
+	UFUNCTION() void OnRep_Looks();
+	bool Is(Town::Role What) const { return Looks.Job == static_cast<uint8>(What); }
+	void PickWander(const Town::Npc& Me, double Now); // around the yard, or a walk past the neighbors
 
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UTownFigure> Figure;
 
 	struct FTownChat
 	{
@@ -58,12 +65,13 @@ private:
 	TWeakObjectPtr<ATownPlayer> TalkingTo;
 	FVector HomeSpot = FVector::ZeroVector;
 	FVector WanderSpot = FVector::ZeroVector;
+	FVector StuckSpot = FVector::ZeroVector; // where they were a second ago
+	TArray<FVector> Walks;                   // the houses close by
 	double NextWander = 0.0;
+	double NextStuck = 0.0;
+	double LeaveBy = 0.0;                    // 0 unless they're on their way home
 	double NextPunch = 0.0;
 	double LineUntil = 0.0;
 	int32 PersonId = -1;
-	int32 Health = 100;
-	int32 LastHurtHour = -1;
-	int32 LastHurtBy = -1;
 	bool bThinking = false;
 };

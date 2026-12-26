@@ -9,6 +9,9 @@ class STownScreen;
 class SWidget;
 class UTexture2D;
 
+// The pages of the menu, in the order of its tabs.
+namespace ETownPage { enum Type : int32 { You, Body, Tree, Map, Journal, Game, Count }; }
+
 // A place worth finding, for the map and the compass.
 struct FTownPlace
 {
@@ -32,7 +35,7 @@ public:
 	void OpenPerson(ATownNpc* Who);
 	void OpenPlace();
 	void OpenPlay(); // the mini-game that just began
-	void OpenMenu(int32 Page); // 0 you, 1 skill tree, 2 map, 3 journal, 4 game
+	void OpenMenu(int32 Page); // one of ETownPage
 	void CloseScreen();
 	bool HasScreen() const { return Screen.IsValid(); }
 

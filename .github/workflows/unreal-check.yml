@@ -1,5 +1,6 @@
 name: Unreal check
-# Compiles the game in Epic's prebuilt Linux image and tries the art import. Nothing it builds is published.
+# Compiles the game in Epic's prebuilt Linux image, tries the art import, and lets the game play itself for a few minutes without a screen.
+# Nothing it builds is published. Started by hand with "photos" on, or with [photos] in the commit message, it takes pictures instead of the last two, with a processor doing the work of a graphics card.
 #
 # Setup: link your Epic account to GitHub and accept the EpicGames invitation, then save a classic token
 # that has only read:packages as the repository secret UNREAL_IMAGE_TOKEN. See README.md.
@@ -7,6 +8,7 @@ on:
   push:
     paths:
       - ".github/workflows/unreal-check.yml"
+      - ".github/photograph.sh"
       - "*.uproject"
       - "Source/**"
       - "Config/**"
@@ -17,13 +19,18 @@ on:
       tag:
         description: "Image tag (empty picks the newest working dev-slim-5.8.x)"
         default: ""
+      photos:
+        description: "Also photograph the game (slow)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: unreal-${{ github.ref }}
+  group: unreal-${{ github.ref }}-${{ inputs.photos || contains(github.event.head_commit.message, '[photos]') }}
   cancel-in-progress: true
 
 env:
+  PHOTOS: ${{ inputs.photos || contains(github.event.head_commit.message, '[photos]') }} # pictures instead of the last two checks
   IMAGE: ghcr.io/epicgames/unreal-engine
   UE: /home/ue4/UnrealEngine/Engine
 
@@ -148,10 +155,46 @@ jobs:
           fi
 
       - name: Compile the game
-        if: ${{ !cancelled() && (steps.import.outcome == 'success' || steps.import.outcome == 'failure') }}
+        if: ${{ !cancelled() && env.PHOTOS != 'true' && (steps.import.outcome == 'success' || steps.import.outcome == 'failure') }}
         run: |
           set -o pipefail
           docker exec ue "$UE/Build/BatchFiles/Linux/Build.sh" CrimeTown Linux Development -Project=/project/CrimeTown.uproject -NoUBA -WaitMutex 2>&1 | tee logs/compile-game.log
+
+      - name: Play without a screen
+        if: ${{ env.PHOTOS != 'true' }}
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          docker exec ue timeout 1200 "$UE/Binaries/Linux/UnrealEditor-Cmd" /project/CrimeTown.uproject -game -TownShots -TownMonkey \
+            -unattended -nullrhi -nosplash -nosound -stdout -FullStdOutLogOutput 2>&1 | tee logs/play.log | grep -E "LogCrimeTown|Error:|Ensure|Fatal|Assertion" || true
+          if grep -qE "Ensure condition failed|Fatal error|Assertion failed|Unhandled Exception|Caught signal" logs/play.log; then
+            grep -E -m 1 -B 5 -A 40 "Ensure condition failed|Fatal error|Assertion failed|Unhandled Exception|Caught signal" logs/play.log | cut -c1-300
+            echo "::error::The game broke while playing itself. See play.log."
+            exit 1
+          fi
+          if grep -q "Town shots: broken" logs/play.log; then
+            grep "Town shots: broken" logs/play.log | cut -c1-300
+            echo "::error::Something the game tried on its own tour did not work. See play.log."
+            exit 1
+          fi
+          if ! grep -q "Town shots: all done" logs/play.log; then
+            echo "::error::The game did not get through its own tour. See play.log."
+            exit 1
+          fi
+
+      - name: Photograph the game
+        if: ${{ env.PHOTOS == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 170
+        run: .github/photograph.sh
+
+      - uses: actions/upload-artifact@v6
+        if: ${{ always() && env.PHOTOS == 'true' }}
+        with:
+          name: photos
+          path: Saved/TownShots/*.png
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: List the errors
         if: always()

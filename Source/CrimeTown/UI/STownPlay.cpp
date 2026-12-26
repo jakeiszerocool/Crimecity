@@ -14,6 +14,56 @@
 
 using namespace TownUi;
 
+namespace
+{
+Town::GameKind KindOf(const Town::MiniGame& Game) { return Town::FactsOf(Game.What).Kind; }
+
+// The rules are the same for a mold and a milk line, so what tells them apart is the words and the colors.
+struct FTaskLook
+{
+	const TCHAR* Words; // what the bar stands for, or what runs out
+	FLinearColor Main;
+	FLinearColor Mark;
+};
+FTaskLook LookOf(Town::Task What)
+{
+	const FLinearColor Tile = Hex(66, 84, 78), Mud = Hex(112, 74, 40), Water = Hex(70, 140, 170);
+	switch (What)
+	{
+	case Town::Task::LiftWallet: return {TEXT("Their attention"), Sign(), White()};
+	case Town::Task::FollowThem: return {TEXT("Where they're looking"), Sign(), White()};
+	case Town::Task::Strike: return {TEXT("The street"), Sign(), White()};
+	case Town::Task::MovePatient: return {TEXT("The bed"), Sign(), White()};
+	case Town::Task::ChestCompressions: return {TEXT("The beat"), Sign(), White()};
+	case Town::Task::HoldHose: return {TEXT("Your aim"), Sign(), White()};
+	case Town::Task::CloseCase: return {TEXT("The jury"), Sign(), White()};
+	case Town::Task::LoadTrailer: return {TEXT("The next steer"), Sign(), White()};
+	case Town::Task::PlantRows: return {TEXT("The row"), Sign(), White()};
+	case Town::Task::FellTree: return {TEXT("The blade"), Sign(), White()};
+	case Town::Task::Exercise: return {TEXT("Your breath"), Sign(), White()};
+	case Town::Task::LayFloor: return {TEXT("The board"), Sign(), White()};
+	case Town::Task::RaiseFrame: return {TEXT("The wall"), Sign(), White()};
+	case Town::Task::StitchUp: return {TEXT("Your breath"), Sign(), White()};
+	case Town::Task::PourMetal: return {TEXT(""), Hex(240, 120, 32), Hex(255, 190, 80)};
+	case Town::Task::BagUp: return {TEXT(""), Hex(108, 140, 74), Hex(150, 180, 110)};
+	case Town::Task::MilkCows: return {TEXT(""), Hex(232, 230, 218), Hex(250, 250, 244)};
+	case Town::Task::FillTruck: return {TEXT(""), Hex(150, 112, 62), Hex(178, 140, 88)};
+	case Town::Task::LoadLogs: return {TEXT(""), Hex(122, 82, 46), Hex(150, 106, 64)};
+	case Town::Task::Cook: return {TEXT(""), Hex(170, 92, 44), Hex(210, 140, 80)};
+	case Town::Task::FixPipes: return {TEXT(""), Water, Hex(140, 200, 220)};
+	case Town::Task::PourSlab: return {TEXT(""), Hex(140, 142, 138), Hex(176, 178, 172)};
+	case Town::Task::MopHall: return {TEXT("Water left"), Tile, Mud};
+	case Town::Task::GrindEdges: return {TEXT("Wheel left"), Hex(74, 78, 84), Hex(196, 110, 50)};
+	case Town::Task::SearchRooms: return {TEXT("Air left"), Hex(58, 52, 50), Hex(216, 120, 44)};
+	case Town::Task::MuckOut: return {TEXT("Time left"), Hex(120, 104, 70), Hex(74, 52, 28)};
+	case Town::Task::PaintWalls: return {TEXT("Paint left"), Hex(150, 172, 160), Hex(96, 88, 76)};
+	case Town::Task::DigFooting: return {TEXT("Daylight left"), Hex(60, 40, 24), Hex(84, 116, 58)};
+	case Town::Task::ShingleRoof: return {TEXT("Time left"), Hex(52, 52, 56), Hex(176, 134, 82)};
+	default: return {TEXT("Steps left"), Tile, Mud};
+	}
+}
+}
+
 // The picture in the middle: a lock, a dial, wires, a mold, a hallway.
 class STownPlayBoard : public SLeafWidget
 {
@@ -41,14 +91,14 @@ public:
 
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Where, const FSlateRect& MyCullingRect, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override
 	{
-		switch (Game.Kind)
+		switch (KindOf(Game))
 		{
 		case Town::GameKind::Lock: PaintLock(Out, Layer, Where); break;
 		case Town::GameKind::Safe: PaintSafe(Out, Layer, Where); break;
 		case Town::GameKind::Wires: PaintWires(Out, Layer, Where); break;
-		case Town::GameKind::Pocket: PaintPocket(Out, Layer, Where); break;
-		case Town::GameKind::Pour: PaintPour(Out, Layer, Where); break;
-		case Town::GameKind::Mop: PaintHall(Out, Layer, Where); break;
+		case Town::GameKind::Swing: PaintSwing(Out, Layer, Where); break;
+		case Town::GameKind::Fill: PaintFill(Out, Layer, Where); break;
+		case Town::GameKind::Floor: PaintFloor(Out, Layer, Where); break;
 		default: break;
 		}
 		return Layer + 6;
@@ -126,41 +176,44 @@ private:
 			Lines(Out, Layer, Where, Points, Ink(), 9.f);
 			Lines(Out, Layer + 1, Where, Points, Dim(), 4.f);
 			PaintText(Out, Layer + 2, Where, FVector2f(30.f, From - 11.f), FString::FromInt(Index + 1), Font(EFace::Black, 16), White());
-			const bool bSiren = Board.Ends[static_cast<size_t>(Index)] == Board.Goal;
-			PaintBox(Out, Layer + 1, Where, FVector2f(560.f, To - 12.f), FVector2f(24.f, 24.f), bSiren ? Red() : Edge());
-			if (bSiren) { PaintText(Out, Layer + 2, Where, FVector2f(594.f, To - 10.f), TEXT("Siren"), Font(EFace::Bold, 14), Red()); }
+			const bool bGoal = Board.Ends[static_cast<size_t>(Index)] == Board.Goal;
+			const FLinearColor Lit = Town::IsCrimeTask(Game.What) ? Red() : Yellow();
+			PaintBox(Out, Layer + 1, Where, FVector2f(560.f, To - 12.f), FVector2f(24.f, 24.f), bGoal ? Lit : Edge());
+			if (bGoal) { PaintText(Out, Layer + 2, Where, FVector2f(594.f, To - 10.f), ToUnreal(Board.EndName), Font(EFace::Bold, 14), Lit); }
 		}
 	}
 
-	void PaintPocket(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where) const
+	void PaintSwing(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where) const
 	{
 		const auto X = [](float Value) { return 30.f + 640.f * Value; };
-		PaintText(Out, Layer, Where, FVector2f(30.f, 78.f), TEXT("Their attention"), Font(EFace::Bold, 14), Dim());
+		PaintText(Out, Layer, Where, FVector2f(30.f, 78.f), LookOf(Game.What).Words, Font(EFace::Bold, 14), Dim());
 		PaintBox(Out, Layer, Where, FVector2f(30.f, 110.f), FVector2f(640.f, 44.f), Hex(110, 44, 36));
 		PaintBox(Out, Layer + 1, Where, FVector2f(X(Board.Low), 110.f), FVector2f(X(Board.High) - X(Board.Low), 44.f), Sign());
 		PaintBox(Out, Layer + 2, Where, FVector2f(X(Town::MeterAt(Game, Time)) - 4.f, 98.f), FVector2f(8.f, 68.f), White());
 	}
 
-	void PaintPour(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where) const
+	void PaintFill(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where) const
 	{
 		constexpr float Top = 15.f, Tall = 240.f, Left = 250.f, Wide = 200.f;
 		const float Level = Town::MeterAt(Game, Time);
+		const FTaskLook Look = LookOf(Game.What);
 		PaintBox(Out, Layer, Where, FVector2f(Left - 10.f, Top), FVector2f(Wide + 20.f, Tall + 10.f), Edge());
 		PaintBox(Out, Layer + 1, Where, FVector2f(Left, Top), FVector2f(Wide, Tall), Ink());
-		PaintBox(Out, Layer + 2, Where, FVector2f(Left, Top + Tall * (1.f - Level)), FVector2f(Wide, Tall * Level), Hex(240, 120, 32));
-		if (Time > 0.6f && Level < 1.f) { PaintBox(Out, Layer + 3, Where, FVector2f(Left + Wide * 0.5f - 6.f, 0.f), FVector2f(12.f, Top + Tall * (1.f - Level)), Hex(255, 190, 80)); }
+		PaintBox(Out, Layer + 2, Where, FVector2f(Left, Top + Tall * (1.f - Level)), FVector2f(Wide, Tall * Level), Look.Main);
+		if (Time > 0.6f && Level < 1.f) { PaintBox(Out, Layer + 3, Where, FVector2f(Left + Wide * 0.5f - 6.f, 0.f), FVector2f(12.f, Top + Tall * (1.f - Level)), Look.Mark); }
 		PaintBox(Out, Layer + 4, Where, FVector2f(Left - 24.f, Top + Tall * (1.f - Board.High)), FVector2f(Wide + 48.f, 3.f), Bright());
 		PaintBox(Out, Layer + 4, Where, FVector2f(Left - 24.f, Top + Tall * (1.f - Board.Low)), FVector2f(Wide + 48.f, 3.f), Bright());
 	}
 
-	void PaintHall(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where) const
+	void PaintFloor(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where) const
 	{
 		constexpr float Tile = 62.f, Left = 164.f, Top = 8.f;
+		const FTaskLook Look = LookOf(Game.What);
 		for (int32 Index = 0; Index < Town::MopWide * Town::MopTall; ++Index)
 		{
 			const FVector2f At(Left + Tile * static_cast<float>(Index % Town::MopWide), Top + Tile * static_cast<float>(Index / Town::MopWide));
-			PaintBox(Out, Layer, Where, At, FVector2f(Tile - 4.f, Tile - 4.f), Hex(66, 84, 78));
-			if ((Game.Dirty >> Index) & 1u) { PaintBox(Out, Layer + 1, Where, At + FVector2f(11.f, 11.f), FVector2f(36.f, 36.f), FLinearColor::White, Plate(Hex(112, 74, 40), Hex(80, 50, 26), 16.f, 2.f)); }
+			PaintBox(Out, Layer, Where, At, FVector2f(Tile - 4.f, Tile - 4.f), Look.Main);
+			if ((Game.Dirty >> Index) & 1u) { PaintBox(Out, Layer + 1, Where, At + FVector2f(11.f, 11.f), FVector2f(36.f, 36.f), FLinearColor::White, Plate(Look.Mark, Ink(0.5f), 16.f, 2.f)); }
 			if (Index == Game.At) { PaintBox(Out, Layer + 2, Where, At + FVector2f(15.f, 15.f), FVector2f(28.f, 28.f), FLinearColor::White, Plate(Yellow(), White(), 6.f, 2.f)); }
 		}
 	}
@@ -200,7 +253,7 @@ void STownPlay::Construct(const FArguments& InArgs)
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 16.f)
 					[
 						SNew(STextBlock).Font(Font(EFace::Regular, 19)).ColorAndOpacity(FSlateColor(White())).AutoWrapText(true)
-						.Text_Lambda([this]() { return FText::FromString(bRemembering ? FString(TEXT("Remember who gets what.")) : ToUnreal(Board.Prompt)); })
+						.Text_Lambda([this]() { return FText::FromString(bRemembering ? FString(TEXT("Remember this. You won't see it again.")) : ToUnreal(Board.Prompt)); })
 					]
 					+ SVerticalBox::Slot().AutoHeight() [ SAssignNew(Drawing, STownPlayBoard) ]
 					+ SVerticalBox::Slot().AutoHeight() [ SAssignNew(Choices, SVerticalBox) ]
@@ -258,9 +311,9 @@ FText STownPlay::Status() const
 	const UTownPlayComponent* Now = Play();
 	if (!Now) { return FText::GetEmpty(); }
 	const FTownGame& Game = Now->GetGame();
-	const bool bWork = Town::IsWork(static_cast<Town::GameKind>(Game.Kind));
+	const bool bWork = !Town::IsCrimeTask(Game.Task());
 	if (EndedAt > 0.0) { return FText::FromString(bWork ? TEXT("Done") : Game.bWon ? TEXT("Got it") : TEXT("No good")); }
-	if (Board.Style == Town::GameStyle::Grid) { return FText::FromString(FString::Printf(TEXT("Water left: %d"), Game.Moves)); }
+	if (Board.Style == Town::GameStyle::Grid) { return FText::FromString(FString::Printf(TEXT("%s: %d"), LookOf(Game.Task()).Words, Game.Moves)); }
 	FString Out = FString::Printf(TEXT("%d of %d"), FMath::Min(Game.Round + 1, Game.Rounds), Game.Rounds);
 	if (!bWork) { const int32 Left = FMath::Max(0, Game.MaxMisses - Game.Misses); Out += FString::Printf(TEXT("   Mistakes left: %d"), Left); }
 	return FText::FromString(Out);
@@ -298,7 +351,7 @@ void STownPlay::Fill()
 		for (int32 Index = 0; Index < static_cast<int32>(Board.Options.size()); ++Index)
 		{
 			const FString Words = ToUnreal(Board.Options[static_cast<size_t>(Index)]);
-			const TSharedRef<STownOption> Fresh = SNew(STownOption).Label(Board.Ends.empty() ? Words : TEXT("Cut wire ") + Words).OnPick_Lambda([this, Index]() { Pick(Index); });
+			const TSharedRef<STownOption> Fresh = SNew(STownOption).Label(Board.Ends.empty() ? Words : (Town::IsCrimeTask(Game.Task()) ? TEXT("Cut wire ") : TEXT("Wire ")) + Words).OnPick_Lambda([this, Index]() { Pick(Index); });
 			if (!FirstChoice.IsValid()) { FirstChoice = Fresh->GetButton(); }
 			Choices->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f) [ Fresh ];
 		}
@@ -332,7 +385,7 @@ void STownPlay::Tick(const FGeometry& AllottedGeometry, const double InCurrentTi
 	Drawing->Dial = Dial;
 	Drawing->Time = RoundTime();
 	// Nobody stopped it, so it runs over.
-	if (Game.Kind == static_cast<int32>(Town::GameKind::Pour) && Town::MeterAt(Drawing->Game, RoundTime()) >= 1.f) { Act(); }
+	if (Town::FactsOf(Game.Task()).Kind == Town::GameKind::Fill && Town::MeterAt(Drawing->Game, RoundTime()) >= 1.f) { Act(); }
 }
 
 void STownPlay::Act()

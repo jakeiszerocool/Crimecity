@@ -24,6 +24,7 @@ It follows Wisconsin, because the town is modeled on Antigo. It is a game, not l
 | Took it with a threat or force | [Robbery](https://docs.legis.wisconsin.gov/statutes/statutes/943/iii/30) | E felony |
 | Broke into an empty house, or one with someone home | [Burglary](https://law.justia.com/codes/wisconsin/chapter-943/section-943-10) | F or E felony |
 | Hurt someone | [Battery](https://codes.findlaw.com/wi/crimes-ch-938-to-951/wi-st-940-19/) | A misdemeanor |
+| Made somebody pay to be left alone | [Threats to extort](https://codes.findlaw.com/wi/crimes-ch-938-to-951/wi-st-943-30/) | H felony |
 | Took someone | [Kidnapping](https://docs.legis.wisconsin.gov/statutes/statutes/940/ii/31) | C felony if they're let go unharmed, B if not |
 | Had drugs on you | [Possession with intent, by weight](https://law.justia.com/codes/wisconsin/chapter-961/section-961-41) | I to C felony |
 | Killed someone | First-degree intentional homicide, or second-degree in a plea | A or B felony |

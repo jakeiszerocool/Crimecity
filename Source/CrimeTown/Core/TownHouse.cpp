@@ -37,14 +37,21 @@ std::vector<HouseItem> Sim::ItemsIn(int House)
 
 bool Sim::IsTaken(int House, int Item) const
 {
+	if (IsVacant(House)) { return true; } // nothing in there, or it's your own
 	const auto Found = Emptied.find(House);
 	return Found != Emptied.end() && Item >= 0 && Item < 31 && ((Found->second >> Item) & 1);
 }
 
 bool Sim::IsSleeping(PersonId NpcId) const
 {
+	if (IsOut(NpcId)) { return true; } // knocked out is asleep, as far as anybody else can tell
+	const Npc* Person = FindNpc(NpcId);
+	if (!Person || Clock < Person->AwakeUntil || !IsHome(NpcId)) { return false; }
 	const int HourOfDay = Clock % 24;
-	return IsHome(NpcId) && (HourOfDay >= 23 || HourOfDay < 6) && Clock >= FindNpc(NpcId)->AwakeUntil;
+	const TradeFacts* Trade = Person->Trade >= 0 ? &Trades()[static_cast<size_t>(Person->Trade)] : nullptr;
+	if (Trade && Trade->Leaves > Trade->Returns) { return HourOfDay >= Trade->Returns + 1 && HourOfDay < 15; } // night shift
+	if (HasQuirk(*Person, Quirk::NightOwl)) { return HourOfDay >= 2 && HourOfDay < 8; }
+	return HourOfDay >= 23 || HourOfDay < 6;
 }
 
 void Sim::WakeUp(PersonId NpcId)
@@ -72,7 +79,7 @@ std::string Sim::DoHouse(Player& Who, const Nearby& Here, Act What)
 	{
 	case Act::GoIn:
 		StepOutside(Who.Id);
-		Who.Inside = HomeInside(Who.Lives);
+		Who.Inside = EstateOf(Who.Id, Here.House) ? Here.House : HomeNumber(Who.Id);
 		return std::string();
 	case Act::Leave: StepOutside(Who.Id); return std::string();
 	case Act::WakeThem:
@@ -80,11 +87,11 @@ std::string Sim::DoHouse(Player& Who, const Nearby& Here, Act What)
 		Shift(*FindNpc(Here.Who), Who.Id, -2.f, 0.f, 0.f);
 		return FindNpc(Here.Who)->Name + " wakes up.";
 	case Act::TakeItem: return TakeItem(Who, Here.Item);
-	case Act::ShutAlarm: BeginGame(Who, GameKind::Wires, Here, 2); return std::string();
+	case Act::ShutAlarm: BeginGame(Who, Task::CutAlarm, Here); return std::string();
 	case Act::Burgle:
 		if (IsSearched(StashKind::Door, Here.House)) { return "The lock is jammed. Force the door, or come back later."; }
 		if (Burgled.count(Here.House) && Clock - Burgled[Here.House] < HouseRest) { return BreakIn(Who, Here, false); } // says why not
-		BeginGame(Who, GameKind::Lock, Here, 1 + (LookUpHouse(Here.House).Wealth + 1) / 2);
+		BeginGame(Who, Task::PickLock, Here, 0, 1 + (LookUpHouse(Here.House).Wealth + 1) / 2);
 		SpendPicks(Who);
 		return std::string();
 	case Act::Knock:
@@ -115,6 +122,7 @@ std::string Sim::BreakIn(Player& Who, const Nearby& Here, bool bByForce)
 	Burgled[Here.House] = Clock;
 	Emptied.erase(Here.House); // a week on, they have replaced things
 	Who.Inside = Here.House;
+	++Who.Feats[static_cast<int>(Feat::Burglaries)];
 
 	const HouseFacts Facts = LookUpHouse(Here.House);
 	std::vector<PersonId> Residents;
@@ -127,7 +135,8 @@ std::string Sim::BreakIn(Player& Who, const Nearby& Here, bool bByForce)
 		{
 			FindNpc(Id)->AwakeUntil = Clock + 4;
 			const Npc& Resident = *FindNpc(Id);
-			if (Resident.Personality.Bravery > 0.7f && !Has(Who.Id, Perk::DontTryIt) && Roll() < 0.6f) { Who.Harm += 25; Text += Resident.Name + " fights back. "; }
+			if (Resident.Personality.Bravery > 0.7f && !Has(Who.Id, Perk::DontTryIt) && Roll() < 0.6f) { Text += Resident.Name + " fights back. "; for (int Blow = 0; Blow < 2; ++Blow) { Attacked(Who.Id, Id); } }
+			if (Who.Rescued) { return Text; } // and wins
 			Commit(Deed::Threat, Who.Id, Id, Place::City, {});
 		}
 		std::vector<PersonId> Seen = Here.Witnesses;
@@ -143,7 +152,19 @@ std::string Sim::BreakIn(Player& Who, const Nearby& Here, bool bByForce)
 		Text += bByForce ? "You kick the door in. Nobody's home. " : "The lock turns and you slip inside. ";
 		// A dog wakes the house. Noise does too, unless you have a light touch.
 		const float Wakes = ((Facts.Dog && !Has(Who.Id, Perk::Ghost) ? 0.45f : 0.1f) - 0.02f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking))) * (Has(Who.Id, Perk::LightFeet) ? 0.5f : 1.f);
-		for (PersonId Id : Residents) { if (IsSleeping(Id) && Roll() < Wakes) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += "Somebody stirs. "; } }
+		for (PersonId Id : Residents) { if (IsSleeping(Id) && Roll() < Wakes * LeanOf(*FindNpc(Id), Bent::Wakes)) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += "Somebody stirs. "; } }
+	}
+	if (Facts.Dog && !Has(Who.Id, Perk::Ghost) && Roll() < (bByForce ? 0.35f : 0.15f))
+	{
+		Hit Teeth;
+		Teeth.Where = Roll() < 0.5f ? BodyPart::RightLeg : BodyPart::RightHand;
+		Teeth.Kind = HitKind::Bite;
+		Teeth.Force = 22.f + 14.f * Roll();
+		Teeth.Dirt = 65;
+		Text += std::string("The dog gets you in the ") + ToText(Teeth.Where) + ". ";
+		Injure(Who.Id, Teeth);
+		PickUp(Who);
+		if (Who.Rescued) { return Text; }
 	}
 	// Anyone can try the panel by the door. Somebody who knows alarms is done with it before it makes a sound.
 	const bool bBeatsAlarm = !bByForce && Has(Who.Id, Perk::LocksAndWires);
@@ -162,7 +183,7 @@ std::string Sim::TakeItem(Player& Who, int Item, bool bOpened)
 		if (IsSearched(StashKind::Safe, Who.Inside)) { return "The dial won't turn anymore."; }
 		Nearby Here;
 		Here.Item = Item;
-		BeginGame(Who, GameKind::Safe, Here, 3);
+		BeginGame(Who, Task::CrackSafe, Here);
 		return std::string();
 	}
 	const int Kind = ThingCalled(Thing.Name); // -1 for cash
@@ -175,7 +196,7 @@ std::string Sim::TakeItem(Player& Who, int Item, bool bOpened)
 	std::string Text = std::string("You take ") + Thing.Name + (Kind < 0 ? ": $" : ", worth $") + std::to_string(Thing.Value) + (Kind < 0 ? "." : " new. Now find a buyer.");
 	for (PersonId Id : MeetHousehold(Who.Inside))
 	{
-		if (IsSleeping(Id) && Roll() < (0.12f - 0.01f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking))) * (Has(Who.Id, Perk::LightFeet) ? 0.5f : 1.f)) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += " A floorboard creaks upstairs."; }
+		if (IsSleeping(Id) && Roll() < (0.12f - 0.01f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking))) * (Has(Who.Id, Perk::LightFeet) ? 0.5f : 1.f) * LeanOf(*FindNpc(Id), Bent::Wakes)) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += " A floorboard creaks upstairs."; }
 	}
 	return Text;
 }
@@ -188,7 +209,7 @@ std::string Sim::JamDoor(Player& Who, const Nearby& Here)
 	for (PersonId Id : MeetHousehold(Here.House))
 	{
 		if (!IsHome(Id)) { continue; }
-		if (IsSleeping(Id)) { if (Roll() >= 0.4f) { continue; } WakeUp(Id); }
+		if (IsSleeping(Id)) { if (Roll() >= 0.4f * LeanOf(*FindNpc(Id), Bent::Wakes)) { continue; } WakeUp(Id); }
 		Report(Id, Commit(Deed::Burglary, Who.Id, Id, Place::City, Here.Witnesses, true));
 		return "The pick snaps. " + NameOf(Id) + " looks out and sees you.";
 	}
@@ -198,7 +219,7 @@ std::string Sim::JamDoor(Player& Who, const Nearby& Here)
 std::string Sim::LockSafe(Player& Who)
 {
 	MarkSearched(StashKind::Safe, Who.Inside);
-	for (PersonId Id : MeetHousehold(Who.Inside)) { if (IsSleeping(Id) && Roll() < 0.3f) { WakeUp(Id); return "The dial locks up with a clank. Somebody stirs."; } }
+	for (PersonId Id : MeetHousehold(Who.Inside)) { if (IsSleeping(Id) && Roll() < 0.3f * LeanOf(*FindNpc(Id), Bent::Wakes)) { WakeUp(Id); return "The dial locks up with a clank. Somebody stirs."; } }
 	return "The dial locks up. It won't turn again tonight.";
 }
 
@@ -227,7 +248,9 @@ void Sim::Report(PersonId NpcId, int EventId)
 	Npc* Person = FindNpc(NpcId);
 	if (!Person || !Person->Alive || EventId <= 0) { return; }
 	const PersonId Thief = Log[static_cast<size_t>(EventId - 1)].Actor;
-	if (Person->CrewOf == Thief || OpinionOf(NpcId, Thief).Fear >= 65.f + 30.f * Person->Personality.Bravery) { return; }
+	const float Calls = LeanOf(*Person, Bent::Reports);
+	if (Person->CrewOf == Thief || OpinionOf(NpcId, Thief).Fear >= (65.f + 30.f * Person->Personality.Bravery) * std::max(1.f, Calls)) { return; }
+	if (Calls < 1.f && Roll() >= Calls) { return; } // some people settle things themselves
 	Person->Reporting = EventId;
 }
 

@@ -26,6 +26,7 @@ public:
 
 private:
 	TSharedRef<SWidget> PersonSide();
+	TSharedRef<SWidget> Fact(FString FTownOptions::* Value, const FLinearColor& Color, float Below); // one line about them, hidden while there's nothing to say
 	TSharedRef<SWidget> TalkSide();
 	TSharedRef<SWidget> Feeling(const TCHAR* Name, int32 FTownOptions::* Value, const FLinearColor& Color, bool bFromMiddle);
 	void FillChoices();

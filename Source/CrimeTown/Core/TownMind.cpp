@@ -51,6 +51,7 @@ Deed DeedIn(const std::string& Plain)
 	if (SaysAny(Plain, {"hurt", "beat up", "attacked", "attack", "hit", "punched", "jumped"})) { return Deed::Hurt; }
 	if (SaysAny(Plain, {"rob", "robbed", "robbery", "robbing", "robber", "stole", "steal", "stealing", "stolen", "held up"})) { return Deed::Robbery; }
 	if (SaysAny(Plain, {"burglar", "burglary", "broke into", "break in", "broke in", "burglarized"})) { return Deed::Burglary; }
+	if (SaysAny(Plain, {"extort", "extorted", "extorting", "extortion", "shaking down", "shakedown", "protection money"})) { return Deed::Extortion; }
 	if (SaysAny(Plain, {"dealing", "sells drugs", "selling drugs", "deals drugs"})) { return Deed::Dealing; }
 	if (SaysAny(Plain, {"threatened", "threat"})) { return Deed::Threat; }
 	return Deed::Count;
@@ -224,6 +225,7 @@ Meaning Understand(const Sim& World, const Npc& Me, const TalkState& State, cons
 		return Is(Topic::Person);
 	}
 	if (SaysAny(T, {"police", "cops", "cop", "the law", "sheriff"}) && Out.What == Deed::Count) { return Is(Topic::Police); }
+	if (SaysAny(T, {"need anything", "anything you need", "what do you need", "need something", "can i help", "i can help", "help you out", "help you with", "do you a favor", "do for you", "want anything", "get you anything"}) && (bYou || SaysAny(T, {"i", "anything"}))) { return Is(Topic::Needs); }
 	if (SaysAny(T, {"need a job", "need work", "looking for work", "looking for a job", "honest work", "hiring", "any work", "any jobs", "job for me", "work for me", "find a job", "get a job", "where can i work", "make some money", "make money", "work together", "need a hand"})) { return Is(Topic::FindWork); }
 	if (SaysAny(T, {"news", "whats new", "what happened", "going on", "hear anything", "heard anything", "any gossip", "gossip", "rumors", "word on the street", "seen anything", "see anything", "whats up around"})) { return Is(Topic::News); }
 	if (Out.What != Deed::Count && (Out.bQuestion || SaysAny(T, {"who"}))) { return Is(Topic::Whodunit); }
@@ -349,6 +351,7 @@ struct Mind
 		case Deed::Insult: return Actor + " insulted " + Target;
 		case Deed::Threat: return Actor + " threatened " + Target;
 		case Deed::Dealing: return Actor + (Known.Actor == Speaker ? " were dealing" : " was dealing");
+		case Deed::Extortion: return Actor + (Known.Actor == Speaker ? " are making " : " is making ") + Target + " pay to be left alone";
 		case Deed::Burglary: return Actor + " broke into " + Spot;
 		case Deed::Robbery: return Actor + (bTarget ? " robbed " + Target : std::string(" pulled a robbery"));
 		case Deed::Hurt: return Actor + " beat up " + Target;
@@ -458,7 +461,13 @@ struct Mind
 
 	std::string News() const
 	{
-		if (const Memory* Story = BestStory()) { return Report(*Story); }
+		if (HasQuirk(Me, Quirk::TightLipped) && !IsWarm()) { return Pick({"I mind my own business.", "If I had any, I'd keep it to myself.", "Ask somebody who likes to talk."}); }
+		if (const Memory* Story = BestStory())
+		{
+			const std::string First = Report(*Story);
+			const Memory* Next = State.LastEvent && HasQuirk(Me, Quirk::Gossip) ? BestStory() : nullptr;
+			return Next && WillTell(*Next) == Openness::Tells ? First + " And that's not even the best part. " + Report(*Next) : First;
+		}
 		if (!State.ToldEvents.empty()) { return Pick({"That's all I've got.", "Isn't that enough for one day?", "Nothing else worth repeating."}); }
 		return Pick({"Nothing much. It's a quiet town, most days.", "Haven't heard a thing. You tell me.", "Same as always. Somebody's dog got out, somebody's cousin got married."});
 	}
@@ -605,6 +614,7 @@ struct Mind
 	std::string WorkOnOffer() const
 	{
 		const float Trust = View.Trust;
+		if (Me.Wants.Kind == static_cast<int>(WishKind::Help)) { return AskFor(); }
 		if (!Me.Work.empty() || Me.Job == Role::Gangster)
 		{
 			if (Me.Job == Role::Gangster || Trust >= OpenUpTrust) { return Pick({"As it happens, I could use somebody. Let's talk business.", "I might have something for you. You want to do business?"}); }
@@ -621,6 +631,76 @@ struct Mind
 		}
 		return Pick(Leads);
 	}
+
+	// What they want these days, in their own words.
+	std::string AskFor() const
+	{
+		const Wish& Asked = Me.Wants;
+		const std::string Price = std::to_string(Asked.Pay) + " dollars";
+		switch (static_cast<WishKind>(Asked.Kind))
+		{
+		case WishKind::Lunch: return Pick({"I haven't eaten all day. Buy me lunch and I'm yours.", "Lunch. And somebody to eat it with, if you're not busy."});
+		case WishKind::Talk: return Pick({"This, mostly. Somebody to talk to.", "Just stand there a minute and let me complain. That'd do it."});
+		case WishKind::Thing: return std::string("I've been looking all over for ") + Things()[static_cast<size_t>(Asked.What)].Name + ". If you ever come across one, I'd pay " + Price + ".";
+		case WishKind::Loan: return "I hate to ask. I'm " + Price + " short until the end of the week. You'd get it back with a little on top.";
+		case WishKind::Help: return std::string("I need a hand to ") + Chores()[static_cast<size_t>(Asked.What)].Doing + ", and I can't do it alone. There's " + Price + " in it for you.";
+		default: return Pick({"I'm all right. Nice of you to ask, though.", "Nothing today. Ask me tomorrow."});
+		}
+	}
+
+	// Their goal, said the way this kind of person would.
+	std::vector<std::string> Hopes() const
+	{
+		struct Way { Quirk Of; const char* Before; const char* After; };
+		static const Way Ways[] = {{Quirk::Gloomy, "I'd like to ", ". I won't, but I'd like to."}, {Quirk::Worrier, "I want to ", ", if nothing goes wrong first. Something will."}, {Quirk::HardWorker, "I'm going to ", ", and I'm not waiting on anybody."},
+			{Quirk::TakesItEasy, "I'm going to ", ". Not today, obviously."}, {Quirk::Joker, "I want to ", ". And then I want to lie down."}, {Quirk::Shy, "It's silly. I'd like to ", ". Don't tell anyone."}, {Quirk::Cheerful, "I'm going to ", "! I can feel it."},
+			{Quirk::Stubborn, "They all say I can't, so I'm going to ", "."}, {Quirk::Liar, "Oh, I could ", " tomorrow if I felt like it."}};
+		std::vector<std::string> Out;
+		for (const Way& Next : Ways) { if (HasQuirk(Me, Next.Of)) { Out.push_back(Next.Before + Me.Goal + Next.After); } }
+		if (Out.empty()) { Out = {"Honestly? I want to " + Me.Goal + ".", "One day I'm going to " + Me.Goal + ". You'll see."}; }
+		if (Me.GoalProgress >= 0.75f) { for (std::string& Line : Out) { Line += " I'm nearly there, too."; } }
+		return Out;
+	}
+
+	std::vector<std::string> Wisdom() const
+	{
+		struct Saying { Quirk Of; const char* Text; };
+		static const Saying List[] = {{Quirk::PennyPincher, "Never buy anything at full price. Never buy anything, if you can help it."}, {Quirk::ByTheBook, "Read the rules. Nobody does, and that's how they get you."}, {Quirk::Worrier, "Check the stove. Then go back and check it again."},
+			{Quirk::ThrillSeeker, "Say yes, and work out the details on the way down."}, {Quirk::HardWorker, "Be early. It's that simple, and nobody does it."}, {Quirk::Generous, "Give things away. It comes back. Not the things, but something does."},
+			{Quirk::HatesPolice, "Don't talk to the police. Not even about the weather."}, {Quirk::Gossip, "Don't tell anybody anything. Well, tell me. But nobody else."}, {Quirk::Loner, "Get a dog. They don't ask how your day was."}, {Quirk::HoldsGrudges, "Write it down. Who, what and when. You'll want it later."},
+			{Quirk::Sharp, "Read what you sign. Twice."}, {Quirk::SelfFirst, "Look after yourself. Nobody else is going to."}, {Quirk::TakesItEasy, "Sit down more."}, {Quirk::Romantic, "Fall in love. It's terrible, and there's nothing better."}, {Quirk::Hothead, "Count to ten. It never works for me, but I hear good things."},
+			{Quirk::BigSpender, "You can't take it with you, so get the good boots."}, {Quirk::Joker, "Always laugh at yourself first. Saves everybody else the trouble."}, {Quirk::Fearless, "Whatever you're scared of, go and stand next to it."}, {Quirk::MeanStreak, "Change your hair. That's a start."}};
+		std::vector<std::string> Out;
+		for (const Saying& Next : List) { if (HasQuirk(Me, Next.Of)) { Out.push_back(Next.Text); } }
+		for (const char* Text : {"Eat, sleep, show up on time. The rest is luck.", "Don't trust anybody who's in a hurry."}) { if (Out.size() < 2) { Out.push_back(Text); } }
+		return Out;
+	}
+
+	std::vector<std::string> Greetings(bool bKnown) const
+	{
+		std::vector<std::string> Out;
+		for (int Has : Me.Quirks) { Out.push_back(FactsOf(static_cast<Quirk>(Has)).Hello); }
+		if (Out.empty() || bKnown) { Out = {"Yeah? What is it?", "Hi. Can I help you?", "Hello there."}; }
+		return Out;
+	}
+
+	std::vector<std::string> Moods() const
+	{
+		std::vector<std::string> Out;
+		for (int Has : Me.Quirks) { Out.push_back(FactsOf(static_cast<Quirk>(Has)).Feeling); }
+		if (Out.empty()) { Out = {"Can't complain. You?", "Getting by, same as everybody.", "Not bad. Busy."}; }
+		return Out;
+	}
+
+	std::vector<std::string> Loves() const
+	{
+		std::vector<std::string> Out;
+		for (int Has : Me.Interests) { const InterestFacts& Facts = Interests()[static_cast<size_t>(Has)]; Out.push_back(Capital(Facts.Name) + ". " + Facts.Line); }
+		if (Out.empty()) { Out = {Capital(Me.Likes) + ". Don't get me started or we'll be here all day.", "I'm into " + Me.Likes + ". And I can't stand " + Me.Dislikes + "."}; }
+		return Out;
+	}
+
+	std::vector<std::string> Living(const std::vector<std::string>& Rest) const { return Me.Trade >= 0 ? std::vector<std::string>{Trades()[static_cast<size_t>(Me.Trade)].Line} : Rest; }
 
 	// A little of how they talk, for people without written lines. Not on every line, or it gets old.
 	std::string InTheirVoice(std::string Text) const
@@ -790,7 +870,7 @@ std::string OpenTalk(Sim& World, PersonId NpcId, PersonId SpeakerId, TalkState& 
 		if (Away > 24 * 4) { return Hey + Self.Pick({"Haven't seen you in days.", "Thought you'd left town."}); }
 	}
 	if (Written) { State.Said.insert(*Written); return Hey + *Written; }
-	return Hey + (Self.Mood == Reaction::Friendly ? Self.Pick({"Good to see you.", "Hey, you. How are things?"}) : Self.Pick({"Yeah? What is it?", "Hi. Can I help you?", "Hello there."}));
+	return Hey + (Self.Mood == Reaction::Friendly ? Self.Pick({"Good to see you.", "Hey, you. How are things?"}) : Self.Pick(Self.Greetings(bMet)));
 }
 
 TalkResult HearLine(Sim& World, PersonId NpcId, PersonId SpeakerId, TalkState& State, const std::string& Line)
@@ -860,24 +940,25 @@ TalkResult HearLine(Sim& World, PersonId NpcId, PersonId SpeakerId, TalkState& S
 			if (Needs[static_cast<int>(Need::Safety)] > 0.6f) { return Self.Pick({"Jumpy, if I'm honest. I keep looking over my shoulder.", "I haven't been sleeping. Not after what happened."}); }
 			if (Needs[static_cast<int>(Need::Money)] > 0.75f) { return Self.Pick({"Broke. Ask me again on payday.", "Bills. It's always bills."}); }
 			if (Needs[static_cast<int>(Need::Company)] > 0.75f) { return Self.Pick({"Glad somebody stopped to ask. It's been quiet.", "Better now. I haven't talked to anyone all day."}); }
-			return Self.Own(Topic::Feeling, {"Can't complain. You?", "Getting by, same as everybody.", "Not bad. Busy."});
+			if (Me->GoalDone && Me->Aim >= 0 && State.Said.insert(Me->GoalNews).second) { return "You didn't hear? It was in the paper. \"" + Me->GoalNews + "\""; }
+			return Self.Own(Topic::Feeling, Self.Moods());
 		}
-		case Topic::Who: return "I'm " + FirstOf(Me->Name) + ". " + (Me->GoalDone ? std::string("I look after myself.") : Self.Own(Topic::Work, {"I live around here.", "Nobody special. Just a neighbor."}));
+		case Topic::Who: return "I'm " + FirstOf(Me->Name) + ". " + (Me->GoalDone && Me->Trade < 0 ? std::string("I look after myself.") : Self.Own(Topic::Work, Self.Living({"I live around here.", "Nobody special. Just a neighbor."})));
 		case Topic::TheirName: return Self.Pick({Me->Name + ". And don't wear it out.", "It's " + Me->Name + "."});
 		case Topic::Work:
 			if (Me->Job == Role::Inmate) { return Self.Pick({"Work? I fold sheets for eleven cents an hour.", "I'm between careers. By about ten feet of concrete."}); }
 			if (Me->Job == Role::Guard) { return "I count people, and I count them again. That's the job."; }
-			if (Me->GoalDone) { return "Things changed for me lately. " + Me->GoalNews; }
-			return Self.Own(Topic::Work, {"I work, I come home, I do it again.", "Same place I've been for years. It pays the bills."});
+			if (Me->GoalDone && Me->Trade < 0) { return "Things changed for me lately. " + Me->GoalNews; }
+			return Self.Own(Topic::Work, Self.Living({"I work, I come home, I do it again.", "Same place I've been for years. It pays the bills."}));
 		case Topic::Goal:
-			if (Me->GoalDone || OwnWords(Me->Name, Topic::Goal).empty()) { return Self.Pick({"Honestly? I want to " + Me->Goal + ".", "One day I'm going to " + Me->Goal + ". You'll see."}); }
+			if (Me->GoalDone || OwnWords(Me->Name, Topic::Goal).empty()) { return Self.Pick(Self.Hopes()); }
 			return Self.Own(Topic::Goal, {"I want to " + Me->Goal + "."});
 		case Topic::Past:
 			if (!bWarm) { return Self.Pick({"That's a long story, and we just met.", "Ask me when I know you better."}); }
 			return Me->Backstory.empty() ? std::string("Not much to tell.") : Self.Pick({"People tell it like this. " + Me->Backstory, "Short version? " + Me->Backstory});
 		case Topic::Tastes:
 			if (SaysAny(Plain, {"hate", "cant stand", "dislike"})) { return "I can't stand " + Me->Dislikes + "."; }
-			return Self.Own(Topic::Tastes, {Mind::Capital(Me->Likes) + ". Don't get me started or we'll be here all day.", "I'm into " + Me->Likes + ". And I can't stand " + Me->Dislikes + "."});
+			return Self.Own(Topic::Tastes, Self.Loves());
 		case Topic::Family:
 		{
 			if (SaysAny(Plain, {"your boss"})) { return "Nobody. I answer to myself."; } // a real boss was found by name already
@@ -943,11 +1024,13 @@ TalkResult HearLine(Sim& World, PersonId NpcId, PersonId SpeakerId, TalkState& S
 				if (SaysAny(Plain, {"dont know", "no idea", "not sure", "nothing"})) { return Self.Pick({"Nobody does, at eighteen.", "You'll work it out. Most people do."}); }
 				return Self.Pick({"Huh. Well, I hope it works out for you.", "I'd like to see that."});
 			}
-			if (Asked == "fun") { return Plain.find(PlainWords(Me->Likes)) != std::string::npos ? "You too? I knew I liked you." : Self.Pick({"Never got into that, myself.", "Good. A person needs something."}); }
+			const bool bSame = Plain.find(PlainWords(Me->Likes)) != std::string::npos || std::any_of(Me->Interests.begin(), Me->Interests.end(), [&](int Has) { return Plain.find(PlainWords(Interests()[static_cast<size_t>(Has)].Name)) != std::string::npos; });
+			if (Asked == "fun") { return bSame ? "You too? I knew I liked you." : Self.Pick({"Never got into that, myself.", "Good. A person needs something."}); }
 			if (SaysAny(Plain, {"tired", "sad", "lonely", "broke", "scared", "lost my", "sick", "alone"})) { return bWarm ? Self.Pick({"I'm sorry. Come by and talk if it gets bad.", "That's rough. You'll get through it."}) : Self.Pick({"Sorry to hear that.", "That's a hard one."}); }
 			return Self.Pick({"Is that right?", "Good to know. I'll remember that.", "Huh. I wouldn't have guessed."});
 		}
 		case Topic::FindWork: return Self.WorkOnOffer();
+		case Topic::Needs: return Self.AskFor();
 		case Topic::Money: return Me->Needs[static_cast<int>(Need::Money)] > 0.6f ? "I'm short myself." : bWarm ? "I would if I could. Work for it, though, and we can talk." : "I don't lend money to people I just met.";
 		case Topic::Food: return Me->Name == "Marcus Bell" ? "You're in the right place. Hot food's by the counter." : "The corner store on 5th Avenue does a decent meal, and it's cheap.";
 		case Topic::Bed: return "There's a motel out on the edge of town, by the day. Or the apartment on 5th Avenue, if you've got a job and a deposit.";
@@ -966,8 +1049,9 @@ TalkResult HearLine(Sim& World, PersonId NpcId, PersonId SpeakerId, TalkState& S
 		case Topic::Police:
 			if (Me->Job == Role::Cop && OwnWords(Me->Name, Topic::Police).empty()) { return "You're looking at one. Is there a problem?"; }
 			return Self.Own(Topic::Police, {"They come when you call. Eventually.", "I've got no quarrel with the police."});
-		case Topic::Joke: return Self.Own(Topic::Joke, {"You're looking at it.", "I'm not the funny one around here."});
-		case Topic::Advice: return Self.Own(Topic::Advice, {"Eat, sleep, show up on time. The rest is luck.", "Don't trust anybody who's in a hurry."});
+		case Topic::Joke: return Self.Own(Topic::Joke, HasQuirk(*Me, Quirk::Joker) ? std::vector<std::string>{"I asked my boss for a raise. He handed me a ladder.", "My memory's perfect. It's just short.", "I used to be indecisive. Now I'm not so sure.", "My doctor told me to watch my drinking, so now I do it in front of a mirror."}
+			: std::vector<std::string>{"You're looking at it.", "I'm not the funny one around here."});
+		case Topic::Advice: return Self.Own(Topic::Advice, Self.Wisdom());
 		default: break;
 		}
 		Out.bSure = false;
@@ -1012,11 +1096,13 @@ std::vector<std::string> SuggestLines(const Sim& World, PersonId NpcId, PersonId
 	if (bWronged && View.Trust < 15.f) { Add("I'm sorry about what I did."); }
 	Add("How are you doing?");
 	Add("Heard any news?");
+	Add("Do you need anything?");
 	if (Human->Employer < 0) { Add("Know anybody who's hiring?"); }
 	Add("What do you do for a living?");
 	if (View.Trust >= OpenUpTrust) { Add("What's your story?"); }
 	if (View.Trust >= 20.f && Me->Job != Role::Cop && Human->Leads.empty()) { Add("Know anybody who sells weed?"); }
 	Add("What do you want out of life?");
+	Add("What do you do for fun?");
 	Add("Do you have family here?");
 	Add("What do you think of me?");
 	Add("Any advice?");

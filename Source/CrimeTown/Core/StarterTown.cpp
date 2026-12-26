@@ -1,4 +1,5 @@
 #include "StarterTown.h"
+#include "TownPool.h"
 
 namespace Town
 {
@@ -34,6 +35,15 @@ void Dream(Sim& World, PersonId Id, const char* News, const char* NextGoal)
 	Person->NextGoal = NextGoal;
 }
 
+// What the pool would have rolled for them, chosen by hand.
+void Nature(Sim& World, PersonId Id, std::initializer_list<Quirk> Quirks, std::initializer_list<const char*> Loves, const Physique& Looks)
+{
+	Npc* Person = World.FindNpc(Id);
+	for (const Quirk Next : Quirks) { Person->Quirks.push_back(static_cast<int>(Next)); }
+	for (const char* Name : Loves) { Person->Interests.push_back(InterestCalled(Name)); }
+	Person->Looks = Looks;
+}
+
 void Favor(Sim& World, PersonId Giver, GigKind Kind, PersonId Target, int Pay, const char* Text)
 {
 	Gig Wanted;
@@ -60,13 +70,25 @@ void BuildStarterTown(Sim& World)
 	const PersonId Nix = Add(World, "Nix", Role::Gangster, Place::City, {0.7f, 0.9f, 0.4f, 0.3f}, "fast cars", "being laughed at", "get out from under Sal");
 	const PersonId Walt = Add(World, "Walt Emmerich", Role::Civilian, Place::Motel, {0.4f, 0.3f, 0.4f, 0.7f}, "fishing", "change", "see the ocean once more");
 
-	struct Body { PersonId Who; int Age; bool Woman; };
-	for (const Body& Own : {Body{Marcus, 34, false}, Body{Dee, 29, true}, Body{Ruiz, 36, true}, Body{Hanley, 51, false}, Body{Priya, 26, true},
-		Body{Tomas, 31, false}, Body{Joy, 43, true}, Body{Sal, 62, false}, Body{Nix, 27, false}, Body{Walt, 71, false}})
+	struct Figure { PersonId Who; int Age; bool Woman; };
+	for (const Figure& Own : {Figure{Marcus, 34, false}, Figure{Dee, 29, true}, Figure{Ruiz, 36, true}, Figure{Hanley, 51, false}, Figure{Priya, 26, true},
+		Figure{Tomas, 31, false}, Figure{Joy, 43, true}, Figure{Sal, 62, false}, Figure{Nix, 27, false}, Figure{Walt, 71, false}})
 	{
 		World.FindNpc(Own.Who)->Age = Own.Age;
 		World.FindNpc(Own.Who)->Woman = Own.Woman;
 	}
+
+	// Height, muscle, fat, skin, hair, cut, shirt, and something you'd know them by.
+	Nature(World, Marcus, {Quirk::Worrier, Quirk::SoftHeart}, {"old records", "yard sales"}, {178, 32, 40, 4, 0, 0, 3, MarkCalled("thick glasses")});
+	Nature(World, Dee, {Quirk::Loyal, Quirk::HardWorker, Quirk::Tough}, {"boxing on television", "lifting weights"}, {175, 78, 24, 4, 0, 4, 7, MarkCalled("a boxer's nose")});
+	Nature(World, Ruiz, {Quirk::ByTheBook, Quirk::Sharp}, {"true crime shows", "long runs"}, {168, 52, 28, 2, 0, 3, 0, -1});
+	Nature(World, Hanley, {Quirk::SelfFirst, Quirk::TakesItEasy}, {"football on Sundays", "ice fishing"}, {183, 40, 72, 0, 5, 3, 0, MarkCalled("a mustache")});
+	Nature(World, Priya, {Quirk::HardWorker, Quirk::SoftHeart}, {"crosswords", "knitting"}, {163, 30, 28, 3, 0, 1, 5, -1});
+	Nature(World, Tomas, {Quirk::Timid, Quirk::Worrier}, {"bird watching"}, {170, 26, 22, 2, 0, 5, 9, MarkCalled("a feather stuck to one sleeve")});
+	Nature(World, Joy, {Quirk::Gossip, Quirk::Outgoing}, {"country music", "yard sales"}, {166, 30, 52, 5, 0, 2, 2, MarkCalled("a silver bracelet")});
+	Nature(World, Sal, {Quirk::HoldsGrudges, Quirk::Snob}, {"poker night", "old coins"}, {171, 34, 58, 1, 5, 3, 11, MarkCalled("a very good suit")});
+	Nature(World, Nix, {Quirk::Hothead, Quirk::ThrillSeeker, Quirk::StickyFingers}, {"stock car races", "motorcycles"}, {180, 44, 18, 0, 1, 4, 6, MarkCalled("a scar through one eyebrow")});
+	Nature(World, Walt, {Quirk::TightLipped, Quirk::Loner}, {"fly fishing", "ice fishing"}, {176, 30, 36, 0, 6, 3, 8, MarkCalled("a full beard")});
 
 	World.SetTie(Dee, Marcus, "sister", "brother");
 	World.SetTie(Priya, Marcus, "friend", "friend");

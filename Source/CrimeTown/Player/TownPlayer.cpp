@@ -1,11 +1,9 @@
 #include "Player/TownPlayer.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "Core/TownSim.h"
 #include "CrimeTown.h"
 #include "Engine/GameInstance.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -17,9 +15,10 @@
 #include "Player/TownPlayComponent.h"
 #include "Player/TownTalkComponent.h"
 #include "UI/TownHud.h"
-#include "UObject/ConstructorHelpers.h"
 #include "World/TownGameMode.h"
 #include "World/TownInterior.h"
+#include "World/TownLand.h"
+#include "World/TownLots.h"
 #include "World/TownProps.h"
 #include "World/TownStash.h"
 #include "World/TownSubsystem.h"
@@ -33,12 +32,8 @@ ATownPlayer::ATownPlayer()
 	Conversation = CreateDefaultSubobject<UTownTalkComponent>(TEXT("Conversation"));
 	MiniGame = CreateDefaultSubobject<UTownPlayComponent>(TEXT("MiniGame"));
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Shape(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	UStaticMeshComponent* Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
-	Body->SetupAttachment(RootComponent);
-	Body->SetStaticMesh(Shape.Object);
-	Body->SetRelativeScale3D(FVector(0.6f, 0.6f, 1.7f));
-	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Figure = CreateDefaultSubobject<UTownFigure>(TEXT("Figure"));
+	Figure->SetupAttachment(RootComponent);
 	Arm = CreateDefaultSubobject<USpringArmComponent>(TEXT("Arm"));
 	Arm->SetupAttachment(RootComponent);
 	Arm->TargetArmLength = 350.f;
@@ -55,6 +50,7 @@ void ATownPlayer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	DOREPLIFETIME_CONDITION(ATownPlayer, Stashed, COND_OwnerOnly);
 	DOREPLIFETIME(ATownPlayer, bLockedUp);
 	DOREPLIFETIME(ATownPlayer, bAsleep);
+	DOREPLIFETIME(ATownPlayer, Looks);
 	DOREPLIFETIME(ATownPlayer, WalkSpeed);
 	DOREPLIFETIME_CONDITION(ATownPlayer, MaxHealth, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(ATownPlayer, Sheet, COND_OwnerOnly);
@@ -81,7 +77,6 @@ void ATownPlayer::PossessedBy(AController* NewController)
 	PersonId = GetGameInstance()->GetSubsystem<UTownSubsystem>()->FindOrAddPlayer(Name);
 	RefreshFromTown();
 	CameFrom = FVector::ZeroVector; // a saved game can start indoors
-	Health = MaxHealth;
 }
 
 void ATownPlayer::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -105,11 +100,12 @@ void ATownPlayer::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ATownPlayer::Punch);
 	Input->BindKey(EKeys::LeftShift, IE_Pressed, this, &ATownPlayer::StartRunning);
 	Input->BindKey(EKeys::LeftShift, IE_Released, this, &ATownPlayer::StopRunning);
-	Input->BindKey(EKeys::Tab, IE_Pressed, this, &ATownPlayer::OpenPage<0>);
-	Input->BindKey(EKeys::Escape, IE_Pressed, this, &ATownPlayer::OpenPage<0>);
-	Input->BindKey(EKeys::K, IE_Pressed, this, &ATownPlayer::OpenPage<1>);
-	Input->BindKey(EKeys::M, IE_Pressed, this, &ATownPlayer::OpenPage<2>);
-	Input->BindKey(EKeys::J, IE_Pressed, this, &ATownPlayer::OpenPage<3>);
+	Input->BindKey(EKeys::Tab, IE_Pressed, this, &ATownPlayer::OpenPage<ETownPage::You>);
+	Input->BindKey(EKeys::Escape, IE_Pressed, this, &ATownPlayer::OpenPage<ETownPage::You>);
+	Input->BindKey(EKeys::B, IE_Pressed, this, &ATownPlayer::OpenPage<ETownPage::Body>);
+	Input->BindKey(EKeys::K, IE_Pressed, this, &ATownPlayer::OpenPage<ETownPage::Tree>);
+	Input->BindKey(EKeys::M, IE_Pressed, this, &ATownPlayer::OpenPage<ETownPage::Map>);
+	Input->BindKey(EKeys::J, IE_Pressed, this, &ATownPlayer::OpenPage<ETownPage::Journal>);
 }
 
 void ATownPlayer::MoveForward(float Value)
@@ -130,10 +126,33 @@ void ATownPlayer::Tick(float DeltaSeconds)
 	if (HasAuthority() && PersonId >= 0)
 	{
 		UpdateRunning(DeltaSeconds);
-		if (GetWorld()->GetTimeSeconds() > NextMenu) { NextMenu = GetWorld()->GetTimeSeconds() + 0.3; RefreshSheet(); RefreshMenu(); }
+		if (GetWorld()->GetTimeSeconds() > NextMenu) { NextMenu = GetWorld()->GetTimeSeconds() + 0.3; RefreshSheet(); RefreshMenu(); RefreshLooks(); }
 	}
+	Figure->Walk(static_cast<float>(GetVelocity().Size2D()), DeltaSeconds);
+	const double Feet = GetActorLocation().Z;
+	FallTop = GetCharacterMovement()->IsFalling() ? FMath::Max(FallTop, Feet) : Feet;
 	if (IsLocallyControlled()) { AimCamera(DeltaSeconds); }
 }
+
+// The higher the fall, the more breaks. The town decides what.
+void ATownPlayer::Landed(const FHitResult& Ground)
+{
+	Super::Landed(Ground);
+	const double Meters = (FallTop - GetActorLocation().Z) / 100.0;
+	FallTop = GetActorLocation().Z;
+	if (!HasAuthority() || PersonId < 0 || Meters <= 2.5) { return; }
+	GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Fell(PersonId, static_cast<float>(Meters));
+	RefreshFromTown();
+}
+
+// Being put somewhere else is not a fall.
+void ATownPlayer::TeleportSucceeded(bool bIsATest)
+{
+	Super::TeleportSucceeded(bIsATest);
+	if (!bIsATest) { FallTop = GetActorLocation().Z; }
+}
+
+bool ATownPlayer::CanJumpInternal_Implementation() const { return MaxBreath > 0.f && !IsAsleep() && Super::CanJumpInternal_Implementation(); } // not on a broken leg
 
 bool ATownPlayer::IsNear(const AActor* Other) const
 {
@@ -215,15 +234,26 @@ void ATownPlayer::AimCamera(float DeltaSeconds)
 	GetController()->SetControlRotation(FMath::RInterpTo(GetControlRotation(), Wanted, DeltaSeconds, 6.f));
 }
 
-void ATownPlayer::Punch() { if (ATownNpc* Who = FindNpc()) { ServerPunch(Who); } }
+// Where you look is where it lands: up for the head, down for the legs, off to the side for an arm.
+void ATownPlayer::Punch()
+{
+	ATownNpc* Who = FindNpc();
+	if (!Who) { return; }
+	const FVector Way = Who->GetActorLocation() - GetActorLocation();
+	const FVector At = FRotator(0.0, GetControlRotation().Yaw, 0.0).Vector() * Way.Size2D() - FVector(Way.X, Way.Y, 0.0);
+	const float Pitch = static_cast<float>(FRotator::NormalizeAxis(GetControlRotation().Pitch));
+	ServerPunch(Who, 0.82f + 0.0135f * Pitch, static_cast<float>(FVector::DotProduct(At, Who->GetActorRightVector()) / 40.0));
+}
 void ATownPlayer::Grab() { if (ATownLoot* What = FindLoot()) { ServerGrab(What); } }
 
-void ATownPlayer::ServerPunch_Implementation(ATownNpc* Who)
+void ATownPlayer::ServerPunch_Implementation(ATownNpc* Who, float Height, float Side)
 {
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (IsAsleep() || !IsNear(Who) || Now < NextPunch) { return; }
 	NextPunch = Now + 0.5;
-	Who->TakeHit(this);
+	// Nobody's aim is perfect.
+	const auto Shaky = [](float Value, float Spread) { return (FMath::IsFinite(Value) ? FMath::Clamp(Value, -1.f, 1.f) : 0.f) + FMath::FRandRange(-Spread, Spread); };
+	Who->TakeHit(this, Town::PartAt(Shaky(Height, 0.05f), Shaky(Side, 0.3f)));
 }
 
 void ATownPlayer::ServerGrab_Implementation(ATownLoot* What)
@@ -256,9 +286,16 @@ Town::Nearby ATownPlayer::LookAround() const
 	const FVector Me = GetActorLocation();
 	// Choices about a person belong to the one you turned to, not to whoever happens to stand around.
 	if (Focus.IsValid() && IsNear(Focus.Get()) && !Focus->IsDown()) { Here.Who = Focus->GetPersonId(); }
-	const Town::Player* Self = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().FindPlayer(PersonId);
+	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	const Town::Player* Self = Sim.FindPlayer(PersonId);
+	// A mini-game takes the place of the screen where you turned to them, but it's still about them.
+	if (Self && Self->Game.Active && Town::IsAboutPerson(Self->Game))
+	{
+		for (TActorIterator<ATownNpc> It(GetWorld()); It; ++It) { if (It->GetPersonId() == Self->Game.Who && IsNear(*It) && !It->IsDown()) { Here.Who = Self->Game.Who; } }
+	}
 	if (Self && Self->Inside != -1)
 	{
+		Here.At = ATownInterior::CornerAt(Self->Inside, Me);
 		Here.AtDoor = ATownInterior::IsAtDoor(Self->Inside, Me);
 		Here.Item = ATownInterior::ItemNear(Self->Inside, Me);
 		for (int32 Index = 0; Index < static_cast<int32>(Town::Spots().size()); ++Index)
@@ -269,20 +306,38 @@ Town::Nearby ATownPlayer::LookAround() const
 		if (const ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Here.Witnesses = Mode->WitnessesOf(this); }
 		return Here;
 	}
-	const auto IsWithin = [&Me](float X, float Y, float Reach) { return FVector::DistSquared2D(Me, FVector(X, Y, 0.0)) < FMath::Square(static_cast<double>(Reach)); };
+	// Shops stand side by side, so the closest one wins, measured against how far each one reaches.
+	const auto ShareOf = [&Me](float X, float Y, float Reach) { return FVector::Dist2D(Me, FVector(X, Y, 0.0)) / static_cast<double>(Reach); };
+	double Closest = 1.0;
 	for (int32 Index = 0; Index < static_cast<int32>(Town::Workplaces().size()); ++Index)
 	{
 		const Town::Workplace& Work = Town::Workplaces()[Index];
-		if (IsWithin(Work.X, Work.Y, Work.Reach)) { Here.Work = Index; }
+		const double Share = ShareOf(Work.X, Work.Y, Work.Reach);
+		if (Share < Closest) { Closest = Share; Here.Work = Index; }
 	}
+	Closest = 1.0;
 	for (int32 Index = 0; Index < static_cast<int32>(Town::Spots().size()); ++Index)
 	{
 		const Town::Spot& Known = Town::Spots()[Index];
-		if (IsWithin(Known.X, Known.Y, Known.Reach)) { Here.Spot = Index; }
+		const double Share = ShareOf(Known.X, Known.Y, Known.Reach);
+		if (Share < Closest) { Closest = Share; Here.Spot = Index; }
 	}
-	Here.Court = IsWithin(-9830.f, -38920.f, 4500.f);
-	if (Here.Spot < 0 && Here.Work < 0) { Here.House = FindHouse(Me, 1300.0); }
+	Here.Court = ShareOf(-9830.f, -38920.f, 4500.f) < 1.0;
+	if (Here.Spot < 0 && Here.Work < 0)
+	{
+		const int32 Lot = FindLot(Me, 1300.0);
+		Here.House = Lot == INDEX_NONE ? FindHouse(Me, 1300.0) : Sim.HouseOnLot(Lot) >= 0 ? Sim.HouseOnLot(Lot) : Town::FirstLot + Lot * 10;
+	}
 	FindStash(GetWorld(), Me, Here);
+	// Trees and ground matter only to somebody with the tools for them.
+	const auto Carries = [Self](const char* Thing) { return Self && Self->Bag.count(Town::ThingCalled(Thing)) > 0; };
+	if (Carries("an axe") || Carries("a chainsaw") || Carries("a sapling")) { Here.Tree = FindTree(Me, 260.0); }
+	if (Carries("a shovel")) { Here.Ground = GroundSquare(GetWorld(), Me); }
+	if (Here.Tree >= 0 || Here.Ground >= 0)
+	{
+		const int32 Neighbor = FindHouse(Me, 1800.0);
+		Here.Yard = Neighbor != INDEX_NONE && !Sim.EstateOf(PersonId, Neighbor);
+	}
 	if (const ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Here.Witnesses = Mode->WitnessesOf(this); }
 	return Here;
 }
@@ -304,6 +359,10 @@ void ATownPlayer::RefreshMenu()
 	Fresh.PersonId = Here.Who;
 	Fresh.Name = ToUnreal(Card.Name);
 	Fresh.About = ToUnreal(Card.About);
+	Fresh.Looks = ToUnreal(Card.Looks);
+	Fresh.Traits = ToUnreal(Card.Traits);
+	Fresh.Wants = ToUnreal(Card.Wants);
+	Fresh.Dream = ToUnreal(Card.Dream);
 	Fresh.Trust = Card.Trust;
 	Fresh.Fear = Card.Fear;
 	Fresh.Respect = Card.Respect;
@@ -311,6 +370,31 @@ void ATownPlayer::RefreshMenu()
 	if (Options.Version > 0 && FTownOptions::StaticStruct()->CompareScriptStruct(&Fresh, &Options, PPF_None)) { return; }
 	++Fresh.Version;
 	Options = MoveTemp(Fresh);
+}
+
+// You look as strong as you are, and you wear what the job gives you.
+void ATownPlayer::RefreshLooks()
+{
+	const Town::Player* Me = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().FindPlayer(PersonId);
+	if (!Me) { return; }
+	FTownLooks Fresh;
+	Fresh.bWoman = Me->Woman != 0;
+	Fresh.Height = static_cast<uint8>(Fresh.bWoman ? 166 : 176);
+	Fresh.Muscle = static_cast<uint8>(FMath::Clamp(18 + 11 * Me->Traits[static_cast<int32>(Town::Base::Strength)], 0, 100));
+	Fresh.Fat = 28;
+	Fresh.Cut = static_cast<uint8>(Fresh.bWoman ? 3 : 0);
+	Fresh.Shirt = static_cast<uint8>(PersonId * 5 % 12);
+	const bool bPolice = Me->OnShift != 0 && Me->Employer >= 0 && Town::Workplaces()[static_cast<size_t>(Me->Employer)].Needs == Town::Course::PoliceAcademy;
+	Fresh.Job = static_cast<uint8>(bLockedUp ? Town::Role::Inmate : bPolice ? Town::Role::Cop : Town::Role::Civilian);
+	if (Looks == Fresh && Figure->IsBuilt()) { return; }
+	Looks = Fresh;
+	OnRep_Looks();
+}
+
+void ATownPlayer::OnRep_Looks()
+{
+	Figure->SetRelativeLocation(FVector(0.0, 0.0, Looks.Height / 2.0 - 88.0)); // feet on the ground, whatever their height
+	Figure->Show(Looks);
 }
 
 void ATownPlayer::RefreshSheet()
@@ -323,9 +407,39 @@ void ATownPlayer::RefreshSheet()
 	Fresh.bReady = Me->Ready != 0;
 	Fresh.bWoman = Me->Woman != 0;
 	Fresh.Points = Me->Points;
-	Fresh.Hunger = Me->Hunger;
-	Fresh.Tired = Me->Tired;
-	Fresh.Lonely = Me->Lonely;
+	for (int32 Index = 0; Index < static_cast<int32>(Town::Feeling::Count); ++Index) { Fresh.Feelings.Add(Town::LevelOf(*Me, static_cast<Town::Feeling>(Index))); }
+	Fresh.bSick = Sim.Hour() < Me->SickUntil;
+	for (const Town::InjuryCard& Next : Sim.InjuriesOf(PersonId))
+	{
+		Fresh.PartTexts.Add(ToUnreal(Next.Text));
+		for (const int Layer : {Next.Skin, Next.Muscle, Next.Bone, Next.Organs}) { Fresh.PartLayers.Add(Layer); }
+		Fresh.PartStages.Add(Next.Stage);
+		Fresh.PartMarks.Add((Next.Bleeds ? FTownSheet::Bleeds : 0) + (Next.Dressed ? FTownSheet::Dressed : 0) + (Next.Held ? FTownSheet::Held : 0) + (Next.Lodged ? FTownSheet::Lodged : 0));
+	}
+	Fresh.Condition = ToUnreal(Sim.ConditionOf(PersonId));
+	for (const Town::BodyAlarm& Next : Sim.AlarmsOf(PersonId))
+	{
+		Fresh.Alarms.Add(ToUnreal(Next.Text));
+		Fresh.AlarmStages.Add(Next.Stage);
+	}
+	Fresh.Mood = Sim.MoodOf(PersonId);
+	Fresh.MoodBand = static_cast<int32>(Sim.BandOf(PersonId));
+	for (const Town::MoodPart& Part : Sim.MoodParts(PersonId))
+	{
+		Fresh.MoodCauses.Add(ToUnreal(Part.Text));
+		Fresh.MoodChanges.Add(Part.Change);
+	}
+	for (const Town::WantCard& Next : Sim.WantsOf(PersonId))
+	{
+		Fresh.Wants.Add(ToUnreal(Next.Text));
+		Fresh.WantDone.Add(Next.Done);
+		Fresh.WantPlaces.Add(Next.Slot);
+		Fresh.WantDreams.Add(Next.bDream);
+	}
+	Fresh.DreamsDone = Me->Feats[static_cast<int32>(Town::Feat::DreamsDone)];
+	Fresh.HomeHouse = Me->Lives == static_cast<int>(Town::Home::House) ? Me->HomeHouse : -1;
+	if (Fresh.HomeHouse >= 0) { Fresh.HomeSpot = FrontOf(Fresh.HomeHouse); }
+	for (const Town::Farm& Mine : Me->Farms) { Fresh.Farms.Add(Mine.Kind); }
 	Fresh.Wanted = Sim.WantedLevel(PersonId);
 	Fresh.Lives = Me->Lives;
 	Fresh.Employer = Me->Employer;
@@ -339,7 +453,7 @@ void ATownPlayer::RefreshSheet()
 		Fresh.Entries.Add(ToUnreal(Next.Text));
 	}
 	Fresh.bIndoors = Me->Inside != -1 || bLockedUp;
-	if (Fresh.bIndoors) { Fresh.MapSpot = bLockedUp ? FVector(-9830.0, -38920.0, 0.0) : !CameFrom.IsZero() ? CameFrom : Me->Inside >= 0 ? HouseFront(Me->Inside) : ATownGameMode::PlayerSpawn().GetLocation(); }
+	if (Fresh.bIndoors) { Fresh.MapSpot = bLockedUp ? FVector(-9830.0, -38920.0, 0.0) : !CameFrom.IsZero() ? CameFrom : Me->Inside >= 0 ? FrontOf(Me->Inside) : ATownGameMode::PlayerSpawn().GetLocation(); }
 	if (Sheet.Version > 0 && FTownSheet::StaticStruct()->CompareScriptStruct(&Fresh, &Sheet, PPF_None)) { return; }
 	++Fresh.Version;
 	Sheet = MoveTemp(Fresh);
@@ -365,8 +479,21 @@ void ATownPlayer::ServerChoose_Implementation(int32 What, int32 Extra)
 	if (Now < NextChoice || What < 0) { return; }
 	NextChoice = Now + 0.1;
 	// The town checks the choice against what is really on offer here, so a client can't make one up.
-	const std::string Line = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Do(PersonId, LookAround(), static_cast<Town::Act>(What), Extra);
+	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	const Town::Player* Self = Sim.FindPlayer(PersonId);
+	const int32 Had = Self ? Self->Carried + Self->Stashed : 0;
+	const std::string Line = Sim.Do(PersonId, LookAround(), static_cast<Town::Act>(What), Extra);
 	RefreshFromTown();
+	if (static_cast<Town::Act>(What) == Town::Act::Ride && Self && Self->Carried + Self->Stashed < Had) // paid, so somebody took you
+	{
+		float X = 0.f, Y = 0.f;
+		int32 To = -1;
+		if (Sim.RideTo(PersonId, Extra, X, Y, To))
+		{
+			const FVector Front = To >= 0 ? FrontOf(To) : FVector(X, Y, 0.0);
+			TakeRide(Front.X, Front.Y, To >= 0 ? 600.0 : 6000.0);
+		}
+	}
 	if (!Line.empty() && Sheet.bReady) { ClientNotice(ToUnreal(Line)); } // the start screen shows its own points
 	if (ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SyncPeople(); Mode->SetClockSpeed(); }
 	RefreshMenu(); // people may have moved
@@ -381,11 +508,18 @@ void ATownPlayer::RefreshFromTown()
 	Stashed = Me->Stashed;
 	bAsleep = Me->Asleep > 0;
 	MaxHealth = Sim.MaxHealth(PersonId);
-	Health = FMath::Min(Health, MaxHealth);
+	Health = Sim.HealthOf(PersonId);
 	for (const std::string& News : Sim.TakeMessages(PersonId)) { ClientNotice(ToUnreal(News)); }
 	GoThroughDoors();
 	GoWhereTheLawSays();
-	if (const int32 Harm = Sim.TakeHarm(PersonId)) { TakeHit(Harm); }
+	if (Sim.TakeRescue(PersonId)) // you went down, and an ambulance came
+	{
+		Focus = nullptr;
+		const Town::Workplace& Hospital = Town::Workplaces()[Town::HospitalWork];
+		TakeRide(Hospital.X, Hospital.Y, 6000.0);
+		if (ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SetClockSpeed(); }
+		GetGameInstance()->GetSubsystem<UTownSubsystem>()->SaveTown();
+	}
 	RefreshSheet();
 	RefreshMenu(); // Tick stops while the game is paused, and the start screen and pause menu need these too
 }
@@ -399,7 +533,7 @@ void ATownPlayer::GoThroughDoors()
 	if (InsideNow == -1)
 	{
 		// After loading a game nobody remembers where you came from, so a house lets you out at its front.
-		const FVector Out = !CameFrom.IsZero() ? CameFrom : Left >= 0 ? HouseFront(Left) : ATownGameMode::PlayerSpawn().GetLocation();
+		const FVector Out = !CameFrom.IsZero() ? CameFrom : Left >= 0 ? FrontOf(Left) : ATownGameMode::PlayerSpawn().GetLocation();
 		TeleportTo(Out, GetActorRotation());
 		CameFrom = FVector::ZeroVector;
 		return;
@@ -407,6 +541,28 @@ void ATownPlayer::GoThroughDoors()
 	if (Left == -1) { CameFrom = GetActorLocation(); }
 	if (ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SyncPeople(); } // the rooms have to be there first
 	TeleportTo(ATownInterior::EntrySpot(InsideNow), FRotator(0.0, 90.0, 0.0), false, true);
+}
+
+// Lets you out at the closest open spot, because the middle of a workplace is usually a wall or a roof.
+void ATownPlayer::TakeRide(double X, double Y, double Reach)
+{
+	FCollisionQueryParams Query;
+	Query.AddIgnoredActor(this);
+	for (double Far = 0.0; Far <= Reach; Far += 250.0)
+	{
+		const int32 Ways = Far < 1.0 ? 1 : 12;
+		for (int32 Way = 0; Way < Ways; ++Way)
+		{
+			const double Angle = UE_TWO_PI * Way / Ways;
+			const FVector At(X + Far * FMath::Cos(Angle), Y + Far * FMath::Sin(Angle), 0.0);
+			FHitResult Hit;
+			if (!GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0.0, 0.0, 4000.0), At - FVector(0.0, 0.0, 100.0), ECC_Visibility, Query) || Hit.ImpactPoint.Z > 60.0) { continue; }
+			const FRotator Facing(0.0, Far < 1.0 ? 90.0 : FMath::RadiansToDegrees(Angle) + 180.0, 0.0);
+			if (!TeleportTo(FVector(At.X, At.Y, Hit.ImpactPoint.Z + 110.0), Facing)) { continue; }
+			if (GetController()) { GetController()->SetControlRotation(Facing); }
+			return;
+		}
+	}
 }
 
 void ATownPlayer::GoWhereTheLawSays()
@@ -421,31 +577,13 @@ void ATownPlayer::GoWhereTheLawSays()
 	TeleportTo(To, FRotator::ZeroRotator);
 }
 
-void ATownPlayer::HourPassed()
-{
-	const Town::Player* Me = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().FindPlayer(PersonId);
-	if (Me && Me->Hunger < 80) { Health = FMath::Min(Health + 6, MaxHealth); } // heals if you eat
-	RefreshFromTown();
-}
+void ATownPlayer::HourPassed() { RefreshFromTown(); }
 
-void ATownPlayer::BackToStart()
+void ATownPlayer::TakeHit(const ATownNpc* From)
 {
+	if (!From) { return; }
+	GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Attacked(PersonId, From->GetPersonId());
 	RefreshFromTown();
-	Health = MaxHealth;
-	const FVector To = HeldIn == 0 ? ATownGameMode::PlayerSpawn().GetLocation() : LockupSpot(HeldIn == 2);
-	TeleportTo(To, ATownGameMode::PlayerSpawn().Rotator());
-	GetGameInstance()->GetSubsystem<UTownSubsystem>()->SaveTown();
-}
-
-void ATownPlayer::TakeHit(int32 Damage)
-{
-	Health -= Damage;
-	if (Health > 0) { return; }
-	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
-	const int32 Lost = Sim.LoseCarried(PersonId);
-	Sim.StepOutside(PersonId);
-	BackToStart();
-	ClientNotice(FString::Printf(TEXT("You died and lost the $%d you were carrying."), Lost));
 }
 
 void ATownPlayer::GetArrested()
@@ -453,7 +591,6 @@ void ATownPlayer::GetArrested()
 	if (IsJailed()) { return; }
 	const int32 Lost = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Arrest(PersonId);
 	RefreshFromTown();
-	Health = MaxHealth;
 	ClientNotice(FString::Printf(TEXT("Busted. The cops took $%d."), Lost));
 	if (ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SyncPeople(); Mode->SetClockSpeed(); }
 	GetGameInstance()->GetSubsystem<UTownSubsystem>()->SaveTown();

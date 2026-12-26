@@ -103,16 +103,43 @@ TArray<FTownPlace> ATownHud::Places() const
 		Next.bYours = bYours;
 		Out.Add(Next);
 	};
+	if (Sheet.HomeHouse >= 0) { Add("your house", TEXT("H"), static_cast<float>(Sheet.HomeSpot.X), static_cast<float>(Sheet.HomeSpot.Y), true); }
+	// Two jobs in one building share a pin, and so does a farm you rent.
+	const auto Jobs = [&Sheet](float X, float Y, bool& bHere, bool& bYours, bool& bFarm)
+	{
+		bHere = bYours = bFarm = false;
+		for (int32 Index = 0; Index < static_cast<int32>(Town::Workplaces().size()); ++Index)
+		{
+			const Town::Workplace& Known = Town::Workplaces()[static_cast<size_t>(Index)];
+			if (FMath::Abs(Known.X - X) > 1.f || FMath::Abs(Known.Y - Y) > 1.f) { continue; }
+			bHere = true;
+			bYours = bYours || Index == Sheet.Employer;
+		}
+		for (const int32 Kind : Sheet.Farms)
+		{
+			const Town::FarmFacts& Known = Town::FactsOf(static_cast<Town::FarmKind>(FMath::Clamp(Kind, 0, static_cast<int32>(Town::FarmKind::Count) - 1)));
+			bFarm = bFarm || (FMath::Abs(Known.X - X) < 1.f && FMath::Abs(Known.Y - Y) < 1.f);
+		}
+	};
+	bool bHere = false, bYours = false, bFarm = false;
 	for (const Town::Spot& Known : Town::Spots())
 	{
-		if (Known.What != Town::Spot::Kind::Bed) { continue; }
-		const bool bHome = static_cast<int32>(Known.Bed) == Sheet.Lives;
-		Add(Known.Name, bHome ? TEXT("H") : TEXT("B"), Known.X, Known.Y, bHome);
+		using Kind = Town::Spot::Kind;
+		if (Known.What == Kind::Bed)
+		{
+			const bool bHome = static_cast<int32>(Known.Bed) == Sheet.Lives;
+			Add(Known.Name, bHome ? TEXT("H") : TEXT("B"), Known.X, Known.Y, bHome);
+			continue;
+		}
+		Jobs(Known.X, Known.Y, bHere, bYours, bFarm);
+		if (!bHere) { Add(Known.Name, Known.What == Kind::College ? TEXT("C") : Known.What == Kind::Fun || Known.What == Kind::Gym ? TEXT("F") : TEXT("S"), Known.X, Known.Y, false); }
 	}
 	for (int32 Index = 0; Index < static_cast<int32>(Town::Workplaces().size()); ++Index)
 	{
-		const Town::Workplace& Known = Town::Workplaces()[Index];
-		Add(Known.Name, Index == Sheet.Employer ? TEXT("W") : TEXT("J"), Known.X, Known.Y, Index == Sheet.Employer);
+		const Town::Workplace& Known = Town::Workplaces()[static_cast<size_t>(Index)];
+		if (Out.ContainsByPredicate([&Known](const FTownPlace& Other) { return FVector2D::DistSquared(Other.At, FVector2D(Known.X, Known.Y)) < 1.0; })) { continue; }
+		Jobs(Known.X, Known.Y, bHere, bYours, bFarm);
+		Add(Known.Name, bYours ? TEXT("W") : bFarm ? TEXT("L") : TEXT("J"), Known.X, Known.Y, bYours || bFarm);
 	}
 	Add("the way out of town", TEXT("X"), 13000.f, -490.f, false);
 	return Out;
