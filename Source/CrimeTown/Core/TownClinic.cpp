@@ -67,7 +67,12 @@ const Body* Sim::BodyOf(PersonId Id) const
 	const Npc* Person = FindNpc(Id);
 	return Person ? &Person->Flesh : nullptr;
 }
-float Sim::Grit(PersonId Id) const { return FindPlayer(Id) ? static_cast<float>(MaxHealth(Id)) / 100.f : 1.f; }
+float Sim::Grit(PersonId Id) const
+{
+	if (FindPlayer(Id)) { return static_cast<float>(MaxHealth(Id)) / 100.f; }
+	const Npc* Person = FindNpc(Id);
+	return Person ? std::max(0.75f, (0.8f + 0.005f * static_cast<float>(Person->Looks.Muscle)) * LeanOf(*Person, Bent::Holds)) : 1.f; // ordinary people have 40 muscle
+}
 bool Sim::IsOut(PersonId Id) const { const Body* Flesh = BodyOf(Id); return Flesh && Clock < Flesh->OutUntil; }
 
 int Sim::HealthOf(PersonId Id) const
@@ -76,7 +81,7 @@ int Sim::HealthOf(PersonId Id) const
 	const Npc* Person = FindNpc(Id);
 	if (!Flesh || (Person && !Person->Alive)) { return 0; }
 	const float Left = LifeLeft(*Flesh, Grit(Id), Clock);
-	return Left <= 0.f ? 0 : std::max(1, static_cast<int>(Left * 100.f * Grit(Id) + 0.5f));
+	return Left <= 0.f ? 0 : std::max(1, static_cast<int>(Left * (Person ? 100.f : static_cast<float>(MaxHealth(Id))) + 0.5f)); // for townspeople, out of 100 however tough they are
 }
 
 std::vector<InjuryCard> Sim::InjuriesOf(PersonId Id) const
@@ -197,7 +202,7 @@ HitReport Sim::Attacked(PersonId PlayerId, PersonId NpcId)
 	if (!Person || !Who || !Person->Alive || IsOut(NpcId)) { return HitReport(); }
 	Hit Blow;
 	Blow.Where = PartByChance(Roll());
-	Blow.Force = (18.f + 14.f * Person->Personality.Bravery) * (0.7f + 0.6f * Roll()) * Handiness(Person->Flesh);
+	Blow.Force = (18.f + 14.f * Person->Personality.Bravery) * (0.8f + 0.005f * static_cast<float>(Person->Looks.Muscle)) * (0.7f + 0.6f * Roll()) * Handiness(Person->Flesh);
 	const HitReport Out = Injure(PlayerId, Blow);
 	PickUp(*Who);
 	return Out;

@@ -81,6 +81,7 @@ int Sim::HouseOnLot(int Lot) const
 // Nobody lives in a house that's for sale, being built or owned by a player.
 bool Sim::IsVacant(int House) const
 {
+	if (House >= 0 && Gone.count(House)) { return true; }
 	if (House < 0 || MovedIn.count(House)) { return false; }
 	return IsLot(House) || Luck::Scramble(House, 0, 500) % static_cast<unsigned>(OneInHouses) == 0;
 }
@@ -213,7 +214,8 @@ std::string Sim::DoProperty(Player& Who, const Nearby& Here, Act What, int Extra
 		if (Money > 0) { Earn(Who, Money, true); }
 		Felt(Who, Moment::Sold);
 		++Who.Feats[static_cast<int>(Feat::HousesSold)];
-		MovedIn.insert(House);
+		MovedIn.insert(House); // and somebody new moves in
+		if (Gone.erase(House)) { ++Turnover[House]; }
 		Supply[Market] = std::min(100, SupplyOf(Market) + 20); // sell too many too fast and buyers get picky
 		Who.Estates.erase(Who.Estates.begin() + (Of - Who.Estates.data()));
 		return "Sold. The agent takes " + std::to_string(AgentPercent) + "%. " + (Money > 0 ? Worth(Money) + " goes in the bank. " : std::string()) + (Profit >= 0 ? "You made " + Worth(Profit) + " on it." : "You lost " + Worth(-Profit) + " on it.");

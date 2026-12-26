@@ -137,7 +137,7 @@ std::string Sim::ShookDown(Player& Who, const Nearby& Here, bool bWon, float Qua
 	Practise(Who.Id, Skill::Streetwise, 8);
 	Earn(Who, Fresh.Dues, false);
 	++Who.Feats[static_cast<int>(Feat::Collections)];
-	if (Roll() < 0.35f * Person.Personality.Honesty * Person.Personality.Bravery * (Quality >= 1.f ? 0.5f : 1.f)) { Report(Id, Event); }
+	if (Roll() < 0.35f * Person.Personality.Honesty * Person.Personality.Bravery * LeanOf(Person, Bent::Reports) * (Quality >= 1.f ? 0.5f : 1.f)) { Report(Id, Event); }
 	return Name + " pays you " + Take(Fresh.Dues) + ", and will again every three days as long as they're scared of you.";
 }
 

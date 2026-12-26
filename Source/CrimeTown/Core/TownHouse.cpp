@@ -44,9 +44,14 @@ bool Sim::IsTaken(int House, int Item) const
 
 bool Sim::IsSleeping(PersonId NpcId) const
 {
-	const int HourOfDay = Clock % 24;
 	if (IsOut(NpcId)) { return true; } // knocked out is asleep, as far as anybody else can tell
-	return IsHome(NpcId) && (HourOfDay >= 23 || HourOfDay < 6) && Clock >= FindNpc(NpcId)->AwakeUntil;
+	const Npc* Person = FindNpc(NpcId);
+	if (!Person || Clock < Person->AwakeUntil || !IsHome(NpcId)) { return false; }
+	const int HourOfDay = Clock % 24;
+	const TradeFacts* Trade = Person->Trade >= 0 ? &Trades()[static_cast<size_t>(Person->Trade)] : nullptr;
+	if (Trade && Trade->Leaves > Trade->Returns) { return HourOfDay >= Trade->Returns + 1 && HourOfDay < 15; } // night shift
+	if (HasQuirk(*Person, Quirk::NightOwl)) { return HourOfDay >= 2 && HourOfDay < 8; }
+	return HourOfDay >= 23 || HourOfDay < 6;
 }
 
 void Sim::WakeUp(PersonId NpcId)
@@ -147,7 +152,7 @@ std::string Sim::BreakIn(Player& Who, const Nearby& Here, bool bByForce)
 		Text += bByForce ? "You kick the door in. Nobody's home. " : "The lock turns and you slip inside. ";
 		// A dog wakes the house. Noise does too, unless you have a light touch.
 		const float Wakes = ((Facts.Dog && !Has(Who.Id, Perk::Ghost) ? 0.45f : 0.1f) - 0.02f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking))) * (Has(Who.Id, Perk::LightFeet) ? 0.5f : 1.f);
-		for (PersonId Id : Residents) { if (IsSleeping(Id) && Roll() < Wakes) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += "Somebody stirs. "; } }
+		for (PersonId Id : Residents) { if (IsSleeping(Id) && Roll() < Wakes * LeanOf(*FindNpc(Id), Bent::Wakes)) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += "Somebody stirs. "; } }
 	}
 	if (Facts.Dog && !Has(Who.Id, Perk::Ghost) && Roll() < (bByForce ? 0.35f : 0.15f))
 	{
@@ -191,7 +196,7 @@ std::string Sim::TakeItem(Player& Who, int Item, bool bOpened)
 	std::string Text = std::string("You take ") + Thing.Name + (Kind < 0 ? ": $" : ", worth $") + std::to_string(Thing.Value) + (Kind < 0 ? "." : " new. Now find a buyer.");
 	for (PersonId Id : MeetHousehold(Who.Inside))
 	{
-		if (IsSleeping(Id) && Roll() < (0.12f - 0.01f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking))) * (Has(Who.Id, Perk::LightFeet) ? 0.5f : 1.f)) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += " A floorboard creaks upstairs."; }
+		if (IsSleeping(Id) && Roll() < (0.12f - 0.01f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking))) * (Has(Who.Id, Perk::LightFeet) ? 0.5f : 1.f) * LeanOf(*FindNpc(Id), Bent::Wakes)) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += " A floorboard creaks upstairs."; }
 	}
 	return Text;
 }
@@ -204,7 +209,7 @@ std::string Sim::JamDoor(Player& Who, const Nearby& Here)
 	for (PersonId Id : MeetHousehold(Here.House))
 	{
 		if (!IsHome(Id)) { continue; }
-		if (IsSleeping(Id)) { if (Roll() >= 0.4f) { continue; } WakeUp(Id); }
+		if (IsSleeping(Id)) { if (Roll() >= 0.4f * LeanOf(*FindNpc(Id), Bent::Wakes)) { continue; } WakeUp(Id); }
 		Report(Id, Commit(Deed::Burglary, Who.Id, Id, Place::City, Here.Witnesses, true));
 		return "The pick snaps. " + NameOf(Id) + " looks out and sees you.";
 	}
@@ -214,7 +219,7 @@ std::string Sim::JamDoor(Player& Who, const Nearby& Here)
 std::string Sim::LockSafe(Player& Who)
 {
 	MarkSearched(StashKind::Safe, Who.Inside);
-	for (PersonId Id : MeetHousehold(Who.Inside)) { if (IsSleeping(Id) && Roll() < 0.3f) { WakeUp(Id); return "The dial locks up with a clank. Somebody stirs."; } }
+	for (PersonId Id : MeetHousehold(Who.Inside)) { if (IsSleeping(Id) && Roll() < 0.3f * LeanOf(*FindNpc(Id), Bent::Wakes)) { WakeUp(Id); return "The dial locks up with a clank. Somebody stirs."; } }
 	return "The dial locks up. It won't turn again tonight.";
 }
 
@@ -243,7 +248,9 @@ void Sim::Report(PersonId NpcId, int EventId)
 	Npc* Person = FindNpc(NpcId);
 	if (!Person || !Person->Alive || EventId <= 0) { return; }
 	const PersonId Thief = Log[static_cast<size_t>(EventId - 1)].Actor;
-	if (Person->CrewOf == Thief || OpinionOf(NpcId, Thief).Fear >= 65.f + 30.f * Person->Personality.Bravery) { return; }
+	const float Calls = LeanOf(*Person, Bent::Reports);
+	if (Person->CrewOf == Thief || OpinionOf(NpcId, Thief).Fear >= (65.f + 30.f * Person->Personality.Bravery) * std::max(1.f, Calls)) { return; }
+	if (Calls < 1.f && Roll() >= Calls) { return; } // some people settle things themselves
 	Person->Reporting = EventId;
 }
 

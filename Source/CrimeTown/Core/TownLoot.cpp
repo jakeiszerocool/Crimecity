@@ -211,8 +211,9 @@ float Sim::BuyerRate(PersonId PlayerId, PersonId NpcId) const
 	const Npc* Person = FindNpc(NpcId);
 	if (!Person || !Person->Alive || Person->Job == Role::Cop || Person->Job == Role::Guard || !WillDeal(NpcId, PlayerId)) { return 0.f; }
 	const float Skilled = 0.02f * static_cast<float>(SkillLevel(PlayerId, Skill::Streetwise));
-	if (Person->Job == Role::Gangster) { return 0.5f + Skilled; }
-	return Person->Personality.Honesty < 0.5f && OpinionOf(NpcId, PlayerId).Trust >= FriendTrust ? 0.35f + Skilled : 0.f;
+	const float Haggles = LeanOf(*Person, Bent::Haggles);
+	if (Person->Job == Role::Gangster) { return (0.5f + Skilled) * Haggles; }
+	return Person->Personality.Honesty < 0.5f && OpinionOf(NpcId, PlayerId).Trust >= FriendTrust / LeanOf(*Person, Bent::Daring) ? (0.35f + Skilled) * Haggles : 0.f;
 }
 
 void Sim::LootChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const
