@@ -113,5 +113,6 @@ private:
 	double RunDistance = 0.0;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTownTalkComponent> Conversation;
 	TArray<FString> Feed;
+	mutable TWeakObjectPtr<ATownNpc> LastLookedAt;
 	TWeakObjectPtr<ATownNpc> Focus; // set on the host and on the player's own machine
 };

@@ -145,9 +145,10 @@ ATownNpc* ATownPlayer::FindNpc() const
 	for (TActorIterator<ATownNpc> It(GetWorld()); It; ++It)
 	{
 		if (It->IsDown() || !IsNear(*It)) { continue; }
-		const double Score = FVector::DotProduct((It->GetActorLocation() - GetActorLocation()).GetSafeNormal2D(), Forward);
+		const double Score = FVector::DotProduct((It->GetActorLocation() - GetActorLocation()).GetSafeNormal2D(), Forward) + (*It == LastLookedAt.Get() ? 0.12 : 0.0); // so the prompt doesn't flicker between two people
 		if (Score > BestScore) { Best = *It; BestScore = Score; }
 	}
+	LastLookedAt = Best;
 	return Best;
 }
 
