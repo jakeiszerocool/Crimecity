@@ -784,6 +784,16 @@ def town(Part, KIT, MATS, put):
     shoulder = simple(country.difference(pave.buffer(0.18)).difference(water).difference(CORE))
     for k in drives:
         drives[k] = simple(drives[k].difference(walks).difference(water))
+    parts = [g for k in drives for g in drives[k].geoms]
+    lots, lanes = unary_union([g for g in parts if g.area > 300]), unary_union([g for g in parts if g.area <= 300])
+    shapely.prepare(lots)
+    islands = [q for q in shapely.points([t[:2] for t in SURVEY["trees"]]) if lots.contains(q)]  # a tree in a parking lot gets a patch of grass
+    patches = unary_union([q.buffer(1.5, quad_segs=3) for q in islands])
+    for k in drives:
+        drives[k] = simple(drives[k].difference(patches))
+    shade = STRtree(islands)
+    stalls = [q for q in stalls if not len(shade.query(Point(q[0], q[1]), "dwithin", 4.0))]
+    print(len(islands), "trees in parking lots")
     look = {"farm": "Field", "forest": "ForestFloor", "pitch": "Turf"}
     taken = unary_union([pave.buffer(0.18), walks, CORE, water])
     nx, ny = int((limits.bounds[2] - limits.bounds[0]) // CHUNK) + 1, int((limits.bounds[3] - limits.bounds[1]) // CHUNK) + 1
@@ -865,13 +875,13 @@ def town(Part, KIT, MATS, put):
     countryside(limits, KIT, MATS, put)
 
     big = place_buildings(real, land, roads, M, KIT, MATS, put, limits)
-    plant(prints, pave.union(walks), land)
+    plant(prints, unary_union([pave, walks, lanes]), land)
     for x, y, w, d in SURVEY["pools"]:
         SPOTS.append(("PoolRound", x, y, CURB, 0, w / 2, d / 2, 1))
     yard = random.Random(1878)
     for x, y in SURVEY["graves"]:
         SPOTS.append((yard.choices(GRAVES, (22, 30, 16, 24, 4, 4))[0], x, y, CURB, yard.choice((0, 180)) + yard.uniform(-3, 3), 1, 1, yard.uniform(0.85, 1.15)))
-    clutter(M, real, roads, prints, pave.union(walks), stalls, central, limits, KIT, MATS, put)
+    clutter(M, real, roads, prints, pave.union(walks), lots, stalls, central, limits, KIT, MATS, put)
     park_cars(roads)
     for x, y, t, busy in stalls:
         if rnd.random() < busy:
@@ -1380,6 +1390,8 @@ def plant(prints, pave, land):
                 if not pave.contains(q):
                     x, y = q.x, q.y
                     break
+            if edges[curb.nearest(q)].distance(q) < 0.4:
+                continue
         if CORE.contains(q) or pave.contains(q) or len(tree.query(q, "within")):
             continue
         if high > 18 and high > 8 * wide and len(near.query(q.buffer(12))) < 2:
@@ -1396,7 +1408,7 @@ def plant(prints, pave, land):
     print(n, "trees")
 
 
-def clutter(M, real, roads, prints, pave, stalls, central, limits, KIT, MATS, put):
+def clutter(M, real, roads, prints, pave, lots, stalls, central, limits, KIT, MATS, put):
     """Power lines, streetlights, lot lights, gas stations, business signs, hydrants and flags."""
     road, solid = prep(pave.buffer(0.4)), [g for g, _ in prints]
     tree = STRtree(solid)
@@ -1429,11 +1441,10 @@ def clutter(M, real, roads, prints, pave, stalls, central, limits, KIT, MATS, pu
         while t < l.length - 4:
             p, q = np.array(l.interpolate(t).coords[0]), np.array(l.interpolate(t + 1).coords[0])
             d = (q - p) / max(np.hypot(*(q - p)), 1e-6)
-            for beside in (3.2, 5.5) if big else (1.0, 5.2):  # between curb and sidewalk, or else behind the sidewalk
-                e = p + np.array([d[1], -d[0]]) * (w / 2 + beside)
-                if free(*e):
-                    break
-            if free(*e):
+            tries = [p + np.array([d[1], -d[0]]) * (w / 2 + beside) for beside in ((3.2, 5.5, 2.0) if big else (1.0, 5.2, 0.8))]  # by the curb, or else behind the sidewalk
+            tries = [q for q in tries if free(*q)]
+            e = next((q for q in tries if not lots.contains(Point(q))), tries[0] if tries else None)
+            if e is not None:
                 face = math.degrees(math.atan2(d[1], d[0])) + 90  # +X points at the road
                 SPOTS.append(("PowerPoleLight" if n % 3 == 0 and not big else "PowerPole", e[0], e[1], CURB, face, 1, 1, 1))
                 n += 1

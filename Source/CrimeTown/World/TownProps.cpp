@@ -50,14 +50,16 @@ TMap<FName, FAssetData> KitAssets()
 	IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
 	const FString Folder = TEXT("/Game/CityKit");
 	TArray<FAssetData> Found;
-	Registry.GetAssetsByPath(FName(*Folder), Found, true);
-	if (Found.Num() == 0 || Registry.IsLoadingAssets())
+#if WITH_EDITOR
+	// The saved list of files can be older than the last import, and then new pieces of town would be missing. So look again, once.
+	static bool bLooked = false;
+	if (!bLooked)
 	{
-		// Only the editor lists every file by itself. Started with -game, nobody has looked yet.
-		Registry.ScanPathsSynchronous({Folder});
-		Found.Reset();
-		Registry.GetAssetsByPath(FName(*Folder), Found, true);
+		bLooked = true;
+		Registry.ScanPathsSynchronous({Folder}, true);
 	}
+#endif
+	Registry.GetAssetsByPath(FName(*Folder), Found, true);
 	TMap<FName, FAssetData> Out;
 	for (const FAssetData& Asset : Found) { if (Asset.AssetName.ToString().StartsWith(TEXT("SM_"))) { Out.Add(Asset.AssetName, Asset); } }
 	return Out;

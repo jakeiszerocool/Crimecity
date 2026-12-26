@@ -36,27 +36,37 @@ for source in SOURCES:
         kit = json.loads(file.read(struct.unpack("<5I", file.read(20))[3]))
     clear = {i for i, m in enumerate(kit["materials"]) if m.get("alphaMode") == "BLEND"}
     glassy |= {m["name"] for m in kit["meshes"] if any(p.get("material") in clear for p in m["primitives"])}
-plainer, stuck = 0, []
+# Leaves are thousands of loose cards, and Nanite throws those away first. Told to keep the area, it makes the ones left bigger, so far trees stay full.
 tools = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)  # None when Unreal runs without its window
+
+
+def set_nanite(mesh, name, value):
+    settings = mesh.get_editor_property("nanite_settings")
+    settings.set_editor_property(name, value)
+    if tools:
+        tools.set_nanite_settings(mesh, settings, True)
+    else:
+        mesh.set_editor_property("nanite_settings", settings)
+    if mesh.get_editor_property("nanite_settings").get_editor_property(name) != value:
+        raise RuntimeError("the setting did not stick")
+    unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+
+
+plainer, leafy, stuck = 0, 0, []
 for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):
-    if str(asset.asset_name) in glassy:
-        mesh = asset.get_asset()
-        try:
-            settings = mesh.get_editor_property("nanite_settings")
-            settings.set_editor_property("enabled", False)
-            if tools:
-                tools.set_nanite_settings(mesh, settings, True)
-            else:
-                mesh.set_editor_property("nanite_settings", settings)
-            if mesh.get_editor_property("nanite_settings").get_editor_property("enabled"):
-                raise RuntimeError("the setting did not stick")
-            unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+    name = str(asset.asset_name)
+    try:
+        if name in glassy:
+            set_nanite(asset.get_asset(), "enabled", False)
             plainer += 1
-        except Exception as error:
-            stuck.append(f"{asset.asset_name}: {error}")
+        elif name.startswith(("SM_Tree", "SM_Shrub")) or (name.startswith("SM_") and name.endswith("Pine")):
+            set_nanite(asset.get_asset(), "shape_preservation", unreal.NaniteShapePreservation.PRESERVE_AREA)
+            leafy += 1
+    except Exception as error:
+        stuck.append(f"{name}: {error}")
 if stuck:
-    unreal.log_warning(f"City kit: windows may look broken on {len(stuck)} meshes, such as {stuck[0]}")
-unreal.log(f"City kit: Nanite is off for {plainer} of {len(glassy)} meshes with glass.")
+    unreal.log_warning(f"City kit: windows or far trees may look wrong on {len(stuck)} meshes, such as {stuck[0]}")
+unreal.log(f"City kit: Nanite is off for {plainer} of {len(glassy)} meshes with glass, and keeps the leaves on {leafy} kinds of plant.")
 
 # Leaves let light through. If this Unreal version won't take the setting, trees still work, just darker.
 for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):
