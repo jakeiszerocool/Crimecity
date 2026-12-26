@@ -232,6 +232,7 @@ Meaning Understand(const Sim& World, const Npc& Me, const TalkState& State, cons
 	if (SaysAny(T, {"trust you"})) { return Is(Topic::Trust); }
 	if (SaysAny(T, {"how old", "your age"})) { return Is(Topic::Age); }
 	if (SaysAny(T, {"this town", "living here", "live here", "this place", "around here like", "here long", "boring here"})) { return Is(Topic::Town); }
+	if (SaysAny(T, {"illegal", "criminal", "break the law", "broke the law", "been arrested", "been to jail", "been to prison"}) && bYou) { return Is(Topic::Accused); }
 	if (SaysAny(T, {"youre lying", "you lie", "liar", "bullshit", "thats a lie", "i dont believe you"})) { return Is(Topic::AreYouSure); }
 	if ((T == " why " || T == " why not " || T == " how come " || T == " why is that " || T == " what do you mean ") && State.Turns > 0) { return Is(Topic::Why); }
 	if (SaysAny(T, {"who are you", "your name", "whats your name", "about yourself", "about you"})) { return Is(SaysAny(T, {"name"}) ? Topic::TheirName : Topic::Who); }
@@ -258,6 +259,15 @@ Meaning Understand(const Sim& World, const Npc& Me, const TalkState& State, cons
 		if (StartsAny(T, {"no", "nope", "nah", "not really", "never"}) && CountWords(T) <= 5) { return Is(Topic::No); }
 	}
 	if (StartsAny(T, {"hi", "hey", "hello", "yo", "good morning", "good evening", "good afternoon", "morning", "evening", "howdy"})) { return Is(Topic::Hello); }
+	// Anything that touches what they love, such as "teach me to fish" to a man who fishes.
+	const std::string Likes = PlainWords(Me.Likes);
+	for (size_t At = 0; At + 1 < Likes.size();)
+	{
+		const size_t End = Likes.find(' ', At + 1);
+		const std::string Word = Likes.substr(At, std::min<size_t>(End - At, 6)); // " fishin" and " fish" share " fish"
+		if (End - At > 4 && Word != " good" && Word != " easy" && T.find(Word.substr(0, 5)) != std::string::npos) { return Is(Topic::Tastes); }
+		At = End;
+	}
 	if (!Out.bQuestion && (!State.Asked.empty() || (StartsAny(T, {"i", "im", "ive", "my"}) && CountWords(T) >= 3))) { return Is(Topic::SelfFact); }
 	return Out;
 }
@@ -524,6 +534,8 @@ struct Mind
 		if (!KnowsOf(Me, *Other)) { return "I don't know " + Name + " well enough to say."; }
 		const auto Tie = Me.Ties.find(Who);
 		if (Tie != Me.Ties.end() && Tie->second != "boss") { return Name + "? No. Not to anybody who's decent."; }
+		const std::string Written = OwnWords(Me.Name, Topic::Person, Other->Name);
+		if (!Written.empty() && !State.Said.count(Written)) { State.Said.insert(Written); return Written; }
 		if (Other->Job == Role::Gangster) { return Pick({"Put it this way. I wouldn't owe " + Name + " anything.", "I'd watch my step around " + Name + ". That's free advice."}); }
 		return World.OpinionOf(Me.Id, Who).Trust < -15.f ? "I wouldn't turn my back on " + Name + "." : Pick({Name + "? Harmless, as far as I know.", "I've never had any trouble with " + Name + "."});
 	}
