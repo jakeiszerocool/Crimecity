@@ -381,5 +381,7 @@ private:
 	int LastDirectedHour = 0;
 	int LastScare = 0; // killings already in the news
 	unsigned long long RandomState = 1;
+	unsigned TownRoll = 0; // different in every new game, so the same house has other people in it
+	unsigned Throw(int First, int Second, unsigned Salt) const; // a number that is always the same in this town
 };
 }

@@ -91,7 +91,8 @@ void StartTownShots(ATownHud* Hud)
 	{
 		Town::Hit Slip;
 		Slip.Kind = Town::HitKind::Cut;
-		Slip.Force = 60.f;
+		Slip.Where = Town::BodyPart::LeftArm; // a deep cut to the chest makes one in four people pass out, which ends the talk
+		Slip.Force = 45.f;
 		if (const ATownNpc* Them = Me.GetFocus()) { Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Injure(Them->GetPersonId(), Slip); }
 		Me.RefreshFromTown();
 		Pick(Town::Act::HelpHurt, 0);
@@ -265,17 +266,8 @@ void StartTownShots(ATownHud* Hud)
 			Steps.Add([Shoot, Place, Time](ATownHud&, ATownPlayer&) { Shoot(*FString::Printf(TEXT("%d_%s"), 30 + Place, Time.Key)); });
 		}
 	}
-	// Eight strangers in a row, then a street where people live.
-	Steps.Add([](ATownHud&, ATownPlayer& Me)
-	{
-		if (IConsoleVariable* Sky = IConsoleManager::Get().FindConsoleVariable(TEXT("town.Hour"))) { Sky->Set(13.f); }
-		const FRotator Facing(0.0, 180.0, 0.0);
-		Me.TeleportTo(FVector(9000.0, 0.0, 120.0), Facing, false, true);
-		if (Me.GetController()) { Me.GetController()->SetControlRotation(FRotator(-6.0, Facing.Yaw, 0.0)); }
-	});
-	Steps.Add([](ATownHud&, ATownPlayer& Me) { if (ATownGameMode* Mode = Me.GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SpawnPeople(8); } });
-	Steps.Add([](ATownHud&, ATownPlayer&) {}); // they need a moment to land on their feet
-	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("47_strangers")); });
+	// A street where people live, one of the neighbors, and eight strangers in a row.
+	Steps.Add([](ATownHud&, ATownPlayer&) { if (IConsoleVariable* Sky = IConsoleManager::Get().FindConsoleVariable(TEXT("town.Hour"))) { Sky->Set(13.f); } });
 	Steps.Add([](ATownHud&, ATownPlayer& Me)
 	{
 		const FRotator Facing(0.0, 90.0, 0.0);
@@ -326,11 +318,20 @@ void StartTownShots(ATownHud* Hud)
 		Shoot(TEXT("49_neighbor"));
 	});
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
+	Steps.Add([](ATownHud&, ATownPlayer& Me)
+	{
+		const FRotator Facing(0.0, -90.0, 0.0); // with the sun behind you
+		Me.TeleportTo(FVector(-48600.0, -40000.0, 120.0), Facing, false, true);
+		if (Me.GetController()) { Me.GetController()->SetControlRotation(FRotator(-8.0, Facing.Yaw, 0.0)); }
+	});
+	for (int32 Wait = 0; Wait < 3; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
+	Steps.Add([](ATownHud&, ATownPlayer& Me) { if (ATownGameMode* Mode = Me.GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SpawnPeople(8); } });
+	Steps.Add([](ATownHud&, ATownPlayer&) {}); // they need a moment to land on their feet
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("47_strangers")); });
 	// Inside a few shops, the jail and the prison.
 	struct FRoomView { const TCHAR* Name; FVector From; double Yaw; };
 	static const FRoomView Rooms[] = {{TEXT("40_diner"), FVector(6514.0, -1960.0, 120.0), -70.0}, {TEXT("41_bank"), FVector(3027.0, -1990.0, 120.0), -60.0}, {TEXT("42_jewelry"), FVector(-10301.0, 1040.0, 120.0), 90.0},
 		{TEXT("43_cinema"), FVector(-11450.0, 2060.0, 120.0), 90.0}, {TEXT("44_jail"), FVector(330200.0, 299250.0, 110.0), 110.0}, {TEXT("45_prison_yard"), FVector(329100.0, 327900.0, 110.0), 70.0}, {TEXT("46_prison_cells"), FVector(328100.0, 330800.0, 110.0), 30.0}};
-	Steps.Add([](ATownHud&, ATownPlayer&) { if (IConsoleVariable* Sky = IConsoleManager::Get().FindConsoleVariable(TEXT("town.Hour"))) { Sky->Set(13.f); } });
 	for (const FRoomView& Room : Rooms)
 	{
 		Steps.Add([Room](ATownHud&, ATownPlayer& Me)

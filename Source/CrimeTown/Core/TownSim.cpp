@@ -118,7 +118,9 @@ const char* ToText(Skill Value) { return SkillNames[static_cast<int>(Value)]; }
 const char* ToText(Drug Value) { return DrugNames[static_cast<int>(Value)]; }
 const char* ToText(Base Value) { return BaseNames[static_cast<int>(Value)]; }
 
-Sim::Sim(unsigned Seed) : RandomState(Seed * 2654435761ULL + 1ULL) {}
+Sim::Sim(unsigned Seed) : RandomState(Seed * 2654435761ULL + 1ULL), TownRoll((Seed - 1u) * 2654435761u) {}
+
+unsigned Sim::Throw(int First, int Second, unsigned Salt) const { return Luck::Scramble(First, Second, Salt + TownRoll); }
 
 float Sim::Roll()
 {
@@ -582,7 +584,7 @@ int Sim::LoseCarried(PersonId PlayerId)
 
 std::string Sim::Save() const
 {
-	std::string Out = "TOWN\t5\t" + Num(NextId) + "\t" + Num(Clock) + "\t" + Num(LastDirectedEvent) + "\t" + Num(LastDirectedHour) + "\t" + std::to_string(RandomState) + "\t" + Num(NextGigId) + "\t" + Num(LastScare) + "\n";
+	std::string Out = "TOWN\t5\t" + Num(NextId) + "\t" + Num(Clock) + "\t" + Num(LastDirectedEvent) + "\t" + Num(LastDirectedHour) + "\t" + std::to_string(RandomState) + "\t" + Num(NextGigId) + "\t" + Num(LastScare) + "\t" + std::to_string(TownRoll) + "\n";
 	for (Player P : Humans) // a copy, because PlayerNumbers hands out writable pointers
 	{
 		Out += "PLAYER\t" + Num(P.Id) + "\t" + Clean(P.Name);
@@ -684,12 +686,13 @@ bool Sim::Load(const std::string& Text)
 		if (Line.empty()) { continue; }
 		const std::vector<std::string> F = Split(Line, '\t');
 		const std::string& Kind = F[0];
-		if (Kind == "TOWN" && F.size() == 9 && F[1] == "5")
+		if (Kind == "TOWN" && F.size() == 10 && F[1] == "5")
 		{
 			Started = true;
 			Fresh.NextId = Int(F[2]); Fresh.Clock = Int(F[3]); Fresh.LastDirectedEvent = Int(F[4]); Fresh.LastDirectedHour = Int(F[5]);
 			Fresh.RandomState = std::strtoull(F[6].c_str(), nullptr, 10);
 			Fresh.NextGigId = Int(F[7]); Fresh.LastScare = Int(F[8]);
+			Fresh.TownRoll = static_cast<unsigned>(std::strtoul(F[9].c_str(), nullptr, 10));
 		}
 		else if (!Started) { return false; }
 		else if (Kind == "PLAYER")

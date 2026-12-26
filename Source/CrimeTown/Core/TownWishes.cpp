@@ -49,7 +49,7 @@ void Sim::MakeWish(Npc& Person, int Salt) const
 {
 	Person.Wants = Wish();
 	if (!IsFree(Person) || Person.Job == Role::Inmate || Person.Job == Role::Guard) { return; }
-	const auto Dice = [&](unsigned More) { return static_cast<int>(Luck::Scramble(Person.Id * 31 + Salt, Clock / 24, 600u + More) % 1000u); };
+	const auto Dice = [&](unsigned More) { return static_cast<int>(Throw(Person.Id * 31 + Salt, Clock / 24, 600u + More) % 1000u); };
 	if (Dice(0) >= 450) { return; } // most days people get by on their own
 
 	std::vector<int> Things;
@@ -177,7 +177,7 @@ bool Sim::IsPartnered(const Npc& Person) const
 PersonId Sim::WeddingFor(PersonId Id)
 {
 	const Npc Groom = *FindNpc(Id); // or bride. A copy, because meeting somebody new moves everybody around in memory
-	const bool bWoman = Luck::Scramble(Id, 0, 610u) % 12u == 0 ? Groom.Woman : !Groom.Woman;
+	const bool bWoman = Throw(Id, 0, 610u) % 12u == 0 ? Groom.Woman : !Groom.Woman;
 	PersonId With = Nobody;
 	unsigned Best = 0;
 	for (const Npc& Other : People)
@@ -186,13 +186,13 @@ PersonId Sim::WeddingFor(PersonId Id)
 		const auto Tie = Groom.Ties.find(Other.Id);
 		const bool bFamily = Tie != Groom.Ties.end() && (Tie->second == "mother" || Tie->second == "father" || Tie->second == "son" || Tie->second == "daughter");
 		if (!bSuits || bFamily || Other.CrewOf != Nobody || HasQuirk(Other, Quirk::NotLooking) || IsPartnered(Other)) { continue; }
-		const unsigned Score = 1u + Luck::Scramble(Id, Other.Id, 611u) % 1000u + (Tie != Groom.Ties.end() ? 5000u : 0u); // friends first
+		const unsigned Score = 1u + Throw(Id, Other.Id, 611u) % 1000u + (Tie != Groom.Ties.end() ? 5000u : 0u); // friends first
 		if (Score > Best) { Best = Score; With = Other.Id; }
 	}
 	if (With == Nobody)
 	{
 		Mold From;
-		From.Seed = Luck::Scramble(Id, Clock, 612u);
+		From.Seed = Throw(Id, Clock, 612u);
 		From.House = Groom.House;
 		From.Wealth = Groom.House >= 0 ? LookUpHouse(Groom.House).Wealth : 2;
 		From.Woman = bWoman ? 1 : 0;
@@ -207,7 +207,7 @@ PersonId Sim::WeddingFor(PersonId Id)
 	SetTie(Id, With, Groom.Woman ? "wife" : "husband", bWoman ? "wife" : "husband");
 	if (Spouse.Aim >= 0 && Aims()[static_cast<size_t>(Spouse.Aim)].For == GoalFor::Singles)
 	{
-		Spouse.Aim = RollAim(Spouse, Luck::Scramble(With, Clock, 613u), Groom.House >= 0 ? LookUpHouse(Groom.House).Wealth : 2, true, Spouse.Aim);
+		Spouse.Aim = RollAim(Spouse, Throw(With, Clock, 613u), Groom.House >= 0 ? LookUpHouse(Groom.House).Wealth : 2, true, Spouse.Aim);
 		if (Spouse.Aim >= 0) { Spouse.Goal = Aims()[static_cast<size_t>(Spouse.Aim)].Text; Spouse.GoalProgress = 0.f; }
 	}
 	if (OldHouse != Groom.House) { CheckEmpty(OldHouse); }
@@ -256,7 +256,7 @@ bool Sim::GoalComesTrue(PersonId Id, std::string& News)
 	Person->GoalDone = true;
 	Person->GoalNews = News;
 	// There's always something else to want.
-	Person->Aim = RollAim(*Person, Luck::Scramble(Id, Clock, 614u), Person->House >= 0 ? LookUpHouse(Person->House).Wealth : 2, IsPartnered(*Person), Reached);
+	Person->Aim = RollAim(*Person, Throw(Id, Clock, 614u), Person->House >= 0 ? LookUpHouse(Person->House).Wealth : 2, IsPartnered(*Person), Reached);
 	Person->Goal = Person->Aim >= 0 ? Aims()[static_cast<size_t>(Person->Aim)].Text : "keep things just the way they are";
 	Person->GoalProgress = 0.f;
 	return true;
@@ -302,7 +302,7 @@ void Sim::FindFriends(PersonId Id)
 {
 	Npc* Person = FindNpc(Id);
 	const auto IsPal = [](const Npc& One, PersonId Other) { const auto Tie = One.Ties.find(Other); return Tie != One.Ties.end(); };
-	if (Luck::Scramble(Id, 0, 620u) % 100u < 55u || HasQuirk(*Person, Quirk::Loner)) { Person = nullptr; }
+	if (Throw(Id, 0, 620u) % 100u < 55u || HasQuirk(*Person, Quirk::Loner)) { Person = nullptr; }
 	PersonId Best = Nobody;
 	unsigned Least = ~0u;
 	const char* Pal = nullptr;
@@ -312,7 +312,7 @@ void Sim::FindFriends(PersonId Id)
 		for (int Has : Person->Interests)
 		{
 			if (std::find(Other.Interests.begin(), Other.Interests.end(), Has) == Other.Interests.end()) { continue; }
-			const unsigned Score = Luck::Scramble(Id, Other.Id, 621u);
+			const unsigned Score = Throw(Id, Other.Id, 621u);
 			if (Score < Least) { Least = Score; Best = Other.Id; Pal = Interests()[static_cast<size_t>(Has)].Pal; }
 		}
 	}
@@ -348,7 +348,7 @@ Npc Sim::RollNew(Mold From) const
 PersonId Sim::Arrive(Role Job)
 {
 	Mold From;
-	From.Seed = Luck::Scramble(NextId, Clock, 640u);
+	From.Seed = Throw(NextId, Clock, 640u);
 	From.Job = Job;
 	if (Job != Role::Civilian) { From.Oldest = 45; }
 	const PersonId Id = AddNpc(RollNew(From));
@@ -360,7 +360,7 @@ void Sim::Newcomers()
 {
 	const auto Count = [&](Role Job, bool bAlive) { return std::count_if(People.begin(), People.end(), [&](const Npc& Person) { return Person.Job == Job && Person.Where != Place::Jail && Person.Where != Place::Prison && Person.Alive == bAlive; }); };
 	const auto Arrives = [this](Role Job) { return NameOf(Arrive(Job)); };
-	const bool bToday = Luck::Scramble(Clock, 0, 641u) % 4u == 0;
+	const bool bToday = Throw(Clock, 0, 641u) % 4u == 0;
 	std::string News;
 	if (bToday && Count(Role::Cop, false) > 0 && Count(Role::Cop, true) < 2) { News = Arrives(Role::Cop) + " is new on the police force."; }
 	else if (Count(Role::Clerk, false) > 0 && Count(Role::Clerk, true) == 0) { News = Arrives(Role::Clerk) + " runs the corner store now."; }

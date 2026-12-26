@@ -40,19 +40,25 @@ public:
 	UTownFigure();
 	void Show(const FTownLooks& InLooks); // builds the body, or changes it
 	bool IsBuilt() const { return Parts.Num() > 0; }
-	void Walk(float Speed, float DeltaSeconds); // swings the arms and legs
+	void Walk(float Speed, float DeltaSeconds); // swings the arms and legs, with bent knees and elbows
 
 private:
-	enum EPart { LeftLeg, RightLeg, Hips, Chest, Shoulders, Belly, LeftArm, RightArm, Neck, Head, Hair, Locks, Face, Cap, LeftEye, RightEye, PartCount };
-	void Put(EPart Part, const FVector& Middle, const FVector& Size, const FLinearColor& Color); // Size in centimeters; zero hides it
-	void Swing(EPart Part, float Angle);
+	enum EPart
+	{
+		LeftThigh, RightThigh, LeftShin, RightShin, LeftShoe, RightShoe, Hips, Waist, Chest, Collar, Belly,
+		LeftShoulder, RightShoulder, LeftUpper, RightUpper, LeftFore, RightFore, LeftHand, RightHand,
+		Neck, Head, Nose, Hair, Locks, Face, Cap, Brim, LeftEye, RightEye, PartCount
+	};
+	void Put(EPart Part, const FVector& Middle, const FVector& Size, const FLinearColor& Color, float Lean = 0.f); // Size in centimeters; zero hides it
+	void Swing(EPart Part, const FVector& Joint, float Angle, const FVector& Bend = FVector::ZeroVector, float Bent = 0.f); // turns a part at the hip or shoulder, and at the knee or elbow below it
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Rod;
 	UPROPERTY() TObjectPtr<UStaticMesh> Ball;
 	UPROPERTY() TObjectPtr<UMaterialInterface> Paint;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 	FVector Rests[PartCount]; // where each part is when standing still
-	float Lengths[PartCount] = {};
+	float Leans[PartCount] = {};
+	FVector Hip = FVector::ZeroVector, Knee = FVector::ZeroVector, Shoulder = FVector::ZeroVector, Elbow = FVector::ZeroVector; // on the right side
 	float Stride = 0.f;
 	float Swung = 0.f;
 };

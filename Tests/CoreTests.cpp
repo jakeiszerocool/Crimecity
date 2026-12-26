@@ -2098,6 +2098,7 @@ int main()
 		const PersonId Who = T.World.MeetHousehold(40)[0];
 		Npc& Person = *T.World.FindNpc(Who);
 		Person.Quirks = {static_cast<int>(Quirk::Gloomy)};
+		Person.Personality.Bravery = Person.Personality.Honesty = 0.8f; // neither scared to talk nor hiding it
 		TalkState State;
 		CHECK(OpenTalk(T.World, Who, T.Jake, State) == FactsOf(Quirk::Gloomy).Hello);
 		CHECK(Has(HearLine(T.World, Who, T.Jake, State, "How are you?").Say, FactsOf(Quirk::Gloomy).Feeling));
@@ -2254,7 +2255,13 @@ int main()
 		for (int Turn = 0; Turn < 200; ++Turn) { World.FillStreets(East, 60); }
 		std::map<int, std::string> After;
 		for (const Npc& Person : World.Npcs()) { if (Before.count(Person.House)) { After[Person.House] += Person.Name + ", " + LooksText(Person) + ". "; } }
-		CHECK(After == Before); // they were there all along
+		int Same = 0;
+		for (const auto& Home : After) { Same += Home.second == Before[Home.first]; }
+		CHECK(After.size() >= 30 && Same >= static_cast<int>(After.size()) - 1); // they were there all along. One may have a new first name, if somebody took theirs
+		std::set<std::string> Owners; // but a new game has other people in the same house
+		for (unsigned Seed = 1; Seed <= 20; ++Seed) { Sim Other(Seed); Owners.insert(Other.NameOf(Other.MeetHousehold(100)[0])); Owners.insert(Other.NameOf(Other.Arrive(Role::Civilian))); }
+		CHECK(Owners.size() >= 36);
+		{ Sim Later; CHECK(Later.Load(World.Save()) && Later.NameOf(Later.MeetHousehold(3999)[0]) == World.NameOf(World.MeetHousehold(3999)[0])); } // and a saved one keeps its own
 		Sim Loaded;
 		CHECK(Loaded.Load(World.Save()) && Loaded.Save() == World.Save());
 		for (int Hour = 0; Hour < 24 * 20; ++Hour) { World.AdvanceHour(); WorldEvent News; World.Direct(News); World.FillStreets(East, 60); }

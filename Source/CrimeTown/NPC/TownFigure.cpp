@@ -39,7 +39,7 @@ UTownFigure::UTownFigure()
 	for (FVector& Rest : Rests) { Rest = FVector::ZeroVector; }
 }
 
-void UTownFigure::Put(EPart Part, const FVector& Middle, const FVector& Size, const FLinearColor& Color)
+void UTownFigure::Put(EPart Part, const FVector& Middle, const FVector& Size, const FLinearColor& Color, float Lean)
 {
 	if (Parts.Num() < PartCount) { Parts.SetNum(PartCount); }
 	const bool bHidden = Size.IsNearlyZero();
@@ -49,20 +49,22 @@ void UTownFigure::Put(EPart Part, const FVector& Middle, const FVector& Size, co
 	{
 		Piece = NewObject<UStaticMeshComponent>(GetOwner());
 		Piece->SetupAttachment(this);
-		Piece->SetStaticMesh(Part == LeftLeg || Part == RightLeg || Part == Chest || Part == LeftArm || Part == RightArm || Part == Neck ? Rod : Ball);
+		Piece->SetStaticMesh(Part == Waist || Part == Neck ? Rod : Ball);
 		Piece->SetMaterial(0, Paint);
 		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Piece->SetCanEverAffectNavigation(false);
-		if (Part >= Neck && Part != Head) { Piece->SetCullDistance(Part >= LeftEye ? 2500.f : 9000.f); }
-		if (Part != Chest && Part != LeftLeg && Part != RightLeg && Part != Head) { Piece->SetCastShadow(false); }
+		// Small parts aren't worth drawing from far away.
+		if (Part >= LeftEye || Part == Nose) { Piece->SetCullDistance(2500.f); }
+		else if (Part >= LeftHand && Part != Head && Part != Hair) { Piece->SetCullDistance(9000.f); }
+		if (Part >= Nose || Part == Collar) { Piece->SetCastShadow(false); }
 		Piece->RegisterComponent();
 		Parts[Part] = Piece;
 	}
 	Piece->SetVisibility(!bHidden);
 	if (bHidden) { return; }
 	Rests[Part] = Middle;
-	Lengths[Part] = static_cast<float>(Size.Z);
-	Piece->SetRelativeLocationAndRotation(Middle, FRotator::ZeroRotator);
+	Leans[Part] = Lean;
+	Piece->SetRelativeLocationAndRotation(Middle, FRotator(0.0, 0.0, Lean));
 	Piece->SetRelativeScale3D(Size / 100.0); // the engine's shapes are a meter across
 	UMaterialInstanceDynamic* Coat = Cast<UMaterialInstanceDynamic>(Piece->GetMaterial(0));
 	if (!Coat) { Coat = Piece->CreateDynamicMaterialInstance(0); }
@@ -96,24 +98,40 @@ void UTownFigure::Show(const FTownLooks& InLooks)
 
 	// Everything hangs from the height, with the feet at the bottom of the capsule.
 	const double High = InLooks.Height, Floor = -High / 2.0, Scale = High / 177.0, Muscle = InLooks.Muscle, Fat = InLooks.Fat;
-	const double Wide = (InLooks.bWoman ? 0.92 : 1.0) * Scale * (35.0 + 0.15 * Muscle + 0.07 * Fat);
-	const double Deep = Scale * (17.0 + 0.05 * Muscle + 0.17 * Fat);
-	const double Waist = Scale * (27.0 + 0.05 * Muscle + 0.2 * Fat) * (InLooks.bWoman ? 0.97 : 1.0);
-	const double Leg = Scale * (11.5 + 0.04 * Muscle + 0.07 * Fat), Limb = Scale * (7.0 + 0.06 * Muscle + 0.03 * Fat);
+	const double Wide = (InLooks.bWoman ? 0.88 : 1.0) * Scale * (33.0 + 0.1 * Muscle + 0.05 * Fat); // across the chest
+	const double Deep = Scale * (18.0 + 0.06 * Muscle + 0.13 * Fat);
+	const double Middling = Scale * (24.0 + 0.04 * Muscle + 0.2 * Fat) * (InLooks.bWoman ? 0.93 : 1.0); // the waist
+	const double Seat = Scale * ((InLooks.bWoman ? 32.5 : 29.0) + 0.16 * Fat);
+	const double Leg = Scale * (13.2 + 0.035 * Muscle + 0.1 * Fat), Limb = Scale * (7.2 + 0.055 * Muscle + 0.045 * Fat) * (InLooks.bWoman ? 0.9 : 1.0);
 	const auto At = [Floor, High](double Part) { return Floor + High * Part; };
 	const auto Rise = [High](double From, double To) { return High * (To - From); };
+	const auto Over = [](const FVector& Spot, int32 Side) { return FVector(Spot.X, Spot.Y * Side, Spot.Z); };
+	const FLinearColor Sleeve = bSleeves ? Top : Skin, Leather = Tint(34, 28, 26);
+	Hip = FVector(0.0, Seat * 0.25, At(0.5));
+	Knee = FVector(0.5, Seat * 0.24, At(0.275));
+	Shoulder = FVector(-0.5, Wide / 2.0 + Limb * 0.28, At(0.785));
+	Elbow = FVector(-0.5, Shoulder.Y + Limb * 0.42, At(0.615));
+	const FVector Wrist(1.5, Elbow.Y + 0.6, At(0.475));
 	for (const int32 Side : {-1, 1})
 	{
-		Put(Side < 0 ? LeftLeg : RightLeg, FVector(0.0, Side * (Waist * 0.27), At(0.24)), FVector(Leg, Leg, Rise(0.0, 0.48)), Bottom);
-		Put(Side < 0 ? LeftArm : RightArm, FVector(0.0, Side * (Wide / 2.0 + Limb * 0.32), At(0.625)), FVector(Limb, Limb, Rise(0.435, 0.815)), bSleeves ? Top : Skin);
+		const bool bLeft = Side < 0;
+		Put(bLeft ? LeftThigh : RightThigh, Over((Hip + Knee) / 2.0, Side), FVector(Leg * 1.08, Leg, Rise(0.235, 0.555)), Bottom);
+		Put(bLeft ? LeftShin : RightShin, Over(FVector(-0.4, Knee.Y, At(0.165)), Side), FVector(Leg * 0.84, Leg * 0.78, Rise(0.0, 0.33)), Bottom);
+		Put(bLeft ? LeftShoe : RightShoe, Over(FVector(4.0 * Scale, Knee.Y + 0.6, Floor + 3.6 * Scale), Side), FVector(26.0, 9.6, 8.6) * Scale, Leather);
+		Put(bLeft ? LeftShoulder : RightShoulder, Over(FVector(Shoulder.X, Shoulder.Y - Limb * 0.1, Shoulder.Z - Limb * 0.1), Side), FVector(Limb * 1.36, Limb * 1.3, Limb * 1.7), Top);
+		Put(bLeft ? LeftUpper : RightUpper, Over((Shoulder + Elbow) / 2.0, Side), FVector(Limb * 1.16, Limb * 1.08, Rise(0.59, 0.83)), Top, Side * -5.f);
+		Put(bLeft ? LeftFore : RightFore, Over((Elbow + Wrist) / 2.0, Side), FVector(Limb * 0.94, Limb * 0.9, Rise(0.45, 0.65)), Sleeve, Side * -2.f);
+		Put(bLeft ? LeftHand : RightHand, Over(Wrist + FVector(0.8, 0.0, -5.4 * Scale), Side), FVector(8.2, 4.8, 15.5) * Scale, Skin);
 	}
-	Put(Hips, FVector(0.0, 0.0, At(0.485)), FVector(Deep * 1.02, Waist * (InLooks.bWoman ? 1.16 : 1.06), Rise(0.41, 0.56)), Bottom);
-	Put(Chest, FVector(0.0, 0.0, At(0.645)), FVector(Deep, (Wide + Waist) / 2.0, Rise(0.5, 0.79)), Top);
-	Put(Shoulders, FVector(0.0, 0.0, At(0.775)), FVector(Deep * 1.04, Wide * 1.08, Rise(0.71, 0.84)), Top);
-	Put(Belly, FVector(Deep * 0.22, 0.0, At(0.585)), Fat >= 48.0 ? FVector(Deep * 1.12, Waist * 1.12, Rise(0.48, 0.7)) : FVector::ZeroVector, Top);
+	Put(Hips, FVector(-0.6, 0.0, At(0.515)), FVector(Deep * 1.06, Seat, Rise(0.44, 0.6)), Bottom);
+	Put(Waist, FVector(0.0, 0.0, At(0.61)), FVector(Deep * 0.84, Middling, Rise(0.545, 0.675)), Top);
+	Put(Chest, FVector(0.0, 0.0, At(0.705)), FVector(Deep * 1.04, Wide * 1.04, Rise(0.555, 0.855)), Top);
+	Put(Collar, FVector(-1.0, 0.0, At(0.8)), FVector(Deep * 0.72, Wide * 1.06, Rise(0.755, 0.855)), Top);
+	Put(Belly, FVector(Deep * (0.0025 * Fat - 0.03), 0.0, At(0.6)), FVector(Deep * (0.82 + 0.004 * Fat), Middling * (0.98 + 0.0018 * Fat), Rise(0.49, 0.72)), Top);
 
 	const double Skull = 23.0 * FMath::Sqrt(Scale), Middle = High / 2.0 - Skull / 2.0; // short people don't have small heads
-	Put(Neck, FVector(-1.0, 0.0, At(0.85)), FVector(Limb * 1.15, Limb * 1.15, Rise(0.8, 0.9)), Skin);
+	Put(Neck, FVector(-1.0, 0.0, At(0.855)), FVector(Scale * (9.6 + 0.03 * Muscle + 0.02 * Fat), Scale * (9.2 + 0.03 * Muscle + 0.02 * Fat), Rise(0.81, 0.9)), Skin);
+	Put(Nose, FVector(1.0 + Skull * 0.42, 0.0, Middle - Skull * 0.05), FVector(Skull * 0.13, Skull * 0.1, Skull * 0.17), Skin);
 	Put(Head, FVector(1.0, 0.0, Middle), FVector(Skull * 0.86, Skull * (0.7 + 0.0012 * Fat), Skull), Skin);
 	for (const int32 Side : {-1, 1}) { Put(Side < 0 ? LeftEye : RightEye, FVector(1.0 + Skull * 0.39, Side * Skull * 0.15, Middle + Skull * 0.05), FVector(Skull * 0.09, Skull * 0.1, Skull * 0.1), Tint(24, 22, 22)); }
 	const FVector Bald = FVector::ZeroVector;
@@ -133,25 +151,37 @@ void UTownFigure::Show(const FTownLooks& InLooks)
 	const bool bBeard = Marked("a full beard"), bLip = Marked("a mustache");
 	Put(Face, FVector(1.0 + Skull * (bBeard ? 0.2 : 0.37), 0.0, Middle - Skull * (bBeard ? 0.3 : 0.17)), bBeard ? FVector(Skull * 0.56, Skull * 0.6, Skull * 0.44) : bLip ? FVector(Skull * 0.16, Skull * 0.36, Skull * 0.1) : Bald, Mane);
 	Put(Cap, FVector(1.6, 0.0, Middle + Skull * 0.29), bHat ? FVector(Skull * 1.08, Skull * 0.92, Skull * 0.5) : Bald, Hat);
+	Put(Brim, FVector(1.0 + Skull * 0.5, 0.0, Middle + Skull * 0.24), bHat ? FVector(Skull * 0.52, Skull * 0.68, Skull * 0.08) : Bald, Hat);
 }
 
-// Arms and legs hang from their top end.
-void UTownFigure::Swing(EPart Part, float Angle)
+void UTownFigure::Swing(EPart Part, const FVector& Joint, float Angle, const FVector& Bend, float Bent)
 {
 	if (!Parts.IsValidIndex(Part) || !Parts[Part]) { return; }
-	const FRotator Turn(Angle, 0.0, 0.0);
-	const FVector Half(0.0, 0.0, Lengths[Part] / 2.f);
-	Parts[Part]->SetRelativeLocationAndRotation(Rests[Part] + Half - Turn.RotateVector(Half), Turn);
+	FVector Spot = Rests[Part];
+	if (Bent != 0.f) { Spot = Bend + FRotator(Bent, 0.0, 0.0).RotateVector(Spot - Bend); }
+	Spot = Joint + FRotator(Angle, 0.0, 0.0).RotateVector(Spot - Joint);
+	Parts[Part]->SetRelativeLocationAndRotation(Spot, FRotator(Angle + Bent, 0.0, Leans[Part]));
 }
 
 void UTownFigure::Walk(float Speed, float DeltaSeconds)
 {
-	const float Wanted = Speed < 10.f ? 0.f : FMath::Clamp(Speed / 9.f, 12.f, 42.f);
+	const float Wanted = Speed < 10.f ? 0.f : FMath::Clamp(Speed / 9.f, 12.f, 38.f);
 	if (Wanted == 0.f && Swung == 0.f) { return; }
 	Swung = FMath::FInterpTo(Swung, Wanted, DeltaSeconds, 8.f);
 	if (Wanted == 0.f && Swung < 0.5f) { Swung = 0.f; }
 	Stride = FMath::Fmod(Stride + DeltaSeconds * (2.5f + Speed / 45.f), UE_TWO_PI);
-	const float Angle = Swung * FMath::Sin(Stride);
-	Swing(LeftLeg, Angle); Swing(RightLeg, -Angle);
-	Swing(LeftArm, -Angle * 0.8f); Swing(RightArm, Angle * 0.8f);
+	for (const int32 Side : {-1, 1})
+	{
+		const bool bLeft = Side < 0;
+		const FVector Mirror(1.0, Side, 1.0);
+		const float Phase = Stride + (bLeft ? 0.f : UE_PI), Angle = Swung * FMath::Sin(Phase), Reach = -Angle * 0.7f;
+		const float Kick = -Swung * 1.3f * FMath::Max(0.f, FMath::Cos(Phase)); // the knee folds while the leg comes forward
+		Swing(bLeft ? LeftThigh : RightThigh, Hip * Mirror, Angle);
+		Swing(bLeft ? LeftShin : RightShin, Hip * Mirror, Angle, Knee * Mirror, Kick);
+		Swing(bLeft ? LeftShoe : RightShoe, Hip * Mirror, Angle, Knee * Mirror, Kick);
+		Swing(bLeft ? LeftShoulder : RightShoulder, Shoulder * Mirror, Reach);
+		Swing(bLeft ? LeftUpper : RightUpper, Shoulder * Mirror, Reach);
+		Swing(bLeft ? LeftFore : RightFore, Shoulder * Mirror, Reach, Elbow * Mirror, Swung * 0.7f);
+		Swing(bLeft ? LeftHand : RightHand, Shoulder * Mirror, Reach, Elbow * Mirror, Swung * 0.7f);
+	}
 }

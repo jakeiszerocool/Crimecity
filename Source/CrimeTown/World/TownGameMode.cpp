@@ -182,12 +182,18 @@ void ATownGameMode::SpawnPeople(int32 Count)
 	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 	const FRotator Facing(0.0, Human->GetActorRotation().Yaw, 0.0);
 	const int32 People = FMath::Clamp(Count, 1, 40);
+	TArray<Town::PersonId> Fresh;
 	for (int32 Index = 0; Index < People; ++Index)
 	{
 		const double Row = Index / 8, Column = Index % 8 - (FMath::Min(People, 8) - 1) / 2.0;
-		Placed.Add(Sim.Arrive(Town::Role::Civilian), Human->GetActorLocation() + Facing.RotateVector(FVector(450.0 + 160.0 * Row, 110.0 * Column, 10.0)));
+		Fresh.Add(Sim.Arrive(Town::Role::Civilian));
+		Placed.Add(Fresh.Last(), Human->GetActorLocation() + Facing.RotateVector(FVector(450.0 + 160.0 * Row, 110.0 * Column, 10.0)));
 	}
 	SyncBodies();
+	for (const Town::PersonId Id : Fresh)
+	{
+		if (const TObjectPtr<ATownNpc>* Body = Bodies.Find(Id); Body && IsValid(*Body)) { (*Body)->SetActorRotation(FRotator(0.0, Facing.Yaw + 180.0, 0.0)); } // facing you
+	}
 }
 
 FVector ATownGameMode::SpotFor(const Town::Npc& Person, int32 Number, bool bDowntown) const
