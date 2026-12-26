@@ -41,7 +41,7 @@ int HoursToRefill(StashKind What)
 	default: return 24;
 	}
 }
-std::string Dollars(int Amount) { return "$" + std::to_string(Amount); }
+std::string InDollars(int Amount) { return "$" + std::to_string(Amount); }
 constexpr float FriendTrust = 40.f;
 }
 
@@ -139,13 +139,13 @@ std::string Sim::BagText(PersonId PlayerId) const
 		Worth += Held.second.Value;
 	}
 	if (Out[0] >= 'a' && Out[0] <= 'z') { Out[0] = static_cast<char>(Out[0] - 'a' + 'A'); }
-	return Out + (Worth > 0 ? "\nWorth about " + Dollars(Worth) + " new. A gangster, or a friend who doesn't ask, will buy it for less." : "");
+	return Out + (Worth > 0 ? "\nWorth about " + InDollars(Worth) + " new. A gangster, or a friend who doesn't ask, will buy it for less." : "");
 }
 
 std::string Sim::Receive(Player& Who, const Haul& Found)
 {
 	std::string Text;
-	if (Found.Cash > 0) { Who.Carried += Found.Cash; Text = Dollars(Found.Cash); }
+	if (Found.Cash > 0) { Who.Carried += Found.Cash; Text = InDollars(Found.Cash); }
 	bool bFull = false;
 	for (int Thing : Found.Things)
 	{
@@ -236,7 +236,7 @@ void Sim::LootChoices(const Player& Who, const Nearby& Here, std::vector<Choice>
 		int Worth = 0;
 		for (const auto& Held : Who.Bag) { Worth += Held.second.Value; }
 		const int Price = static_cast<int>(static_cast<float>(Worth) * BuyerRate(Who.Id, Here.Who));
-		if (Price > 0) { Offer(Act::SellThings, 0, "Sell what's in your bag (" + Dollars(Price) + ")"); }
+		if (Price > 0) { Offer(Act::SellThings, 0, "Sell what's in your bag (" + InDollars(Price) + ")"); }
 	}
 	for (const auto& Held : Who.Bag)
 	{
@@ -267,7 +267,7 @@ std::string Sim::DoLoot(Player& Who, const Nearby& Here, Act What, int Extra)
 		Commit(Deed::Kindness, Who.Id, Person, Place::City, {});
 		const int Reward = FindNpc(Person)->Personality.Honesty > 0.5f ? 5 + Held / 5 : 0;
 		Who.Carried += Reward;
-		return FindNpc(Person)->Name + " counts the money twice. It's all there." + (Reward > 0 ? " You get " + Dollars(Reward) + " for your trouble." : " You get a thank you.");
+		return FindNpc(Person)->Name + " counts the money twice. It's all there." + (Reward > 0 ? " You get " + InDollars(Reward) + " for your trouble." : " You get a thank you.");
 	}
 	case Act::PickPocket: BeginGame(Who, GameKind::Pocket, Here, 2); return std::string();
 	case Act::SellThings:
@@ -284,7 +284,7 @@ std::string Sim::DoLoot(Player& Who, const Nearby& Here, Act What, int Extra)
 		Who.Carried += Price;
 		Shift(*FindNpc(Here.Who), Who.Id, 2.f, 0.f, 1.f);
 		Practise(Who.Id, Skill::Streetwise, 4 + Worth / 100);
-		return NameOf(Here.Who) + " looks it all over and gives you " + Dollars(Price) + ".";
+		return NameOf(Here.Who) + " looks it all over and gives you " + InDollars(Price) + ".";
 	}
 	default:
 	{

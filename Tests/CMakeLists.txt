@@ -14,5 +14,7 @@ foreach(program core_tests talk)
     target_compile_options(${program} PRIVATE -Wall -Wextra -Wshadow -Werror -fno-exceptions)
   endif()
 endforeach()
+# Unreal compiles all these files as one, so two of them can't use the same helper name. This catches that without Unreal.
+set_target_properties(talk PROPERTIES UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
 enable_testing()
 add_test(NAME core_tests COMMAND core_tests)

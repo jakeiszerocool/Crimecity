@@ -33,9 +33,9 @@ std::string Price(int Cents)
 }
 std::string CallNumber(int Tenths) { return std::to_string(Tenths / 10) + "." + std::to_string(Tenths % 10); }
 
-struct Product { const char* Name; int Shelf; };
+struct Shelved { const char* Name; int Shelf; };
 const char* const Shelves[] = {"Drinks", "Canned food", "Snacks", "Cleaning"};
-const Product Products[] = {{"orange juice", 0}, {"root beer", 0}, {"bottled water", 0}, {"iced tea", 0}, {"canned peaches", 1}, {"baked beans", 1}, {"chicken soup", 1}, {"tuna", 1},
+const Shelved Products[] = {{"orange juice", 0}, {"root beer", 0}, {"bottled water", 0}, {"iced tea", 0}, {"canned peaches", 1}, {"baked beans", 1}, {"chicken soup", 1}, {"tuna", 1},
 	{"potato chips", 2}, {"beef jerky", 2}, {"trail mix", 2}, {"pretzels", 2}, {"dish soap", 3}, {"bleach", 3}, {"sponges", 3}, {"paper towels", 3}};
 const char* const Meals[] = {"No salt", "Soft food", "No sugar", "Regular", "No dairy"};
 
@@ -144,7 +144,7 @@ GameBoard BoardOf(const MiniGame& Game)
 		break;
 	case GameKind::Shelves:
 	{
-		const Product& Next = Products[Mixed(MiniGame{Game.Kind, Game.Seed}, 40, 16)[static_cast<size_t>(Game.Round % 16)]];
+		const Shelved& Next = Products[Mixed(MiniGame{Game.Kind, Game.Seed}, 40, 16)[static_cast<size_t>(Game.Round % 16)]];
 		Out.Title = "Stock the shelves";
 		Out.Prompt = std::string("Where does the ") + Next.Name + " go?";
 		for (const char* Name : Shelves) { Out.Options.push_back(Name); }
