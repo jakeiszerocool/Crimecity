@@ -31,7 +31,11 @@ std::string Price(int Cents)
 	const int Rest = Cents % 100;
 	return "$" + std::to_string(Cents / 100) + (Rest < 10 ? ".0" : ".") + std::to_string(Rest);
 }
-std::string CallNumber(int Tenths) { return std::to_string(Tenths / 10) + "." + std::to_string(Tenths % 10); }
+std::string CallNumber(int Tenths)
+{
+	const std::string Whole = std::to_string(Tenths / 10);
+	return std::string(Whole.size() < 3 ? 3 - Whole.size() : 0, '0') + Whole + "." + std::to_string(Tenths % 10); // libraries write 057.5
+}
 
 struct Shelved { const char* Name; int Shelf; };
 const char* const Shelves[] = {"Drinks", "Canned food", "Snacks", "Cleaning"};
@@ -146,7 +150,7 @@ GameBoard BoardOf(const MiniGame& Game)
 	{
 		const Shelved& Next = Products[Mixed(MiniGame{Game.Kind, Game.Seed}, 40, 16)[static_cast<size_t>(Game.Round % 16)]];
 		Out.Title = "Stock the shelves";
-		Out.Prompt = std::string("Where does the ") + Next.Name + " go?";
+		Out.Prompt = std::string("Next off the cart: ") + Next.Name + ". Which shelf?";
 		for (const char* Name : Shelves) { Out.Options.push_back(Name); }
 		Out.Answer = Next.Shelf;
 		break;

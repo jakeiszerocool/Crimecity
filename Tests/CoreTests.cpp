@@ -1131,6 +1131,10 @@ int main()
 		CHECK(T.World.PlaceName(T.Jake, Here).empty());
 		Here.Work = 1;
 		CHECK(T.World.PlaceName(T.Jake, Here) == "The library");
+		Here.Stash = 77;
+		Here.StashOf = StashKind::Car;
+		CHECK(T.World.PlaceName(T.Jake, Here) == "The library, a parked car");
+		Here.Stash = -1;
 		CHECK(Reads(T.World, T.Jake).find("Home: Living with your parents") != std::string::npos);
 	}
 	{ // Saving and loading brings back the exact same town, and the same future.

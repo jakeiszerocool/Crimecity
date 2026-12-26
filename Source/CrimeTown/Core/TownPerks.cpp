@@ -133,15 +133,18 @@ std::string Sim::PlaceName(PersonId PlayerId, const Nearby& Here) const
 	if (Human->Asleep > 0) { return "Asleep"; }
 	if (InCustody(PlayerId)) { return FindNpc(Human->Visitor) ? "Your cell door" : LockupOf(*Human) == Place::Prison ? "The prison" : "The county jail"; }
 	if (Human->Inside >= 0) { return "Inside the house"; }
-	if (Here.Court) { return "The courthouse"; }
-	if (Here.Spot >= 0 && Here.Spot < static_cast<int>(Spots().size())) { return Capital(Spots()[static_cast<size_t>(Here.Spot)].Name); }
-	if (Here.Work >= 0 && Here.Work < static_cast<int>(Workplaces().size())) { return Capital(Workplaces()[static_cast<size_t>(Here.Work)].Name); }
-	if (Here.House < 0 && Here.Stash >= 0 && !IsSearched(Here.StashOf, Here.Stash))
+	std::string Out;
+	if (Here.Court) { Out = "The courthouse"; }
+	else if (Here.Spot >= 0 && Here.Spot < static_cast<int>(Spots().size())) { Out = Capital(Spots()[static_cast<size_t>(Here.Spot)].Name); }
+	else if (Here.Work >= 0 && Here.Work < static_cast<int>(Workplaces().size())) { Out = Capital(Workplaces()[static_cast<size_t>(Here.Work)].Name); }
+	else if (Here.House >= 0) { Out = "Somebody's house"; }
+	if (Here.Stash >= 0 && Here.StashOf <= StashKind::Wallet && !IsSearched(Here.StashOf, Here.Stash))
 	{
-		static const char* const Names[] = {"A trash can", "A dumpster", "A mailbox", "A parked car", "A lost wallet"};
-		if (Here.StashOf <= StashKind::Wallet) { return Names[static_cast<int>(Here.StashOf)]; }
+		static const char* const Names[] = {"a trash can", "a dumpster", "a mailbox", "a parked car", "a lost wallet"};
+		const std::string Name = Names[static_cast<int>(Here.StashOf)];
+		return Out.empty() ? Capital(Name) : Out + ", " + Name;
 	}
-	return Here.House >= 0 ? "Somebody's house" : std::string();
+	return Out;
 }
 
 PersonCard Sim::CardOf(PersonId PlayerId, PersonId NpcId) const

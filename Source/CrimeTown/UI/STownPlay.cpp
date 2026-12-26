@@ -73,15 +73,15 @@ private:
 
 	void PaintLock(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where) const
 	{
-		const FVector2f Center(350.f + Shake * 8.f * FMath::Sin(Time * 60.f), 220.f);
-		Arc(Out, Layer, Where, Center, 190.f, -90.f, 90.f, Edge(), 3.f);
+		const FVector2f Center(350.f + Shake * 8.f * FMath::Sin(Time * 60.f), 188.f);
+		Arc(Out, Layer, Where, Center, 172.f, -90.f, 90.f, Edge(), 3.f);
 		Arc(Out, Layer, Where, Center, 74.f, 0.f, 360.f, Dim(), 6.f);
 		Arc(Out, Layer, Where, Center, 58.f, 0.f, 360.f, Edge(), 2.f);
 		// The cylinder turns as far as the pin lets it.
 		const float Turned = Give * 90.f;
 		Lines(Out, Layer + 1, Where, {Around(Center, 44.f, Turned), Around(Center, 44.f, Turned + 180.f)}, FMath::Lerp(White(), Bright(), Give), 11.f);
 		const float Angle = -90.f + 180.f * Dial;
-		Lines(Out, Layer + 2, Where, {Around(Center, 20.f, Angle), Around(Center, 196.f, Angle)}, Yellow(), 4.f);
+		Lines(Out, Layer + 2, Where, {Around(Center, 20.f, Angle), Around(Center, 180.f, Angle)}, Yellow(), 4.f);
 	}
 
 	void PaintSafe(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where) const
@@ -224,7 +224,7 @@ void STownPlay::Construct(const FArguments& InArgs)
 							[
 								SNew(STextBlock).Font(Font(EFace::Regular, 13)).ColorAndOpacity(FSlateColor(Dim()))
 								.Visibility_Lambda([this]() { return Board.Style == Town::GameStyle::Meter ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
-								.Text_Lambda([this]() { return FText::FromString(Board.Style == Town::GameStyle::Grid ? TEXT("Move") : TEXT("Turn, or use the mouse")); })
+								.Text_Lambda([this]() { return FText::FromString(Board.Style == Town::GameStyle::Grid ? TEXT("Move") : TEXT("or mouse")); })
 							]
 							+ SHorizontalBox::Slot().AutoWidth()
 							[
@@ -234,7 +234,7 @@ void STownPlay::Construct(const FArguments& InArgs)
 							[
 								SNew(STextBlock).Font(Font(EFace::Regular, 13)).ColorAndOpacity(FSlateColor(Dim()))
 								.Visibility_Lambda([this]() { return Board.Style == Town::GameStyle::Grid ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
-								.Text_Lambda([this]() { return FText::FromString(Board.Style == Town::GameStyle::Dial ? TEXT("Try it, or click") : TEXT("Now, or click")); })
+								.Text(FText::FromString(TEXT("or click")))
 							]
 						]
 						+ SHorizontalBox::Slot().FillWidth(1.f)
