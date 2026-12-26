@@ -87,6 +87,15 @@ UStaticMesh* FindKitMesh(const FString& Name)
 	return Asset ? Cast<UStaticMesh>(Asset->GetAsset()) : nullptr;
 }
 
+UMaterialInterface* FindKitMaterial(const FString& Name)
+{
+	KitAssets(); // makes sure the list is up to date
+	TArray<FAssetData> Found;
+	FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get().GetAssetsByPath(FName(TEXT("/Game/CityKit")), Found, true);
+	for (const FAssetData& Asset : Found) { if (Asset.AssetName == FName(*Name)) { return Cast<UMaterialInterface>(Asset.GetAsset()); } }
+	return nullptr;
+}
+
 namespace
 {
 struct FHousePlace

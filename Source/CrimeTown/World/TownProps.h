@@ -6,11 +6,13 @@
 class ATownPlayer;
 class UBoxComponent;
 
+class UMaterialInterface;
 class UStaticMesh;
 class UStaticMeshComponent;
 
 // Finds a mesh from the city kit by name. Null until the CityKit files in Art/Export have been imported into /Game/CityKit.
 UStaticMesh* FindKitMesh(const FString& Name);
+UMaterialInterface* FindKitMaterial(const FString& Name);
 
 // Everything the kit layout puts in town: mesh name and position.
 void ForEachKitPiece(TFunctionRef<void(const TCHAR* Mesh, const FVector& Where)> Visit);

@@ -3,8 +3,9 @@
 # Unreal draws with Mesa's software Vulkan driver, which has to be newer than the one Epic's image can install, so the
 # game runs in a second container that borrows Unreal from the first ("ue").
 UE=/home/ue4/UnrealEngine/Engine
-# Everything heavy is off, so the light is flatter than in the real game.
-LIGHT="r.DynamicGlobalIlluminationMethod=0,r.ReflectionMethod=0,r.Shadow.Virtual.Enable=0,r.Nanite=0,r.AntiAliasingMethod=1,r.VolumetricFog=0,r.PSOPrecaching=0"
+# Everything heavy is off, so the light is flatter than in the real game. The sky lights the town all at once instead of over many
+# frames, because this machine draws about one a second.
+LIGHT="r.DynamicGlobalIlluminationMethod=0,r.ReflectionMethod=0,r.Shadow.Virtual.Enable=0,r.Nanite=0,r.AntiAliasingMethod=1,r.VolumetricFog=0,r.PSOPrecaching=0,r.SkyLight.RealTimeReflectionCapture.TimeSlice=0"
 mkdir -p logs
 
 # Where the first container's files are on this machine depends on how Docker stores them. Only root can look.
