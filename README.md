@@ -19,6 +19,7 @@ The code still uses the working title `CrimeTown` for its files and folders.
 - **A skill tree:** every second skill level gives a point for one of 24 perks
 - **A map of the town** you can zoom, with waypoints that show on the compass
 - **Needs, moods and wants:** hunger, sleep, company, boredom, dirt, stress and cold, a mood with every reason listed, small wishes, one big dream, and fears you pick up on the way. Your parents give you two weeks
+- **A body that breaks and heals:** skin, muscle, bones and organs in twelve body parts. Bandage it, stitch it, splint it, or pay the hospital ([how it works](docs/BODY.md))
 - **15 jobs**, each with three hands-on steps that make something: castings, milk, boards, a closed case. What gets made moves prices around town
 - **College:** tuition, classes and exams to become a police officer, paramedic, firefighter or attorney
 - **Your own farm:** milk cows, raise steers or grow potatoes on rented land, before winter comes
@@ -29,7 +30,7 @@ The code still uses the working title `CrimeTown` for its files and folders.
 - **The law:** charges, bail, plea offers, jury trials, jail, prison and supervision, modeled on Wisconsin ([how it works](docs/LAW.md))
 - News that spreads only when someone who knows it meets someone else
 - **Things to find:** trash cans, dumpsters, mailboxes, parked cars, lost wallets and pockets, all where they stand in town. What you find goes in a bag with limited room. Eat it, use it, or sell it to somebody who buys that sort of thing
-- **Mini-games** for 67 tasks, from picking a lock to milking a cow. Skills make them easier, and you can always let your character's skill decide instead
+- **Mini-games** for 71 tasks, from picking a lock to milking a cow. Skills make them easier, and you can always let your character's skill decide instead
 - One store to rob, cops, arrests, and a way out that makes the loot yours
 - Conversations: type anything or pick a suggested line. People answer from what they saw, heard and feel, won't tell a stranger everything, and remember your name and what you told them. An AI can put it in better words, but none is needed
 - A simple rule-based game master: revenge, police crackdowns, job offers
@@ -52,10 +53,10 @@ Not built yet: interiors for shops and public buildings, bending ground (holes a
 | E | Face the person or place in front of you, and see what you can say and do there |
 | Q | Use the place when a person is standing in it |
 | F | Grab the cash |
-| Left click | Punch |
+| Left click | Punch whatever part you aim at |
 | Shift | Run |
 | Tab or Esc | Pause menu: how you feel and why, what you want, and your skills |
-| K, M, J | Skill tree, map (with rides), journal |
+| B, K, M, J | Your body and injuries, skill tree, map (with rides), journal |
 
 In the editor, Esc stops the game, so use Tab there.
 

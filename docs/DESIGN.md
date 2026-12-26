@@ -12,13 +12,13 @@ Single-player first, built as a one-person LAN match so co-op and 3v3 can come l
 4. **It stays.** The house you painted, the tree you cut, the hole you dug and the people who remember you are still there after a save.
 5. **That opens the next thing.** Tuition, a farm lease, a lot to build on, a customer who trusts you.
 
-Losing sets you back and never ends the game: starve and you lose what you carry, get arrested and the police keep what is in your pockets, miss five mortgage payments and the bank takes the house. The town goes on.
+Losing sets you back and never ends the game: starve or get beaten unconscious and you wake up in the hospital with empty pockets and a bill, get arrested and the police keep what is in your pockets, miss five mortgage payments and the bank takes the house. The town goes on.
 
 ## Needs, mood and wants
 
 The Sims and Project Zomboid do this best, in opposite ways. The Sims makes needs a rhythm and puts the fun in what a Sim *wants*. Zomboid shows how you feel in words that get stronger, and lets small problems feed each other. This takes both.
 
-**Feelings:** hunger, tiredness, loneliness, boredom, dirt, stress and cold. Each stays off the screen until it matters, then gets a word, and a stronger one as it grows: *Peckish, Hungry, Very hungry, Starving*. Only hunger and cold take your health.
+**Feelings:** hunger, tiredness, loneliness, boredom, dirt, stress and cold. Each stays off the screen until it matters, then gets a word, and a stronger one as it grows: *Peckish, Hungry, Very hungry, Starving*. Hunger and cold also wear your body down.
 
 **Mood** is one number from 0 to 100, and the pause menu lists every reason behind it with its size: *A good meal +6, Lost your job -15*. It has one effect: you learn at 70, 85, 100, 110 or 125% speed.
 
@@ -27,6 +27,16 @@ The Sims and Project Zomboid do this best, in opposite ways. The Sims makes need
 **Fears** come from things that happened to you, like a night on the street or a stay in jail. They pass if it doesn't happen again for a week.
 
 **Weather** runs on the game clock. A season lasts seven days, starting in summer. Winter without a coat kills in about 15 hours outdoors, and with one in about 44.
+
+## Your body
+
+Twelve body parts, each with skin, muscle and bone, and ten organs behind them. A hit goes in from the outside, and each layer takes its share before passing on the rest. So a punch to the thigh leaves a bruise, while the same punch to the ribs can break one and send it into a lung.
+
+**What hurts you:** fights, falls, dogs, hunger, cold, and careless work. Each injury takes away something you'd miss: a bad leg stops you from running, a bad hand makes mini-games harder, a hurt head slows your learning.
+
+**What helps:** bandages, soap, stitches, splints, pills, surgery, rest and food. Do it yourself as a mini-game, pay the hospital, or let it heal crooked. A broken arm takes about four days in a cast and nearly seven without. You can also help other people who are hurt, and they remember it.
+
+The **Body** page shows every part and what to do about it. On the street you only see what can't wait. Rules, numbers and sources are in [BODY.md](BODY.md).
 
 ## Making a living
 
@@ -117,7 +127,7 @@ Crime pays fast at first: the burglar made $5,500 in the first week. Then the co
 
 **Loot:** what's in a container comes from its number and the day, so walking away or loading a save doesn't change it. Trash refills after three days, cars after two, most others after one. After three empty ones in a row, the next has something. Prices depend on who you sell to.
 
-**Mini-games:** seven kinds of play stand in for 67 tasks, each with its own words, colors and picture. They are worked out from one number, so the host can check every move and the screen only draws. Skill makes them more forgiving, and nothing needs button mashing. At work they only add to the pay; failing a crime has the usual consequences.
+**Mini-games:** seven kinds of play stand in for 71 tasks, each with its own words, colors and picture. They are worked out from one number, so the host can check every move and the screen only draws. Skill makes them more forgiving, and nothing needs button mashing. At work they only add to the pay; failing a crime has the usual consequences.
 
 **Limits:** everyone who can be dated, hurt or taken is an adult. Children are kept in a separate list that no crime can reach. Intimate scenes happen off screen and both people have to want them. Drug work is weighing and bagging, with no recipes.
 
