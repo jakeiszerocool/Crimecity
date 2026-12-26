@@ -64,12 +64,13 @@ std::vector<int*> PlayerNumbers(Player& P)
 	std::vector<int*> Out = {&P.Carried, &P.Stashed, &P.JailHours, &P.Points, &P.Ready, &P.Woman, &P.Employer, &P.OnShift, &P.LastWorked,
 		&P.Stage, &P.NextCourt, &P.Bail, &P.OutOnBail, &P.BailPaid, &P.Lawyer, &P.Mistrials, &P.HeldHours, &P.OfferMonths, &P.OfferCrime,
 		&P.Warrant, &P.MissedCourt, &P.Convictions, &P.Felonies, &P.InPrison, &P.SupervisionWaiting, &P.SupervisedUntil, &P.Revoked, &P.LastFamilyTime,
-		&P.Hunger, &P.Tired, &P.Lonely, &P.Lives, &P.RentLate, &P.Asleep, &P.Harm, &P.Skipping, &P.LastDetail, &P.LastWorkOut, &P.Visitor,
+		&P.Hunger, &P.Tired, &P.Lonely, &P.Lives, &P.RentLate, &P.Asleep, &P.Rescued, &P.Skipping, &P.LastDetail, &P.LastWorkOut, &P.Visitor,
 		&P.Inside, &P.Invited, &P.BreakIn, &P.AlarmHour, &P.Taken, &P.Panel, &P.Dry, &P.LastTask,
 		&P.Rank, &P.Standing, &P.Step, &P.StepSum, &P.WeekBatches, &P.JobBatches,
 		&P.Bored, &P.Grime, &P.Stress, &P.Cold, &P.SickUntil, &P.Coat, &P.Outfit, &P.WarmUntil, &P.Sheltered, &P.WantDay, &P.Dropped, &P.EarnedToday, &P.LastMood,
 		&P.HomeHouse, &P.Furniture, &P.Groceries, &P.Bills, &P.BillsDue, &P.PowerOff, &P.Strikes, &P.LastFun,
-		&P.Degrees, &P.Studying, &P.TermsDone, &P.ClassesDone, &P.Grades, &P.LastClass, &P.Loan, &P.Logs, &P.Boards, &P.Earth, &P.SmallBags};
+		&P.Degrees, &P.Studying, &P.TermsDone, &P.ClassesDone, &P.Grades, &P.LastClass, &P.Loan, &P.Logs, &P.Boards, &P.Earth, &P.SmallBags,
+		&P.HospitalBill, &P.InHospital, &P.LastTherapy};
 	for (int& Value : P.Traits) { Out.push_back(&Value); }
 	for (int& Value : P.Practice) { Out.push_back(&Value); }
 	for (int& Value : P.Goods) { Out.push_back(&Value); }
@@ -196,7 +197,7 @@ int Sim::Commit(Deed What, PersonId Actor, PersonId Target, Place Where, const s
 	for (PersonId Id : Witnesses)
 	{
 		Npc* Witness = FindNpc(Id);
-		if (!Witness || !Witness->Alive || Id == Actor || Id == Target) { continue; }
+		if (!Witness || !Witness->Alive || Id == Actor || Id == Target || IsOut(Id)) { continue; }
 		const size_t Before = Witness->Memories.size();
 		Learn(*Witness, Seen);
 		if (Witness->Memories.size() != Before || Before == MaxMemories) { ++Fact.Witnesses; }
@@ -275,7 +276,7 @@ bool Sim::Gossip(PersonId Teller, PersonId Listener)
 {
 	const Npc* From = FindNpc(Teller);
 	Npc* To = FindNpc(Listener);
-	if (!From || !To || Teller == Listener || !From->Alive || !To->Alive || From->Where != To->Where) { return false; }
+	if (!From || !To || Teller == Listener || !From->Alive || !To->Alive || From->Where != To->Where || IsOut(Teller) || IsOut(Listener)) { return false; }
 
 	const Memory* Best = nullptr;
 	for (const Memory& Story : From->Memories)
@@ -330,7 +331,7 @@ Reaction Sim::ReactTo(PersonId NpcId, PersonId About) const
 		}
 	}
 	const Opinion View = OpinionOf(NpcId, About);
-	if (View.Trust <= -50.f && Person->Personality.Bravery > 0.6f && Person->Personality.Temper > 0.5f) { return Reaction::Fight; }
+	if (View.Trust <= -50.f && Person->Personality.Bravery > 0.6f && Person->Personality.Temper > 0.5f) { return HealthOf(NpcId) > 40 ? Reaction::Fight : Reaction::Flee; } // nobody keeps swinging when they're that badly hurt
 	const Player* Collector = FindPlayer(About);
 	if (Collector && Collector->Rackets.count(NpcId)) { return Reaction::Refuse; } // running wouldn't help
 	if (View.Fear >= 30.f) { return Reaction::Flee; }
@@ -397,6 +398,7 @@ void Sim::AdvanceHour()
 		}
 	}
 	UpdateLoot();
+	UpdatePatients();
 	UpdateReports(); // before the players, so a call brings the police this hour
 	for (Player& Human : Humans)
 	{
@@ -410,6 +412,7 @@ void Sim::AdvanceHour()
 		UpdateFarms(Human);
 		UpdateRackets(Human);
 		UpdateEstates(Human);
+		UpdateBody(Human);
 		UpdateMood(Human); // last, so it sees everything that happened this hour
 	}
 	UpdateLand();
@@ -553,6 +556,7 @@ std::string Sim::Save() const
 		Out += "\n";
 		for (const auto& Known : P.Secrets) { Out += "SECRET\t" + Num(Known.first) + "\t" + Num(Known.second ? 1 : 0) + "\n"; }
 		for (const Charge& C : P.Charges) { Out += "CHARGE\t" + Num(C.EventId) + "\t" + Num(static_cast<int>(C.What)) + "\n"; }
+		if (IsHurt(P.Flesh)) { Out += PackAll("BODY", BodyNumbers(P.Flesh)); }
 		for (int Learned : P.Perks) { Out += "PERK\t" + Num(Learned) + "\n"; }
 		for (const auto& Held : P.Bag) { Out += "BAG\t" + Num(Held.first) + "\t" + Num(Held.second.Count) + "\t" + Num(Held.second.Value) + "\n"; }
 		for (const auto& Held : P.Locker) { Out += "LOCKER\t" + Num(Held.first) + "\t" + Num(Held.second.Count) + "\t" + Num(Held.second.Value) + "\n"; }
@@ -588,6 +592,11 @@ std::string Sim::Save() const
 		Out += "STORY\t" + Clean(N.Backstory) + "\t" + Clean(N.Secret) + "\t" + Num(N.SecretWorth) + "\t" + Clean(N.Voice) + "\t" + Clean(N.GoalNews) + "\t" + Clean(N.NextGoal)
 			+ "\t" + Num(static_cast<int>(N.NextJob)) + "\t" + Num(N.GoalDone ? 1 : 0) + "\t" + Num(N.CrewOf) + "\t" + Num(N.Age) + "\t" + Num(N.Woman ? 1 : 0) + "\n";
 		Out += "STREET\t" + Num(N.House) + "\t" + Num(N.Sells) + "\t" + Num(N.Uses) + "\t" + Num(N.LastBought) + "\t" + Num(N.HeldBy) + "\t" + Num(N.HeldSince) + "\t" + Num(N.RansomDue) + "\t" + Num(N.AwakeUntil) + "\t" + Num(N.Reporting) + "\n";
+		if (IsHurt(N.Flesh))
+		{
+			Body Hurt = N.Flesh; // a copy, because BodyNumbers hands out writable pointers
+			Out += PackAll("PATIENT", BodyNumbers(Hurt)) + "HURTBY\t" + Num(N.HurtBy) + "\t" + Num(N.HurtHour) + "\n";
+		}
 		for (PersonId Id : N.Tips) { Out += "TIP\t" + Num(Id) + "\n"; }
 		for (const auto& Line : N.Lines) { Out += "LINE\t" + Num(static_cast<int>(Line.first)) + "\t" + Clean(Line.second) + "\n"; }
 		for (const Gig& J : N.Work) { Out += "WORK\t" + PackGig(J) + "\n"; }
@@ -663,6 +672,16 @@ bool Sim::Load(const std::string& Text)
 			C.EventId = Int(F[1]); C.What = static_cast<Crime>(Int(F[2]));
 			Fresh.Humans.back().Charges.push_back(C);
 		}
+		else if ((Kind == "BODY" && !Fresh.Humans.empty()) || (Kind == "PATIENT" && !Fresh.People.empty()))
+		{
+			Body Read;
+			const std::vector<int*> Numbers = BodyNumbers(Read);
+			if (F.size() != 1 + Numbers.size()) { return false; }
+			for (size_t Index = 0; Index < Numbers.size(); ++Index) { *Numbers[Index] = Int(F[1 + Index]); if (*Numbers[Index] < 0) { return false; } }
+			for (const PartState& Next : Read.Parts) { if (!InRange(Next.Last, static_cast<int>(HitKind::Count))) { return false; } }
+			(Kind == "BODY" ? Fresh.Humans.back().Flesh : Fresh.People.back().Flesh) = Read;
+		}
+		else if (Kind == "HURTBY" && F.size() == 3 && !Fresh.People.empty()) { Fresh.People.back().HurtBy = Int(F[1]); Fresh.People.back().HurtHour = Int(F[2]); }
 		else if (Kind == "PERK" && F.size() == 2 && !Fresh.Humans.empty())
 		{
 			if (!InRange(Int(F[1]), static_cast<int>(Perk::Count))) { return false; }

@@ -45,6 +45,7 @@ bool Sim::IsTaken(int House, int Item) const
 bool Sim::IsSleeping(PersonId NpcId) const
 {
 	const int HourOfDay = Clock % 24;
+	if (IsOut(NpcId)) { return true; } // knocked out is asleep, as far as anybody else can tell
 	return IsHome(NpcId) && (HourOfDay >= 23 || HourOfDay < 6) && Clock >= FindNpc(NpcId)->AwakeUntil;
 }
 
@@ -129,7 +130,8 @@ std::string Sim::BreakIn(Player& Who, const Nearby& Here, bool bByForce)
 		{
 			FindNpc(Id)->AwakeUntil = Clock + 4;
 			const Npc& Resident = *FindNpc(Id);
-			if (Resident.Personality.Bravery > 0.7f && !Has(Who.Id, Perk::DontTryIt) && Roll() < 0.6f) { Who.Harm += 25; Scare(Who, Dread::Violence); Text += Resident.Name + " fights back. "; }
+			if (Resident.Personality.Bravery > 0.7f && !Has(Who.Id, Perk::DontTryIt) && Roll() < 0.6f) { Text += Resident.Name + " fights back. "; for (int Blow = 0; Blow < 2; ++Blow) { Attacked(Who.Id, Id); } }
+			if (Who.Rescued) { return Text; } // and wins
 			Commit(Deed::Threat, Who.Id, Id, Place::City, {});
 		}
 		std::vector<PersonId> Seen = Here.Witnesses;
@@ -146,6 +148,18 @@ std::string Sim::BreakIn(Player& Who, const Nearby& Here, bool bByForce)
 		// A dog wakes the house. Noise does too, unless you have a light touch.
 		const float Wakes = ((Facts.Dog && !Has(Who.Id, Perk::Ghost) ? 0.45f : 0.1f) - 0.02f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking))) * (Has(Who.Id, Perk::LightFeet) ? 0.5f : 1.f);
 		for (PersonId Id : Residents) { if (IsSleeping(Id) && Roll() < Wakes) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += "Somebody stirs. "; } }
+	}
+	if (Facts.Dog && !Has(Who.Id, Perk::Ghost) && Roll() < (bByForce ? 0.35f : 0.15f))
+	{
+		Hit Teeth;
+		Teeth.Where = Roll() < 0.5f ? BodyPart::RightLeg : BodyPart::RightHand;
+		Teeth.Kind = HitKind::Bite;
+		Teeth.Force = 22.f + 14.f * Roll();
+		Teeth.Dirt = 65;
+		Text += std::string("The dog gets you in the ") + ToText(Teeth.Where) + ". ";
+		Injure(Who.Id, Teeth);
+		PickUp(Who);
+		if (Who.Rescued) { return Text; }
 	}
 	// Anyone can try the panel by the door. Somebody who knows alarms is done with it before it makes a sound.
 	const bool bBeatsAlarm = !bByForce && Has(Who.Id, Perk::LocksAndWires);

@@ -90,7 +90,6 @@ public:
 
 	// Needs, mood and home. See TownMood.cpp and TownHome.cpp.
 	bool IsAsleep(PersonId PlayerId) const;
-	int TakeHarm(PersonId PlayerId); // injuries since the last call
 	int MoodOf(PersonId PlayerId) const;            // 0..100
 	MoodBand BandOf(PersonId PlayerId) const;       // good moods learn faster
 	std::vector<MoodPart> MoodParts(PersonId PlayerId) const; // why
@@ -98,6 +97,21 @@ public:
 	int ComfortOf(PersonId PlayerId) const;         // 0..100, of the place you live
 	int HomeNumber(PersonId PlayerId) const;        // the inside of where you live: a house number, or HomeInside()
 	void NoteRoof(PersonId PlayerId, bool bUnder);  // the game world tells whether you're out in the weather
+
+	// Injuries, for players and townspeople alike. See TownBody.h for the body and TownClinic.cpp for what people do about it.
+	const Body* BodyOf(PersonId Id) const;
+	HitReport Injure(PersonId Id, const Hit& What);
+	HitReport Punch(PersonId PlayerId, PersonId NpcId, BodyPart Where, const std::vector<PersonId>& Witnesses); // and what the town makes of it
+	HitReport Attacked(PersonId PlayerId, PersonId NpcId);  // a townsperson hits a player
+	void Fell(PersonId PlayerId, float Meters);
+	int HealthOf(PersonId Id) const;                        // 0..MaxHealth. 0 is out cold or dead
+	float Grit(PersonId Id) const;                          // 1 is ordinary
+	bool IsOut(PersonId Id) const;                          // knocked out
+	bool TakeRescue(PersonId PlayerId);                     // true once after an ambulance ride
+	std::vector<InjuryCard> InjuriesOf(PersonId Id) const;  // every part, hurt or not, in the order of BodyPart
+	std::vector<BodyAlarm> AlarmsOf(PersonId PlayerId) const;
+	std::string ConditionOf(PersonId PlayerId) const;       // blood, pain, medicine and what it all does to you
+	int CareCost(const Body& Of, std::string* What = nullptr) const; // at the hospital, surgery apart
 
 	// The town makes things. How well each workplace is doing, 0..100, moves prices and more.
 	int SupplyOf(int Work) const;
@@ -214,6 +228,18 @@ private:
 	void Cooked(Player& Who, float Quality);
 	void Trained(Player& Who, float Quality);
 	std::string FixedJunk(Player& Who, float Quality);
+
+	// Injuries and treatment. TownClinic.cpp
+	void CareChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const;
+	std::string DoCare(Player& Who, const Nearby& Here, Act What, int Extra);
+	std::string Treated(Player& Who, Task What, int Part, float Quality);
+	std::string FirstAided(Player& Who, PersonId NpcId, float Quality);
+	std::string Mishap(Player& Who, Task What, float Quality); // sloppy work can hurt you
+	int MedicSkill(const Player& Who) const;
+	bool UseUp(Player& Who, int Thing);
+	void PickUp(Player& Who);            // somebody who collapsed wakes up in the hospital
+	void UpdateBody(Player& Who);
+	void UpdatePatients();
 
 	// College. TownSchool.cpp
 	void SchoolChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const;

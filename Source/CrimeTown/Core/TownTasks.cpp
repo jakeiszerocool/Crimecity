@@ -229,7 +229,7 @@ void Deal(GameBoard& Out, const MiniGame& Game)
 	case Task::AnswerCalls: AskQuiz(Out, Game, Calls); break;
 	case Task::TakeStatement: AskQuiz(Out, Game, Statements); break;
 	case Task::WriteReport: AskQuiz(Out, Game, PoliceRules); break;
-	case Task::SizeUpScene: AskQuiz(Out, Game, Medicine); break;
+	case Task::SizeUpScene: case Task::FirstAid: AskQuiz(Out, Game, Medicine); break;
 	case Task::GearUp: AskQuiz(Out, Game, FireRules); break;
 	case Task::FindLaw: AskQuiz(Out, Game, LawRules); break;
 	case Task::CrossExamine: AskQuiz(Out, Game, Crossing); break;
@@ -363,7 +363,11 @@ const TaskFacts& FactsOf(Task What)
 		{"Raise the frame", GameKind::Swing, TaskSort::Home, 5, "Nail it when the wall stands straight.", "Go while the mark is in the green."},
 		{"Shingle the roof", GameKind::Floor, TaskSort::Home, 1, "Cover every open patch before the rain comes.", ""},
 		{"Class", GameKind::Cards, TaskSort::School, 4, "", "The exam asks the same kind of questions."},
-		{"Exam", GameKind::Cards, TaskSort::School, 5, "", "You need three out of five."}};
+		{"Exam", GameKind::Cards, TaskSort::School, 5, "", "You need three out of five."},
+		{"Stitch it up", GameKind::Swing, TaskSort::Home, 5, "Push the needle through between breaths.", "Go while the mark is in the green. Neat stitches leave less of a scar."},
+		{"Set the bone", GameKind::Lock, TaskSort::Home, 2, "Pull, and feel for where the ends meet.", "The more it gives, the straighter it is. Crooked bones heal crooked."},
+		{"Get the bullet out", GameKind::Safe, TaskSort::Home, 2, "Go in slowly and feel for metal.", "Close the tweezers where you feel it click."},
+		{"First aid", GameKind::Cards, TaskSort::Home, 3, "", "A paramedic would know this."}};
 	static_assert(sizeof(List) / sizeof(List[0]) == static_cast<size_t>(Task::Count), "one row for every task");
 	return List[static_cast<int>(What)];
 }

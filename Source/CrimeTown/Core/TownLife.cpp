@@ -314,6 +314,7 @@ std::vector<Choice> Sim::Choices(PersonId PlayerId, const Nearby& Here) const
 	InsideHouseChoices(*Human, Here, Out);
 	StreetChoices(*Human, Here, Out);
 	CareerChoices(*Human, Here, Out);
+	CareChoices(*Human, Here, Out);
 	NeedChoices(*Human, Here, Out);
 	WorkChoices(*Human, Here, Out);
 	SchoolChoices(*Human, Here, Out);
@@ -348,9 +349,12 @@ std::string Sim::Do(PersonId PlayerId, const Nearby& Here, Act What, int Extra)
 	case Act::FamilyTime: case Act::Adopt: return DoFamily(Human, What);
 	case Act::Apply: case Act::StartShift: case Act::EndShift: case Act::Quit: case Act::WorkTask: case Act::LoseEvidence: return DoWork(Human, Here, What, Extra);
 	case Act::Eat: case Act::Sleep: case Act::SleepRough: case Act::WakeUp: case Act::Rent: case Act::HideGoods: case Act::TakeGoods:
-	case Act::Buy: case Act::Ride: case Act::HaveFun: case Act::Wash: case Act::Cook: case Act::WatchTv: case Act::ReadBook: case Act::LiftWeights: case Act::PayBills: case Act::Deposit: case Act::SeeDoctor: case Act::BurnLogs:
+	case Act::Buy: case Act::Ride: case Act::HaveFun: case Act::Wash: case Act::Cook: case Act::WatchTv: case Act::ReadBook: case Act::LiftWeights: case Act::PayBills: case Act::Deposit: case Act::BurnLogs:
 	case Act::StoreThings: case Act::FetchThings: case Act::FixJunk:
 		return DoNeed(Human, Here, What, Extra);
+	case Act::Bandage: case Act::CleanWound: case Act::StitchWound: case Act::TakeOutBullet: case Act::SplintBone: case Act::TakePills:
+	case Act::HelpHurt: case Act::SeeDoctor: case Act::Surgery: case Act::HospitalBed: case Act::Therapy: case Act::PayHospital:
+		return DoCare(Human, Here, What, Extra);
 	case Act::DropWant:
 		++Human.Dropped;
 		if (Extra == 0) { PickDream(Human); } else { Human.Wants[Extra] = Want(); }

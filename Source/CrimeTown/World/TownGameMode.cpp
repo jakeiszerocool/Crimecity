@@ -242,7 +242,7 @@ void ATownGameMode::SyncPeople()
 		}
 		else if (Sim.IsHome(Person.Id)) { Room = Person.House; }
 		const bool bIndoors = Room != -1 && Interiors.Contains(Room);
-		const bool bSleeping = Sim.IsSleeping(Person.Id);
+		const bool bSleeping = Sim.IsSleeping(Person.Id) && !Sim.IsOut(Person.Id); // knocked out people stay where they fell
 		const uint8 Wanted = static_cast<uint8>(bIndoors ? (bSleeping ? 101 : 100) : static_cast<int32>(Person.Where));
 		const bool bHere = bIndoors || (Person.HeldBy == Town::Nobody && Person.Where != Town::Place::Home && Person.Where != Town::Place::SalesCenter && !Sim.IsHome(Person.Id));
 		const uint8* PutIn = BodyPlaces.Find(Person.Id);

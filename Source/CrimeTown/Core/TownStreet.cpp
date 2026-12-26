@@ -163,7 +163,7 @@ void Sim::StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choic
 		}
 	}
 	if (Person && Person->Alive && Person->HeldBy == Nobody && Person->Job != Role::Cop && Person->Where == Place::City) { Offer(Act::Kidnap, 0, "Kidnap them"); }
-	if (bSleeping) { Offer(Act::WakeThem, 0, "Wake them up"); }
+	if (bSleeping && !IsOut(Person->Id)) { Offer(Act::WakeThem, 0, "Wake them up"); }
 	if (Here.House >= 0 && Who.Inside == -1)
 	{
 		const bool bStanding = Here.House < FirstLot || Here.House % 10 > 0;

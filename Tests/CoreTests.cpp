@@ -1,8 +1,10 @@
 // Tests for the NPC brain. No Unreal needed: see README.
 #include "StarterTown.h"
+#include "TownDice.h"
 #include "TownTalk.h"
 #include <algorithm>
 #include <cstdio>
+#include <set>
 
 using namespace Town;
 static int Failures = 0;
@@ -54,14 +56,14 @@ struct Setup
 	std::string DoAndPlay(const Nearby& Here, Act What, int Extra = 0, bool bWell = true) { const std::string Text = Go(Here, What, Extra); return World.GameOf(Jake) ? Play(Here, bWell) : Text; }
 	Player& Me() { return *World.FindPlayer(Jake); }
 	// Lets time pass for somebody who looks after themselves, so a test can be about one thing.
-	void Wait(int Hours)
+	void Wait(int Hours, bool bHeal = true)
 	{
 		for (int Hour = 0; Hour < Hours; ++Hour)
 		{
 			World.AdvanceHour();
 			Player& P = Me();
 			P.Hunger = P.Tired = P.Lonely = P.Bored = P.Grime = P.Cold = P.Stress = P.Asleep = P.SickUntil = 0;
-			World.TakeHarm(Jake);
+			if (bHeal) { P.Flesh = Body(); }
 		}
 	}
 	bool Can(const Nearby& Here, Act What) const
@@ -623,7 +625,7 @@ int main()
 		CHECK(!T.World.IsAsleep(T.Jake) && T.World.FindPlayer(T.Jake)->Tired < 20);
 		for (int Hour = 0; Hour < 24 * 3; ++Hour) { T.World.AdvanceHour(); }
 		T.World.StepOutside(T.Jake);
-		CHECK(T.World.TakeHarm(T.Jake) > 0 && T.World.TakeHarm(T.Jake) == 0); // starving
+		CHECK(T.Me().Flesh.Weak > 0 || T.Me().HospitalBill > 0); // starving
 		for (int Hour = 0; Hour < 24 * 30; ++Hour) { T.World.AdvanceHour(); }
 		CHECK(T.World.FindPlayer(T.Jake)->Lives == static_cast<int>(Home::Street));
 		Nearby Flat; Flat.Spot = 2;
@@ -842,7 +844,7 @@ int main()
 		CHECK(BuildNpcPrompt(T.World, T.Dee, T.Jake).find("married") != std::string::npos);
 		for (int Hour = 0; Hour < 24 * 30 && T.World.FindPlayer(T.Jake)->Babies.empty(); ++Hour) { T.World.AdvanceHour(); T.World.Do(T.Jake, Dee, Act::TryForBaby, 0); }
 		CHECK(T.World.FindPlayer(T.Jake)->Babies.size() == 1);
-		for (int Hour = 0; Hour < 9 * 24; ++Hour) { T.World.AdvanceHour(); }
+		T.Wait(9 * 24);
 		CHECK(T.World.FindPlayer(T.Jake)->Children.size() == 1 && T.World.FindPlayer(T.Jake)->Babies.empty());
 		Nearby House;
 		CHECK(T.Can(House, Act::FamilyTime));
@@ -1477,6 +1479,282 @@ int main()
 		Nearby Cell;
 		CHECK(!T.Can(Cell, Act::HireLawyer) && T.Can(Cell, Act::PostBail));
 	}
+	{ // A hit goes in from the outside: skin, muscle, bone, and then whatever is behind it.
+		const auto HitOn = [](BodyPart Where, HitKind Kind, float Force, unsigned Dice = 1) { Hit Out; Out.Where = Where; Out.Kind = Kind; Out.Force = Force; Body Fresh; return HurtBody(Fresh, Out, 1.f, 0, Dice); };
+		const HitReport Tap = HitOn(BodyPart::Belly, HitKind::Blunt, 15.f), Arm = HitOn(BodyPart::LeftArm, HitKind::Blunt, 70.f), Rib = HitOn(BodyPart::Chest, HitKind::Blunt, 70.f);
+		CHECK(Tap.Muscle > 0 && Tap.Skin == 0 && Tap.Bone == 0 && Tap.Inner == 0 && Tap.Text.empty()); // muscle takes all of a weak one
+		CHECK(Arm.bBroke && Arm.Bone >= Broken && Arm.Inner == 0 && Has(Arm.Text, "left arm"));
+		CHECK(Rib.bBroke && Rib.Inner > 0 && Has(Rib.Text, "ribs")); // and it doesn't stop at the ribs
+		CHECK(HitOn(BodyPart::Belly, HitKind::Blunt, 60.f).Inner > HitOn(BodyPart::Chest, HitKind::Blunt, 40.f).Inner); // nothing in front of the liver
+		CHECK(HitOn(BodyPart::LeftLeg, HitKind::Blunt, 40.f).Bone < HitOn(BodyPart::LeftHand, HitKind::Blunt, 40.f).Bone); // thick bone, thin bone
+		CHECK(HitOn(BodyPart::Head, HitKind::Blunt, 70.f).Reached == Organ::Brain);
+		int Lungs = 0, Exits = 0, Bones = 0, Organs = 0;
+		for (unsigned Dice = 0; Dice < 400; ++Dice)
+		{
+			const HitReport Ribs = HitOn(BodyPart::Chest, HitKind::Blunt, 62.f, Dice), Shot = HitOn(BodyPart::LeftLeg, HitKind::Bullet, 110.f, Dice), Knife = HitOn(BodyPart::Belly, HitKind::Stab, 45.f, Dice);
+			Lungs += Ribs.bBroke && Ribs.Inner >= 1500; Exits += !Shot.bLodged; Bones += Shot.bBroke; Organs += Knife.Inner >= 1000;
+			CHECK(!Shot.bDead && Shot.Inner == 0 && Shot.Skin > 0 && (Shot.bLodged || !Shot.bBroke));
+		}
+		CHECK(Lungs > 120 && Lungs < 280 && Exits > 180 && Exits < 340 && Bones > 80 && Bones < 220 && Organs > 380);
+
+		// Which part it is comes from where you aim. Every part can be aimed at.
+		CHECK(PartAt(0.95f, 0.f) == BodyPart::Head && PartAt(0.85f, 0.f) == BodyPart::Neck && PartAt(0.75f, 0.1f) == BodyPart::Chest && PartAt(0.55f, 0.f) == BodyPart::Belly && PartAt(0.7f, -0.9f) == BodyPart::LeftArm && PartAt(0.45f, 0.9f) == BodyPart::RightHand);
+		CHECK(PartAt(0.3f, -0.2f) == BodyPart::LeftLeg && PartAt(0.02f, 0.2f) == BodyPart::RightFoot);
+		std::set<BodyPart> Seen;
+		for (int Roll = 0; Roll < 1000; ++Roll) { Seen.insert(PartByChance(static_cast<float>(Roll) / 1000.f)); }
+		CHECK(Seen.size() == static_cast<size_t>(PartCount) && PartByChance(1.f) == BodyPart::Chest);
+
+		// Tougher people take more of the same. A few good hits put an ordinary one down, but killing takes a lot more.
+		const auto Fight = [](float Force, float Grit, int Aim, int& Dead)
+		{
+			int Total = 0;
+			Dead = 0;
+			for (int Round = 0; Round < 100; ++Round)
+			{
+				Body Of;
+				int Down = 0;
+				for (int Blow = 1; Blow <= 300 && !IsDead(Of); ++Blow)
+				{
+					Hit Next;
+					Next.Where = Aim >= 0 ? static_cast<BodyPart>(Aim) : PartByChance(static_cast<float>(Luck::Scramble(Blow, Round, 5) % 1000u) / 1000.f);
+					Next.Force = Force;
+					const HitReport Out = HurtBody(Of, Next, Grit, 0, Luck::Scramble(Blow, Round, 7));
+					if (Down == 0 && (Out.bOut || Out.bDead)) { Down = Blow; }
+					Dead = std::max(Dead, IsDead(Of) ? 0 : Blow);
+				}
+				Total += Down;
+			}
+			return static_cast<float>(Total) / 100.f;
+		};
+		int Kills = 0, Ignored = 0;
+		const float Anywhere = Fight(25.f, 1.f, -1, Kills), Head = Fight(25.f, 1.f, 0, Ignored), Leg = Fight(25.f, 1.f, static_cast<int>(BodyPart::LeftLeg), Ignored), Tough = Fight(25.f, 2.f, -1, Ignored), Strong = Fight(45.f, 1.f, -1, Ignored);
+		std::printf("punches to knock somebody out: %.1f anywhere, %.1f to the head, %.1f to one leg, %.1f if they're tough, %.1f if you're strong. To kill: over %d\n", Anywhere, Head, Leg, Tough, Strong, Kills / 2);
+		CHECK(Anywhere > 5.f && Anywhere < 12.f && Head < 5.5f && Leg > 12.f && Tough > 1.2f * Anywhere && Strong < 0.7f * Anywhere && Kills > 40);
+	}
+	{ // Healing takes the time the injury needs, and treatment is what decides how it ends.
+		const auto Days = [](Body Of, float Rate, bool& bDied, Body* After = nullptr)
+		{
+			std::vector<std::string> News;
+			int Hour = 0;
+			const auto Done = [&Of]() { for (const PartState& Next : Of.Parts) { if (Next.Skin || Next.Bone || Next.Burn || Next.Germs) { return false; } } return Of.Inside == 0; };
+			for (; Hour < 24 * 60 && !Done() && !IsDead(Of); ++Hour) { Upkeep How; How.Rate = Rate; How.Hour = Hour; HealBody(Of, How, News); }
+			bDied = IsDead(Of);
+			if (After) { *After = Of; }
+			return static_cast<float>(Hour) / 24.f;
+		};
+		bool bDied = false;
+		Body Arm, After;
+		Arm.At(BodyPart::LeftArm).Bone = 5500;
+		CHECK(Handiness(Arm) < 0.7f && Walking(Arm) == 1.f && NeedsSplint(Arm.At(BodyPart::LeftArm), BodyPart::LeftArm));
+		const float Alone = Days(Arm, 1.f, bDied, &After);
+		CHECK(!bDied && StiffnessOf(After) > 500 && Handiness(After) < 0.99f); // it grew back crooked
+		Body Splinted = Arm, Cast = Arm;
+		SplintBone(Splinted.At(BodyPart::LeftArm), 0.9f);
+		TreatAll(Cast, 0);
+		const float Held = Days(Splinted, 1.f, bDied, &After), Set = Days(Cast, 1.f, bDied), InBed = Days(Cast, 3.f, bDied);
+		CHECK(StiffnessOf(After) == 0 && Handiness(After) == 1.f && Held < Alone && Set < Held && InBed < 0.4f * Set);
+		CHECK(PainOf(Cast, 100) < PainOf(Arm, 100) && Handiness(Cast) > Handiness(Arm));
+		std::printf("broken arm: %.1f days left alone, %.1f splinted, %.1f in a cast, %.1f in a hospital bed\n", Alone, Held, Set, InBed);
+
+		Body Cut;
+		PartState& Wound = Cut.At(BodyPart::RightLeg);
+		Wound.Skin = 4000; Wound.Bleeding = 400; Wound.Dirt = 45; Wound.Last = static_cast<int>(HitKind::Cut);
+		CHECK(NeedsBandage(Wound) && NeedsCleaning(Wound) && NeedsStitches(Wound) && Has(PartText(Cut, BodyPart::RightLeg), "Bleeding badly"));
+		Days(Cut, 1.f, bDied);
+		CHECK(bDied); // left alone it goes bad
+		PutBandage(Wound, true);
+		CleanWound(Wound, true);
+		const float Bandaged = Days(Cut, 1.f, bDied);
+		CHECK(!bDied);
+		SewWound(Wound, 1.f);
+		const float Sewn = Days(Cut, 1.f, bDied, &After);
+		CHECK(!bDied && Sewn < 0.5f * Bandaged && StiffnessOf(After) == 0);
+		Body Bad;
+		Bad.At(BodyPart::LeftHand).Skin = 1500; Bad.At(BodyPart::LeftHand).Dirt = 60; Bad.At(BodyPart::LeftHand).Germs = 6000;
+		TreatAll(Bad, 0);
+		CHECK(Bad.CureUntil > 0);
+		Days(Bad, 1.f, bDied);
+		CHECK(!bDied); // pills
+
+		Body Inside; // you can't bandage a liver
+		Inside.At(Organ::Liver) = 5000; Inside.Inside = 300;
+		CHECK(NeedsSurgery(Inside) && !NeedsBandage(Inside.At(BodyPart::Belly)));
+		TreatAll(Inside, 0);
+		Days(Inside, 1.f, bDied);
+		CHECK(bDied);
+		Operate(Inside);
+		CHECK(!NeedsSurgery(Inside) && Inside.At(Organ::Liver) < 4000);
+		Body Wreck; // whatever the ambulance brings in wakes up
+		for (int Index = 0; Index < PartCount; ++Index) { Wreck.Parts[Index].Muscle = Wreck.Parts[Index].Bone = Wreck.Parts[Index].Skin = Wreck.Parts[Index].Burn = 9500; }
+		for (int& Harm : Wreck.Organs) { Harm = Ruined; }
+		Wreck.Blood = 1000;
+		CHECK(IsDead(Wreck));
+		TreatAll(Wreck, 0); Operate(Wreck); Stabilize(Wreck, 1.f);
+		CHECK(!IsDead(Wreck) && LifeLeft(Wreck, 1.f, 50) > 0.f && !NeedsSurgery(Wreck));
+	}
+	{ // Fights in the town: you see what you did, they go down before they die, and somebody comes for them.
+		Setup T;
+		T.Begin();
+		CHECK(T.World.HealthOf(T.Jake) == 100 && T.World.HealthOf(T.Marcus) == 100 && T.World.AlarmsOf(T.Jake).empty() && T.World.HealthOf(12345) == 0);
+		const size_t Before = T.World.Truth().size();
+		int Blows = 0;
+		while (!T.World.IsOut(T.Marcus) && Blows < 40) { ++Blows; T.World.Punch(T.Jake, T.Marcus, BodyPart::Head, {T.Tomas}); }
+		CHECK(Blows > 2 && Blows < 8 && T.World.FindNpc(T.Marcus)->Alive && T.World.HealthOf(T.Marcus) == 0 && T.World.IsSleeping(T.Marcus));
+		CHECK(T.World.Truth().size() == Before + 1 && T.World.Truth().back().What == Deed::Hurt); // one beating, one memory
+		CHECK(T.World.ReactTo(T.Marcus, T.Jake) == Reaction::Flee);
+		Nearby Him; Him.Who = T.Marcus;
+		CHECK(!T.Can(Him, Act::GetToKnow) && T.World.Attacked(T.Jake, T.Marcus).Muscle == 0); // out cold is out cold
+		const int Hurt = T.World.FindNpc(T.Marcus)->Flesh.At(Organ::Brain);
+		T.Wait(3);
+		CHECK(!T.World.IsOut(T.Marcus) && T.World.HealthOf(T.Marcus) > 0 && T.World.FindNpc(T.Marcus)->Flesh.At(Organ::Brain) < Hurt);
+		T.Wait(24 * 4);
+		CHECK(T.World.HealthOf(T.Marcus) == 100 && !IsHurt(T.World.FindNpc(T.Marcus)->Flesh));
+		for (Blows = 0; Blows < 80 && T.World.FindNpc(T.Marcus)->Alive; ++Blows) { T.World.Punch(T.Jake, T.Marcus, BodyPart::Head, {}); }
+		CHECK(Blows > 8 && Blows < 60 && T.World.Truth().back().What == Deed::Kill && T.World.Truth().back().Target == T.Marcus); // unless you don't stop
+
+		// Nobody finds them at night. Bleeding to death an hour after the fight is still a killing.
+		Setup N;
+		N.Begin();
+		Hit Knife;
+		Knife.Where = BodyPart::LeftLeg; Knife.Kind = HitKind::Stab; Knife.Force = 50.f;
+		N.World.Punch(N.Jake, N.Walt, BodyPart::LeftArm, {});
+		N.World.Injure(N.Walt, Knife);
+		N.World.FindNpc(N.Walt)->Flesh.At(BodyPart::LeftLeg).Bleeding = 1500;
+		for (int Hour = 0; Hour < 5; ++Hour) { N.World.AdvanceHour(); }
+		CHECK(!N.World.FindNpc(N.Walt)->Alive && N.World.Truth().back().What == Deed::Kill && N.World.Truth().back().Actor == N.Jake);
+		N.World.Injure(N.Joy, Knife); // first aid is the difference
+		N.World.FindNpc(N.Joy)->Flesh.At(BodyPart::LeftLeg).Bleeding = 1500;
+		Nearby Her; Her.Who = N.Joy;
+		N.Me().Bag[ThingCalled("a bandage")].Count = 2;
+		N.Me().Asleep = 0;
+		CHECK(N.Can(Her, Act::HelpHurt));
+		const float Trust = N.World.OpinionOf(N.Joy, N.Jake).Trust;
+		N.DoAndPlay(Her, Act::HelpHurt);
+		CHECK(N.World.FindNpc(N.Joy)->Flesh.At(BodyPart::LeftLeg).Bleeding < 250 && N.World.OpinionOf(N.Joy, N.Jake).Trust > Trust && N.Me().Bag[ThingCalled("a bandage")].Count == 1);
+		N.Wait(24);
+		CHECK(N.World.FindNpc(N.Joy)->Alive);
+	}
+	{ // Getting hurt yourself, looking after it, and what it costs.
+		Setup T;
+		T.Begin();
+		Nearby Street, Clinic, Shop;
+		Clinic.Work = HospitalWork; Shop.Spot = 0;
+		CHECK(!T.Can(Street, Act::Bandage) && !T.Can(Clinic, Act::SeeDoctor) && !T.Can(Clinic, Act::HospitalBed));
+		const float Sprint = T.World.SprintSeconds(T.Jake), Speed = T.World.SpeedFactor(T.Jake);
+		const int Fist = T.World.PunchDamage(T.Jake);
+		Body& Flesh = T.Me().Flesh;
+		PartState& Arm = Flesh.At(BodyPart::RightArm);
+		Arm.Skin = 3600; Arm.Bleeding = 500; Arm.Dirt = 45;
+		CHECK(T.Can(Street, Act::Bandage) && !T.Can(Street, Act::StitchWound) && T.World.AlarmsOf(T.Jake).front().Text == "Bleeding badly");
+		T.Go(Street, Act::Bandage, static_cast<int>(BodyPart::RightArm)); // your shirt
+		CHECK(Arm.Bleeding == 125 && Arm.Dressed > 1 && Arm.Dirt > 45 && T.Can(Street, Act::Bandage));
+		T.Me().Carried = 200;
+		for (Ware Next : {Ware::Bandages, Ware::Disinfectant, Ware::Painkillers}) { CHECK(!T.Go(Shop, Act::Buy, static_cast<int>(Next)).empty()); }
+		CHECK(T.Me().Bag[ThingCalled("a bandage")].Count == 5 && T.World.BagRoom(T.Jake) > 0 && !T.Can(Shop, Act::StitchWound));
+		CHECK(!T.Go(Clinic, Act::Buy, static_cast<int>(Ware::SutureKit)).empty() && T.Can(Street, Act::StitchWound));
+		T.Go(Street, Act::Bandage, static_cast<int>(BodyPart::RightArm));
+		T.Go(Street, Act::CleanWound, static_cast<int>(BodyPart::RightArm));
+		CHECK(Arm.Bleeding == 0 && Arm.Dirt <= 10 && T.Me().Bag[ThingCalled("a bandage")].Count == 4);
+		const int Aches = PainOf(Flesh, T.World.Hour());
+		T.Go(Street, Act::TakePills);
+		CHECK(PainOf(Flesh, T.World.Hour()) < Aches && !T.Can(Street, Act::TakePills));
+		T.DoAndPlay(Street, Act::StitchWound, static_cast<int>(BodyPart::RightArm));
+		CHECK(Arm.Stitched == 100 && !T.Can(Street, Act::StitchWound) && T.Me().Feats[static_cast<int>(Feat::Patched)] == 3);
+		T.Wait(40, false);
+		CHECK(Arm.Skin == 0 && Arm.Scar == 0 && T.World.HealthOf(T.Jake) == 100);
+
+		// A broken leg ends the running, and a splint gets some of the walking back.
+		PartState& Leg = Flesh.At(BodyPart::LeftLeg);
+		Leg.Bone = 6000;
+		const float Limp = T.World.SpeedFactor(T.Jake);
+		CHECK(T.World.SprintSeconds(T.Jake) == 0.f && Sprint > 0.f && Limp < 0.6f * Speed && !T.Can(Street, Act::SplintBone));
+		T.Me().Boards = 1;
+		T.DoAndPlay(Street, Act::SplintBone, static_cast<int>(BodyPart::LeftLeg));
+		CHECK(T.Me().Boards == 0 && Leg.Splint == 80 && T.World.SpeedFactor(T.Jake) > Limp);
+		Flesh.At(BodyPart::RightHand).Bone = 6000;
+		CHECK(T.World.PunchDamage(T.Jake) < Fist);
+		T.Me().Carried = T.Me().Stashed = 0;
+		CHECK(T.World.CareCost(Flesh) > 300 && T.Can(Clinic, Act::SeeDoctor));
+		T.Go(Clinic, Act::SeeDoctor); // they treat you anyway
+		const int Owed = T.Me().HospitalBill;
+		CHECK(Owed > 300 && Leg.Cast && !T.Can(Clinic, Act::SeeDoctor) && Has(Reads(T.World, T.Jake), "You owe the hospital"));
+		T.Me().Stashed = 100;
+		T.Wait(24, false);
+		CHECK(T.Me().HospitalBill == Owed - 20 && T.Me().Stashed == 80);
+		T.Go(Clinic, Act::PayHospital);
+		CHECK(T.Me().HospitalBill == Owed - 100 && T.Me().Stashed == 0);
+		const int Bone = Leg.Bone;
+		T.Go(Clinic, Act::HospitalBed);
+		CHECK(T.World.IsAsleep(T.Jake));
+		for (int Hour = 0; Hour < 8; ++Hour) { T.World.AdvanceHour(); T.Me().Hunger = 0; }
+		CHECK(!T.World.IsAsleep(T.Jake) && Bone - Leg.Bone > 2 * 8 * 5000 / (11 * 12));
+
+		// Old damage goes away with work, and a hurt organ needs a surgeon.
+		Flesh = Body();
+		Leg.Scar = 1500;
+		CHECK(T.World.SpeedFactor(T.Jake) < Speed && T.Can(Clinic, Act::Therapy));
+		T.Go(Clinic, Act::Therapy);
+		CHECK(Leg.Scar == 700 && !T.Can(Clinic, Act::Therapy));
+		Flesh.At(Organ::Spleen) = 5000; Flesh.Inside = 200;
+		CHECK(T.Can(Clinic, Act::Surgery));
+		T.Go(Clinic, Act::Surgery);
+		CHECK(Flesh.Inside == 0 && !NeedsSurgery(Flesh) && T.World.IsAsleep(T.Jake));
+		Sim Loaded;
+		CHECK(Loaded.Load(T.World.Save()) && Loaded.Save() == T.World.Save() && Loaded.HealthOf(T.Jake) == T.World.HealthOf(T.Jake));
+	}
+	{ // Going down isn't the end: an ambulance, a bill, empty pockets and a bed.
+		Setup T;
+		T.Begin();
+		T.Me().Carried = 80; T.Me().Stashed = 500; T.Me().Bag[ThingCalled("a phone")].Count = 1;
+		T.World.TakeMessages(T.Jake);
+		int Blows = 0;
+		while (!T.Me().Rescued && Blows < 60) { ++Blows; T.World.Attacked(T.Jake, T.Dee); }
+		CHECK(Blows > 3 && Blows < 25 && T.World.TakeRescue(T.Jake) && !T.World.TakeRescue(T.Jake));
+		CHECK(T.World.HealthOf(T.Jake) > 0 || T.World.IsAsleep(T.Jake));
+		CHECK(T.Me().Carried == 0 && T.Me().Bag.empty() && T.Me().Stashed == 500 && T.Me().HospitalBill >= 350 && T.World.IsAsleep(T.Jake) && !T.World.IsOut(T.Jake));
+		for (int Hour = 0; Hour < 9; ++Hour) { T.World.AdvanceHour(); }
+		CHECK(!T.Me().Rescued && T.World.HealthOf(T.Jake) > 20 && !T.World.IsAsleep(T.Jake));
+		// How far you fall decides what breaks.
+		int Limping = 0, Rides = 0;
+		for (unsigned Seed = 1; Seed <= 40; ++Seed)
+		{
+			Setup F(Seed);
+			F.Begin();
+			F.World.Fell(F.Jake, 2.f);
+			CHECK(!IsHurt(F.Me().Flesh));
+			F.World.Fell(F.Jake, 3.f);
+			CHECK(F.World.HealthOf(F.Jake) > 60 && F.World.SprintSeconds(F.Jake) > 0.f);
+			F.Me().Flesh = Body();
+			F.World.Fell(F.Jake, 6.f);
+			Limping += F.World.SprintSeconds(F.Jake) <= 0.f; Rides += F.Me().Rescued;
+			F.Me().Flesh = Body();
+			F.World.Fell(F.Jake, 12.f);
+			CHECK(F.Me().Rescued);
+		}
+		CHECK(Limping > 15 && Rides < 10);
+	}
+	{ // Work can hurt you when it's done badly, never when it's done well.
+		const auto Accidents = [](Act What, const Nearby& Here, bool bWell, int Extra)
+		{
+			int Count = 0;
+			for (unsigned Seed = 1; Seed <= 60; ++Seed)
+			{
+				Setup T(Seed);
+				T.Begin();
+				T.Me().Bag[ThingCalled("an axe")].Count = 1;
+				T.Me().Groceries = 6; T.Me().Hunger = 60;
+				T.World.StepOutside(T.Jake);
+				if (What == Act::Cook) { Nearby Bed; Bed.Spot = 1; T.Go(Bed, Act::GoIn); T.Me().Hunger = 60; }
+				T.DoAndPlay(Here, What, Extra, bWell);
+				Count += IsHurt(T.Me().Flesh);
+			}
+			return Count;
+		};
+		Nearby Woods; Woods.Tree = Sim::LandNumber(400.f, 0.f);
+		Nearby Kitchen;
+		CHECK(Accidents(Act::ChopTree, Woods, true, 0) == 0 && Accidents(Act::Cook, Kitchen, true, 0) == 0);
+		CHECK(Accidents(Act::ChopTree, Woods, false, 0) > 5 && Accidents(Act::Cook, Kitchen, false, 0) > 5);
+	}
 	{ // A long random life must never break a rule, and must save and load exactly.
 		for (unsigned Seed = 1; Seed <= 6; ++Seed)
 		{
@@ -1536,7 +1814,15 @@ int main()
 				WorldEvent Event;
 				World.Direct(Event);
 				World.TakeMessages(Me);
-				World.TakeHarm(Me);
+				if (!Next(8)) { Hit Any; Any.Where = static_cast<BodyPart>(Next(PartCount)); Any.Kind = static_cast<HitKind>(Next(static_cast<unsigned>(HitKind::Count))); Any.Force = static_cast<float>(Next(120)); Any.Dirt = static_cast<int>(Next(100)); World.Injure(Next(3) ? Me : Other, Any); }
+				if (!Next(30)) { World.Punch(Me, Other, PartByChance(static_cast<float>(Next(100)) / 100.f), Here.Witnesses); }
+				if (!Next(30)) { World.Attacked(Me, Other); }
+				World.TakeRescue(Me);
+				for (const Npc& Person : World.Npcs()) { Body Copy = Person.Flesh; for (const int* Value : BodyNumbers(Copy)) { CHECK(*Value >= 0); } }
+				{ Body Copy = World.FindPlayer(Me)->Flesh; for (const int* Value : BodyNumbers(Copy)) { CHECK(*Value >= 0); } }
+				CHECK(World.HealthOf(Me) >= 0 && World.HealthOf(Me) <= World.MaxHealth(Me) && World.InjuriesOf(Me).size() == static_cast<size_t>(PartCount) && !World.ConditionOf(Me).empty());
+				CHECK(World.PunchDamage(Me) > 0 && World.SpeedFactor(Me) > 0.f && World.SprintSeconds(Me) >= 0.f && World.FindPlayer(Me)->HospitalBill >= 0);
+				World.AlarmsOf(Me);
 				const Player& P = *World.FindPlayer(Me);
 				CHECK(P.Carried >= 0 && P.Stashed >= 0 && P.JailHours >= 0 && P.Goods[0] >= 0 && P.Goods[1] >= 0 && P.Goods[2] >= 0);
 				CHECK(P.Hunger >= 0 && P.Hunger <= 100 && P.Points >= 0);

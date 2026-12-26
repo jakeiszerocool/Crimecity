@@ -15,6 +15,13 @@ struct FTownSheet
 	UPROPERTY() int32 Points = 0;
 	UPROPERTY() TArray<int32> Feelings;    // 0 fine, 100 desperate, in the order of Town::Feeling
 	UPROPERTY() bool bSick = false;
+	UPROPERTY() TArray<FString> PartTexts; // what's wrong with each part of the body, in the order of Town::BodyPart
+	UPROPERTY() TArray<int32> PartLayers;  // LayersPerPart for every part: skin, muscle, bone, organs (-1 for none in there), 0..100
+	UPROPERTY() TArray<int32> PartStages;  // 0 fine to 4 very bad
+	UPROPERTY() TArray<int32> PartMarks;   // Bleeds, Dressed, Held and Lodged added up
+	UPROPERTY() FString Condition;         // blood, pain and what they do to you, a line each
+	UPROPERTY() TArray<FString> Alarms;    // injuries that can't wait
+	UPROPERTY() TArray<int32> AlarmStages; // 1 to 4
 	UPROPERTY() int32 Mood = 50;           // 0..100
 	UPROPERTY() int32 MoodBand = 2;
 	UPROPERTY() TArray<FString> MoodCauses;
@@ -38,6 +45,9 @@ struct FTownSheet
 	UPROPERTY() TArray<FString> Entries;
 	UPROPERTY() bool bIndoors = false;    // rooms and cells stand far from town, so the map uses MapSpot instead
 	UPROPERTY() FVector MapSpot = FVector::ZeroVector;
+
+	static constexpr int32 LayersPerPart = 4;
+	static constexpr int32 Bleeds = 1, Dressed = 2, Held = 4, Lodged = 8;
 
 	// Enough of a player for the brain's own level and perk rules to work on this side too.
 	Town::Player ToBrain() const

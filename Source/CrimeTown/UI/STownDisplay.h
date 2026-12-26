@@ -18,6 +18,7 @@ public:
 
 private:
 	const ATownPlayer* Me() const;
+	TSharedRef<SWidget> Hurt(int32 Which);
 	TSharedRef<SWidget> Need(int32 Which);
 	TSharedRef<SWidget> Wish(int32 Which);
 	TSharedRef<SWidget> Prompt(const TCHAR* KeyName, FString STownDisplay::* Text);
@@ -27,6 +28,9 @@ private:
 	double NextLook = 0.0;
 	// Looked up a few times a second, then only read by the widgets.
 	FString Clock, Weather, Mood, Money, News, Notice, Speech, PromptE, PromptQ, PromptF, Wanted;
+	static constexpr int32 MostHurts = 5;
+	FString Hurts[MostHurts];
+	int32 HurtStages[MostHurts] = {};
 	float Health = 1.f;
 	float Breath = 1.f;
 	int32 Needs[static_cast<int32>(Town::Feeling::Count)] = {};

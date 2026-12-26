@@ -36,6 +36,7 @@ void Sim::Practise(PersonId PlayerId, Skill What, int Amount)
 	if (!Human) { return; }
 	static const int ByMood[] = {70, 85, 100, 110, 125}; // percent, for each MoodBand. It's hard to care about anything when you're miserable
 	Amount = (Amount * ByMood[Human->LastMood] + 50) / 100;
+	Amount = static_cast<int>(static_cast<float>(Amount) * Clearness(Human->Flesh) + 0.5f); // a concussion
 	if (Has(PlayerId, Perk::QuickStudy)) { Amount += (Amount + 4) / 5; }
 	const int Before = SkillLevel(PlayerId, What), Points = PerkPointsOf(*Human);
 	Human->Practice[static_cast<int>(What)] += (Amount * (9 + Human->Traits[static_cast<int>(Base::Smarts)]) + 9) / 10; // smart people learn faster
@@ -49,15 +50,25 @@ int Sim::BaseOf(PersonId PlayerId, Base What) const
 	const Player* Human = FindPlayer(PlayerId);
 	return Human ? Human->Traits[static_cast<int>(What)] : 1;
 }
-int Sim::PunchDamage(PersonId PlayerId) const { return 21 + 4 * BaseOf(PlayerId, Base::Strength) + 3 * SkillLevel(PlayerId, Skill::Fighting) + (Has(PlayerId, Perk::HeavyHands) ? 6 : 0); }
+int Sim::PunchDamage(PersonId PlayerId) const
+{
+	const Body* Flesh = BodyOf(PlayerId);
+	const int Fit = 21 + 4 * BaseOf(PlayerId, Base::Strength) + 3 * SkillLevel(PlayerId, Skill::Fighting) + (Has(PlayerId, Perk::HeavyHands) ? 6 : 0);
+	return static_cast<int>(static_cast<float>(Fit) * (Flesh ? Handiness(*Flesh) : 1.f) + 0.5f);
+}
 int Sim::MaxHealth(PersonId PlayerId) const { return 85 + 15 * BaseOf(PlayerId, Base::Toughness) + (Has(PlayerId, Perk::ThickSkin) ? 25 : 0); }
 float Sim::SpeedFactor(PersonId PlayerId) const
 {
 	const Player* Human = FindPlayer(PlayerId);
 	const bool bWornOut = Human && (Human->Hunger >= 80 || Human->Tired >= 80 || Human->Cold >= 85 || Clock < Human->SickUntil);
-	return (0.97f + 0.03f * static_cast<float>(BaseOf(PlayerId, Base::Quickness))) * (bWornOut ? 0.85f : 1.f) * (Has(PlayerId, Perk::Runner) ? 1.08f : 1.f);
+	return (0.97f + 0.03f * static_cast<float>(BaseOf(PlayerId, Base::Quickness))) * (bWornOut ? 0.85f : 1.f) * (Has(PlayerId, Perk::Runner) ? 1.08f : 1.f) * (Human ? Walking(Human->Flesh) : 1.f);
 }
-float Sim::SprintSeconds(PersonId PlayerId) const { return 6.f + 1.5f * static_cast<float>(SkillLevel(PlayerId, Skill::Endurance)) + (Has(PlayerId, Perk::DeepBreath) ? 4.f : 0.f); }
+float Sim::SprintSeconds(PersonId PlayerId) const
+{
+	const Body* Flesh = BodyOf(PlayerId);
+	if (Flesh && Walking(*Flesh) < 0.7f) { return 0.f; } // nobody runs on a leg like that
+	return (6.f + 1.5f * static_cast<float>(SkillLevel(PlayerId, Skill::Endurance)) + (Has(PlayerId, Perk::DeepBreath) ? 4.f : 0.f)) * (Flesh ? Breathing(*Flesh) : 1.f);
+}
 float Sim::SightFactor(PersonId PlayerId) const { return (1.f - 0.05f * static_cast<float>(SkillLevel(PlayerId, Skill::Sneaking))) * (Has(PlayerId, Perk::Shadow) ? 0.85f : 1.f); }
 
 void Sim::Ran(PersonId PlayerId, int Meters) { if (Meters > 0) { Practise(PlayerId, Skill::Endurance, Meters / 50); } }

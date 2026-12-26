@@ -83,7 +83,6 @@ void ATownPlayer::PossessedBy(AController* NewController)
 	PersonId = GetGameInstance()->GetSubsystem<UTownSubsystem>()->FindOrAddPlayer(Name);
 	RefreshFromTown();
 	CameFrom = FVector::ZeroVector; // a saved game can start indoors
-	Health = MaxHealth;
 }
 
 void ATownPlayer::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -107,11 +106,12 @@ void ATownPlayer::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ATownPlayer::Punch);
 	Input->BindKey(EKeys::LeftShift, IE_Pressed, this, &ATownPlayer::StartRunning);
 	Input->BindKey(EKeys::LeftShift, IE_Released, this, &ATownPlayer::StopRunning);
-	Input->BindKey(EKeys::Tab, IE_Pressed, this, &ATownPlayer::OpenPage<0>);
-	Input->BindKey(EKeys::Escape, IE_Pressed, this, &ATownPlayer::OpenPage<0>);
-	Input->BindKey(EKeys::K, IE_Pressed, this, &ATownPlayer::OpenPage<1>);
-	Input->BindKey(EKeys::M, IE_Pressed, this, &ATownPlayer::OpenPage<2>);
-	Input->BindKey(EKeys::J, IE_Pressed, this, &ATownPlayer::OpenPage<3>);
+	Input->BindKey(EKeys::Tab, IE_Pressed, this, &ATownPlayer::OpenPage<ETownPage::You>);
+	Input->BindKey(EKeys::Escape, IE_Pressed, this, &ATownPlayer::OpenPage<ETownPage::You>);
+	Input->BindKey(EKeys::B, IE_Pressed, this, &ATownPlayer::OpenPage<ETownPage::Body>);
+	Input->BindKey(EKeys::K, IE_Pressed, this, &ATownPlayer::OpenPage<ETownPage::Tree>);
+	Input->BindKey(EKeys::M, IE_Pressed, this, &ATownPlayer::OpenPage<ETownPage::Map>);
+	Input->BindKey(EKeys::J, IE_Pressed, this, &ATownPlayer::OpenPage<ETownPage::Journal>);
 }
 
 void ATownPlayer::MoveForward(float Value)
@@ -134,8 +134,30 @@ void ATownPlayer::Tick(float DeltaSeconds)
 		UpdateRunning(DeltaSeconds);
 		if (GetWorld()->GetTimeSeconds() > NextMenu) { NextMenu = GetWorld()->GetTimeSeconds() + 0.3; RefreshSheet(); RefreshMenu(); }
 	}
+	const double Feet = GetActorLocation().Z;
+	FallTop = GetCharacterMovement()->IsFalling() ? FMath::Max(FallTop, Feet) : Feet;
 	if (IsLocallyControlled()) { AimCamera(DeltaSeconds); }
 }
+
+// The higher the fall, the more breaks. The town decides what.
+void ATownPlayer::Landed(const FHitResult& Ground)
+{
+	Super::Landed(Ground);
+	const double Meters = (FallTop - GetActorLocation().Z) / 100.0;
+	FallTop = GetActorLocation().Z;
+	if (!HasAuthority() || PersonId < 0 || Meters <= 2.5) { return; }
+	GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Fell(PersonId, static_cast<float>(Meters));
+	RefreshFromTown();
+}
+
+// Being put somewhere else is not a fall.
+void ATownPlayer::TeleportSucceeded(bool bIsATest)
+{
+	Super::TeleportSucceeded(bIsATest);
+	if (!bIsATest) { FallTop = GetActorLocation().Z; }
+}
+
+bool ATownPlayer::CanJumpInternal_Implementation() const { return MaxBreath > 0.f && !IsAsleep() && Super::CanJumpInternal_Implementation(); } // not on a broken leg
 
 bool ATownPlayer::IsNear(const AActor* Other) const
 {
@@ -217,15 +239,26 @@ void ATownPlayer::AimCamera(float DeltaSeconds)
 	GetController()->SetControlRotation(FMath::RInterpTo(GetControlRotation(), Wanted, DeltaSeconds, 6.f));
 }
 
-void ATownPlayer::Punch() { if (ATownNpc* Who = FindNpc()) { ServerPunch(Who); } }
+// Where you look is where it lands: up for the head, down for the legs, off to the side for an arm.
+void ATownPlayer::Punch()
+{
+	ATownNpc* Who = FindNpc();
+	if (!Who) { return; }
+	const FVector Way = Who->GetActorLocation() - GetActorLocation();
+	const FVector At = FRotator(0.0, GetControlRotation().Yaw, 0.0).Vector() * Way.Size2D() - FVector(Way.X, Way.Y, 0.0);
+	const float Pitch = static_cast<float>(FRotator::NormalizeAxis(GetControlRotation().Pitch));
+	ServerPunch(Who, 0.82f + 0.0135f * Pitch, static_cast<float>(FVector::DotProduct(At, Who->GetActorRightVector()) / 40.0));
+}
 void ATownPlayer::Grab() { if (ATownLoot* What = FindLoot()) { ServerGrab(What); } }
 
-void ATownPlayer::ServerPunch_Implementation(ATownNpc* Who)
+void ATownPlayer::ServerPunch_Implementation(ATownNpc* Who, float Height, float Side)
 {
 	const double Now = GetWorld()->GetTimeSeconds();
 	if (IsAsleep() || !IsNear(Who) || Now < NextPunch) { return; }
 	NextPunch = Now + 0.5;
-	Who->TakeHit(this);
+	// Nobody's aim is perfect.
+	const auto Shaky = [](float Value, float Spread) { return (FMath::IsFinite(Value) ? FMath::Clamp(Value, -1.f, 1.f) : 0.f) + FMath::FRandRange(-Spread, Spread); };
+	Who->TakeHit(this, Town::PartAt(Shaky(Height, 0.05f), Shaky(Side, 0.3f)));
 }
 
 void ATownPlayer::ServerGrab_Implementation(ATownLoot* What)
@@ -347,6 +380,19 @@ void ATownPlayer::RefreshSheet()
 	Fresh.Points = Me->Points;
 	for (int32 Index = 0; Index < static_cast<int32>(Town::Feeling::Count); ++Index) { Fresh.Feelings.Add(Town::LevelOf(*Me, static_cast<Town::Feeling>(Index))); }
 	Fresh.bSick = Sim.Hour() < Me->SickUntil;
+	for (const Town::InjuryCard& Next : Sim.InjuriesOf(PersonId))
+	{
+		Fresh.PartTexts.Add(ToUnreal(Next.Text));
+		for (const int Layer : {Next.Skin, Next.Muscle, Next.Bone, Next.Organs}) { Fresh.PartLayers.Add(Layer); }
+		Fresh.PartStages.Add(Next.Stage);
+		Fresh.PartMarks.Add((Next.Bleeds ? FTownSheet::Bleeds : 0) + (Next.Dressed ? FTownSheet::Dressed : 0) + (Next.Held ? FTownSheet::Held : 0) + (Next.Lodged ? FTownSheet::Lodged : 0));
+	}
+	Fresh.Condition = ToUnreal(Sim.ConditionOf(PersonId));
+	for (const Town::BodyAlarm& Next : Sim.AlarmsOf(PersonId))
+	{
+		Fresh.Alarms.Add(ToUnreal(Next.Text));
+		Fresh.AlarmStages.Add(Next.Stage);
+	}
 	Fresh.Mood = Sim.MoodOf(PersonId);
 	Fresh.MoodBand = static_cast<int32>(Sim.BandOf(PersonId));
 	for (const Town::MoodPart& Part : Sim.MoodParts(PersonId))
@@ -433,11 +479,18 @@ void ATownPlayer::RefreshFromTown()
 	Stashed = Me->Stashed;
 	bAsleep = Me->Asleep > 0;
 	MaxHealth = Sim.MaxHealth(PersonId);
-	Health = FMath::Min(Health, MaxHealth);
+	Health = Sim.HealthOf(PersonId);
 	for (const std::string& News : Sim.TakeMessages(PersonId)) { ClientNotice(ToUnreal(News)); }
 	GoThroughDoors();
 	GoWhereTheLawSays();
-	if (const int32 Harm = Sim.TakeHarm(PersonId)) { TakeHit(Harm); }
+	if (Sim.TakeRescue(PersonId)) // you went down, and an ambulance came
+	{
+		Focus = nullptr;
+		const Town::Workplace& Hospital = Town::Workplaces()[Town::HospitalWork];
+		TakeRide(Hospital.X, Hospital.Y, 6000.0);
+		if (ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SetClockSpeed(); }
+		GetGameInstance()->GetSubsystem<UTownSubsystem>()->SaveTown();
+	}
 	RefreshSheet();
 	RefreshMenu(); // Tick stops while the game is paused, and the start screen and pause menu need these too
 }
@@ -495,31 +548,13 @@ void ATownPlayer::GoWhereTheLawSays()
 	TeleportTo(To, FRotator::ZeroRotator);
 }
 
-void ATownPlayer::HourPassed()
-{
-	const Town::Player* Me = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().FindPlayer(PersonId);
-	if (Me && Me->Hunger < 70 && Me->Cold < 70) { Health = FMath::Min(Health + 6, MaxHealth); } // heals if you eat and stay warm
-	RefreshFromTown();
-}
+void ATownPlayer::HourPassed() { RefreshFromTown(); }
 
-void ATownPlayer::BackToStart()
+void ATownPlayer::TakeHit(const ATownNpc* From)
 {
+	if (!From) { return; }
+	GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Attacked(PersonId, From->GetPersonId());
 	RefreshFromTown();
-	Health = MaxHealth;
-	const FVector To = HeldIn == 0 ? ATownGameMode::PlayerSpawn().GetLocation() : LockupSpot(HeldIn == 2);
-	TeleportTo(To, ATownGameMode::PlayerSpawn().Rotator());
-	GetGameInstance()->GetSubsystem<UTownSubsystem>()->SaveTown();
-}
-
-void ATownPlayer::TakeHit(int32 Damage)
-{
-	Health -= Damage;
-	if (Health > 0) { return; }
-	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
-	const int32 Lost = Sim.LoseCarried(PersonId);
-	Sim.StepOutside(PersonId);
-	BackToStart();
-	ClientNotice(FString::Printf(TEXT("You died and lost the $%d you were carrying."), Lost));
 }
 
 void ATownPlayer::GetArrested()
@@ -527,7 +562,6 @@ void ATownPlayer::GetArrested()
 	if (IsJailed()) { return; }
 	const int32 Lost = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Arrest(PersonId);
 	RefreshFromTown();
-	Health = MaxHealth;
 	ClientNotice(FString::Printf(TEXT("Busted. The cops took $%d."), Lost));
 	if (ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SyncPeople(); Mode->SetClockSpeed(); }
 	GetGameInstance()->GetSubsystem<UTownSubsystem>()->SaveTown();

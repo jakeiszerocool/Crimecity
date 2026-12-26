@@ -54,7 +54,8 @@ const std::vector<ThingFacts>& Things()
 		{"a car stereo", 60, 1, ThingUse::Sell}, {"a power drill", 70, 2, ThingUse::Sell}, {"a coil of copper wire", 24, 1, ThingUse::Sell}, {"a leather jacket", 85, 2, ThingUse::Sell},
 		{"sunglasses", 18, 1, ThingUse::Sell}, {"a fishing rod", 55, 2, ThingUse::Sell}, {"a rare baseball card", 240, 1, ThingUse::Sell}, {"a wedding ring", 320, 1, ThingUse::Sell},
 		{"a wrapped sandwich", 0, 1, ThingUse::Eat}, {"an energy drink", 0, 1, ThingUse::Wake}, {"a set of lockpicks", 0, 1, ThingUse::Pick},
-		{"an axe", 0, 2, ThingUse::Keep}, {"a chainsaw", 0, 3, ThingUse::Keep}, {"a shovel", 0, 2, ThingUse::Keep}, {"a sapling", 0, 1, ThingUse::Keep}, {"a rebuilt radio", 95, 2, ThingUse::Sell}, {"an old coin", 45, 1, ThingUse::Sell}};
+		{"an axe", 0, 2, ThingUse::Keep}, {"a chainsaw", 0, 3, ThingUse::Keep}, {"a shovel", 0, 2, ThingUse::Keep}, {"a sapling", 0, 1, ThingUse::Keep}, {"a rebuilt radio", 95, 2, ThingUse::Sell}, {"an old coin", 45, 1, ThingUse::Sell},
+		{"a bandage", 0, 0, ThingUse::Treat}, {"a bottle of disinfectant", 0, 1, ThingUse::Treat}, {"a suture kit", 0, 1, ThingUse::Treat}, {"a splint", 0, 1, ThingUse::Treat}, {"a painkiller", 0, 0, ThingUse::Treat}};
 	return List;
 }
 

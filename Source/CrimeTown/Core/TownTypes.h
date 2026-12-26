@@ -1,5 +1,6 @@
 // Plain C++ on purpose: no Unreal includes, so this compiles and tests anywhere.
 #pragma once
+#include "TownBody.h"
 #include <map>
 #include <set>
 #include <string>
@@ -39,7 +40,7 @@ enum class MoodBand { Miserable, Low, Fine, Good, Great, Count };
 enum class Moment
 {
 	GoodMeal, BadMeal, SleptWell, SleptBadly, GoodWork, SloppyWork, Promoted, Fired, WeekDone, Date, Rejected, BrokenUp, Married, NewBaby, Grief,
-	OwnPlace, Evicted, PowerOut, HomeRobbed, Sick, Fresh, WorkedOut, HadFun, WantDone, DreamDone, FacedFear, BadNews, Passed, Failed, Sold, Bargain, Harvest, LostHerd, CloseCall, Count
+	OwnPlace, Evicted, PowerOut, HomeRobbed, Sick, Fresh, WorkedOut, HadFun, WantDone, DreamDone, FacedFear, BadNews, Passed, Failed, Sold, Bargain, Harvest, LostHerd, CloseCall, Mended, HelpedSomebody, Count
 };
 enum class Dread { Hunger, Street, Loss, Violence, Lockup, Count }; // fears you can pick up, and get over
 // What you feel like doing. The dreams come last. Saved by number.
@@ -51,7 +52,7 @@ enum class WantKind
 };
 constexpr int FirstDream = static_cast<int>(WantKind::SaveUp);
 // Lifetime counts, for dreams and the journal.
-enum class Feat { Tasks, Batches, BagsSold, Contracts, Collections, Burglaries, HousesSold, HousesBuilt, TreesCut, Harvests, HerdSold, WantsDone, DreamsDone, ClassesDone, Meals, FarmMoney, Count };
+enum class Feat { Tasks, Batches, BagsSold, Contracts, Collections, Burglaries, HousesSold, HousesBuilt, TreesCut, Harvests, HerdSold, WantsDone, DreamsDone, ClassesDone, Meals, FarmMoney, Patched, Count };
 enum class Course { None, FireSchool, Paramedic, PoliceAcademy, LawSchool, FarmCourse, BuildingTrades, Count };
 // What makes a place a home. Saved by number.
 enum class Fixture { GoodBed, Couch, Television, Freezer, WoodStove, Bookshelf, WeightBench, Strongbox, Workbench, Scale, GoodLock, Rug, Count };
@@ -157,6 +158,10 @@ struct Npc
 	int RansomDue = 0;                     // hour the family answers, 0 if not asked
 	int AwakeUntil = 0;                    // woken in the night
 	int Reporting = 0;                     // the event they are about to call the police over
+
+	Body Flesh;
+	PersonId HurtBy = Nobody;              // whoever did it last, in case they die of it
+	int HurtHour = -1;                     // one beating is one memory, not one for every punch
 };
 
 struct Charge
@@ -209,7 +214,7 @@ struct Child
 enum class StashKind { Trash, Dumpster, Mailbox, Car, Wallet, Door, Safe, Pocket, Threat, Count };
 
 // Everything you can carry in your bag. See TownLoot.cpp.
-enum class ThingUse { Sell, Eat, Wake, Pick, Keep };
+enum class ThingUse { Sell, Eat, Wake, Pick, Keep, Treat };
 struct ThingFacts
 {
 	const char* Name;
@@ -255,7 +260,8 @@ enum class Task
 	Cook, Exercise, FixJunk,
 	WireRoom, FixPipes, HangCabinets, LayFloor, PaintWalls,
 	DigFooting, PourSlab, RaiseFrame, ShingleRoof,
-	Lesson, Exam, Count
+	Lesson, Exam,
+	StitchUp, SetBone, DigOut, FirstAid, Count
 };
 struct TaskFacts
 {
@@ -381,7 +387,10 @@ enum class Act
 	// Land
 	LeaseFarm, EndLease, BuyStock, FarmChore, SellStock, ChopTree, PlantTree, SellLogs, SawLogs, SellBoards, DigGround, RaiseGround,
 	// Houses to buy, fix, build and sell
-	BuyHouse, FixHouse, MoveIn, RentOut, ListHouse, Unlist, AcceptOffer, DeclineOffer, BuyLot, PlanHouse, BuildStage, Count
+	BuyHouse, FixHouse, MoveIn, RentOut, ListHouse, Unlist, AcceptOffer, DeclineOffer, BuyLot, PlanHouse, BuildStage,
+	// Looking after injuries. See TownClinic.cpp
+	Bandage, CleanWound, StitchWound, TakeOutBullet, SplintBone, TakePills, // Extra is a BodyPart
+	HelpHurt, Surgery, HospitalBed, Therapy, PayHospital, Count
 };
 struct Choice
 {
@@ -390,7 +399,7 @@ struct Choice
 	std::string Label;
 };
 // Where on the screen a choice belongs.
-enum class ChoiceGroup { Setup, Person, Place, Anytime, Wants };
+enum class ChoiceGroup { Setup, Person, Place, Anytime, Wants, Body };
 ChoiceGroup GroupOf(Act What);
 bool IsCrime(Act What);
 
@@ -488,6 +497,7 @@ const std::vector<Workplace>& Workplaces();
 constexpr int RideToWork = 100;
 constexpr int RideToSpot = 200;
 constexpr int RideCost = 6;
+constexpr int HospitalWork = 3; // indexes into Workplaces()
 constexpr int StepsPerBatch = 3;
 constexpr int MaxRank = 3;
 
@@ -513,7 +523,7 @@ struct FixtureFacts
 const std::vector<FixtureFacts>& Fixtures();
 
 // Things a shop sells, for Act::Buy. A Fixture comes after FirstFixture.
-enum class Ware { Groceries, SmallBags, WinterCoat, GoodClothes, Axe, Chainsaw, Shovel, Sapling, Haircut, Count };
+enum class Ware { Groceries, SmallBags, WinterCoat, GoodClothes, Axe, Chainsaw, Shovel, Sapling, Haircut, Bandages, Disinfectant, SutureKit, Splint, Painkillers, Count };
 constexpr int FirstFixture = 100;
 
 struct FarmFacts
@@ -552,6 +562,25 @@ struct WantCard
 	float Done = 0.f; // 0..1
 	bool bDream = false;
 	int Slot = 0;
+};
+// One part of a body, layer by layer, for the screen. The layers run from 0 to 100.
+struct InjuryCard
+{
+	int Part = 0;       // a BodyPart
+	std::string Name;
+	std::string Text;   // everything wrong with it
+	int Skin = 0;       // a wound or a burn
+	int Muscle = 0;
+	int Bone = 0;
+	int Organs = 0;     // -1 when there are none in there
+	int Stage = 0;      // 0 fine to 4 very bad
+	bool Bleeds = false, Dressed = false, Held = false, Lodged = false; // Held is a splint or a cast
+};
+// Something about your body that can't wait, for the corner of the screen.
+struct BodyAlarm
+{
+	std::string Text;
+	int Stage = 1; // 1 to 4, like a feeling
 };
 struct MoodPart
 {
@@ -656,7 +685,7 @@ struct Player
 	int Lives = static_cast<int>(Home::Parents);
 	int RentLate = 0;          // days
 	int Asleep = 0;            // hours left
-	int Harm = 0;              // injuries the game world still has to apply
+	int Rescued = 0;           // the ambulance took you, and the game world still has to follow
 	int Bored = 10;
 	int Grime = 10;
 	int Stress = 0;
@@ -674,6 +703,12 @@ struct Player
 	int EarnedToday = 0;
 	int Feats[static_cast<int>(Feat::Count)] = {};
 	int LastMood = 2;          // MoodBand
+
+	// Your body. See TownClinic.cpp
+	Body Flesh;
+	int HospitalBill = 0;      // still owed
+	int InHospital = 0;        // a bed there until this hour
+	int LastTherapy = -24;
 
 	// A home of your own
 	int HomeHouse = -1;        // which house, when Lives is Home::House

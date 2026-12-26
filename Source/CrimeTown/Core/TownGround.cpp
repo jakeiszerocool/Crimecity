@@ -178,9 +178,7 @@ std::string Sim::Felled(Player& Who, const Nearby& Here, int Tree, float Quality
 	Tire(Who, Who.Bag.count(ThingCalled("a chainsaw")) ? 3 : 7, 12);
 	Did(Who, WantKind::CutTree);
 	if (Here.Yard) { Commit(Deed::Robbery, Who.Id, Nobody, Place::City, Here.Witnesses, true); } // that was somebody's tree
-	std::string Text = "It cracks, leans and comes down. ";
-	if (Quality < 0.3f && Roll() < 0.2f) { Who.Harm += 15; Text = "It twists and the butt kicks back into you. "; Scare(Who, Dread::Violence); }
-	return Text + (Got == 0 ? "You have no room for more logs." : "You load " + std::to_string(Got) + (Got == 1 ? " log." : " logs."));
+	return "It cracks, leans and comes down. " + (Got == 0 ? "You have no room for more logs." : "You load " + std::to_string(Got) + (Got == 1 ? " log." : " logs."));
 }
 
 void Sim::UpdateLand()

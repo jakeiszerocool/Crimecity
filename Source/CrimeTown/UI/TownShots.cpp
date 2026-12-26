@@ -48,6 +48,14 @@ void StartTownShots(ATownHud* Hud)
 		Who.Tired = 88;
 		Who.Stress = 72;
 		Who.Moments[static_cast<int32>(Town::Moment::GoodWork)] = Sim.Hour() + 6;
+		// And a bad week, for the picture of the body.
+		Town::PartState& Arm = Who.Flesh.At(Town::BodyPart::LeftArm);
+		Arm.Bone = 5400; Arm.Muscle = 3000; Arm.Splint = 80;
+		Town::PartState& Leg = Who.Flesh.At(Town::BodyPart::RightLeg);
+		Leg.Skin = 3600; Leg.Muscle = 1800; Leg.Bleeding = 180; Leg.Dirt = 40; Leg.Last = static_cast<int32>(Town::HitKind::Cut);
+		Who.Flesh.At(Town::BodyPart::Chest).Muscle = 2600;
+		Who.Flesh.Blood = 4300;
+		for (const char* Thing : {"a bandage", "a suture kit", "a bottle of disinfectant"}) { Who.Bag[Town::ThingCalled(Thing)].Count = 1; }
 		Sim.LearnPerk(Who.Id, Town::Perk::HeavyHands);
 		Sim.LearnPerk(Who.Id, Town::Perk::Haggler);
 		Sim.LearnPerk(Who.Id, Town::Perk::LocksAndWires);
@@ -69,13 +77,13 @@ void StartTownShots(ATownHud* Hud)
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("4_talking")); });
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); Hud2.OpenPlace(); });
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("5_place")); });
-	static const TCHAR* const Pages[] = {TEXT("6_you"), TEXT("7_skill_tree"), TEXT("8_map"), TEXT("9_journal"), TEXT("10_game")};
+	static const TCHAR* const Pages[] = {TEXT("6_you"), TEXT("38_body"), TEXT("7_skill_tree"), TEXT("8_map"), TEXT("9_journal"), TEXT("10_game")};
 	for (int32 Page = 0; Page < static_cast<int32>(UE_ARRAY_COUNT(Pages)); ++Page)
 	{
 		Steps.Add([Page](ATownHud& Hud2, ATownPlayer&)
 		{
 			Hud2.CloseScreen();
-			if (Page == 2) { Hud2.Waypoint = Hud2.Places()[4]; }
+			if (Page == ETownPage::Map) { Hud2.Waypoint = Hud2.Places()[4]; }
 			Hud2.OpenMenu(Page);
 		});
 		Steps.Add([Shoot, Page](ATownHud&, ATownPlayer&) { Shoot(Pages[Page]); });
@@ -178,7 +186,7 @@ void StartTownShots(ATownHud* Hud)
 	const struct { Town::Task What; const TCHAR* Name; } Games[] = {{Town::Task::PickLock, TEXT("20_lock")}, {Town::Task::CrackSafe, TEXT("21_safe")}, {Town::Task::CutAlarm, TEXT("22_wires")}, {Town::Task::LiftWallet, TEXT("23_pocket")},
 		{Town::Task::StockShelves, TEXT("24_shelves")}, {Town::Task::ShelveBooks, TEXT("25_books")}, {Town::Task::MopHall, TEXT("26_mop")}, {Town::Task::DeliverTrays, TEXT("27_trays")}, {Town::Task::PourMetal, TEXT("28_pour")},
 		{Town::Task::RingUp, TEXT("29_change")}, {Town::Task::BagUp, TEXT("30_bags")}, {Town::Task::MilkCows, TEXT("31_milk")}, {Town::Task::MendFence, TEXT("32_fence")}, {Town::Task::FellTree, TEXT("33_tree")},
-		{Town::Task::SearchRooms, TEXT("34_rooms")}, {Town::Task::Exam, TEXT("35_exam")}, {Town::Task::SetSaw, TEXT("36_saw")}, {Town::Task::ShakeDown, TEXT("37_shakedown")}};
+		{Town::Task::SearchRooms, TEXT("34_rooms")}, {Town::Task::Exam, TEXT("35_exam")}, {Town::Task::SetSaw, TEXT("36_saw")}, {Town::Task::ShakeDown, TEXT("37_shakedown")}, {Town::Task::StitchUp, TEXT("39_stitches")}, {Town::Task::SetBone, TEXT("40_bone")}};
 	for (const auto& Known : Games)
 	{
 		const Town::Task What = Known.What;
@@ -212,7 +220,8 @@ void StartTownShots(ATownHud* Hud)
 			Town::Player& Who = *Sim.FindPlayer(Me.GetPersonId());
 			Me.GetWorld()->GetWorldSettings()->SetTimeDilation(20.f);
 			Who.Stashed = FMath::Max(Who.Stashed, 20000);
-			for (const char* Tool : {"an axe", "a shovel", "a sapling"}) { Who.Bag[Town::ThingCalled(Tool)].Count = 1; }
+			for (const char* Tool : {"an axe", "a shovel", "a sapling", "a bandage", "a suture kit", "a splint"}) { Who.Bag[Town::ThingCalled(Tool)].Count = 1; }
+			if (Round % 6 == 3) { Me.TakeHit(Me.FindNpc()); Sim.Fell(Who.Id, 5.f); }
 			if (Who.Inside == -1)
 			{
 				const int32 Spots = static_cast<int32>(Town::Spots().size()), Works = static_cast<int32>(Town::Workplaces().size()), Lots = static_cast<int32>(Town::Lots().size());
@@ -231,7 +240,7 @@ void StartTownShots(ATownHud* Hud)
 				UE_LOG(LogCrimeTown, Display, TEXT("Town monkey: %s"), *Now.Labels[Index]);
 				Me.Choose(Index);
 			}
-			if (Round % 5 == 0) { Hud2.CloseScreen(); Hud2.OpenMenu(Round / 5 % 5); }
+			if (Round % 5 == 0) { Hud2.CloseScreen(); Hud2.OpenMenu(Round / 5 % ETownPage::Count); }
 			else if (Round % 5 == 2) { Hud2.CloseScreen(); Hud2.OpenPlace(); }
 		});
 	}

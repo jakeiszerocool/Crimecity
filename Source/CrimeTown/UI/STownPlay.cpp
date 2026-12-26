@@ -43,6 +43,7 @@ FTaskLook LookOf(Town::Task What)
 	case Town::Task::Exercise: return {TEXT("Your breath"), Sign(), White()};
 	case Town::Task::LayFloor: return {TEXT("The board"), Sign(), White()};
 	case Town::Task::RaiseFrame: return {TEXT("The wall"), Sign(), White()};
+	case Town::Task::StitchUp: return {TEXT("Your breath"), Sign(), White()};
 	case Town::Task::PourMetal: return {TEXT(""), Hex(240, 120, 32), Hex(255, 190, 80)};
 	case Town::Task::BagUp: return {TEXT(""), Hex(108, 140, 74), Hex(150, 180, 110)};
 	case Town::Task::MilkCows: return {TEXT(""), Hex(232, 230, 218), Hex(250, 250, 244)};

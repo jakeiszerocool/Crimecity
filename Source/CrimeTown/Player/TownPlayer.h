@@ -24,6 +24,8 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void Landed(const FHitResult& Ground) override;
+	virtual void TeleportSucceeded(bool bIsATest) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	int32 GetPersonId() const { return PersonId; }
@@ -54,7 +56,7 @@ public:
 	void RefreshFromTown();
 	void HourPassed();
 	Town::Nearby LookAround() const;
-	void TakeHit(int32 Damage);
+	void TakeHit(const ATownNpc* From);
 	void GetArrested();
 
 	UFUNCTION(Client, Reliable) void ClientNotice(const FString& Text);
@@ -80,11 +82,11 @@ private:
 	void GoWhereTheLawSays();
 	void Punch();
 	void Grab();
-	void BackToStart();
 	bool IsNear(const AActor* Other) const;
+	virtual bool CanJumpInternal_Implementation() const override;
 
 	UFUNCTION(Server, Reliable) void ServerFocus(ATownNpc* Who);
-	UFUNCTION(Server, Reliable) void ServerPunch(ATownNpc* Who);
+	UFUNCTION(Server, Reliable) void ServerPunch(ATownNpc* Who, float Height, float Side); // where on them, see Town::PartAt
 	UFUNCTION(Server, Reliable) void ServerGrab(ATownLoot* What);
 	UFUNCTION(Server, Reliable) void ServerRun(bool bRun);
 	UFUNCTION(Server, Reliable) void ServerChoose(int32 What, int32 Extra);
@@ -114,6 +116,7 @@ private:
 	int32 HeldIn = 0;        // 0 free, 1 jail, 2 prison
 	bool bWantsRun = false;
 	double RunDistance = 0.0;
+	double FallTop = -1.0e9; // the highest point since your feet left the ground
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTownTalkComponent> Conversation;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTownPlayComponent> MiniGame;
 	TArray<FString> Feed;

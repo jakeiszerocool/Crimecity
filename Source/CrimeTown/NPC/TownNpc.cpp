@@ -140,7 +140,7 @@ void ATownNpc::Act(float DeltaSeconds)
 	case Town::Reaction::Fight:
 		Legs->MaxWalkSpeed = 400.f;
 		if (Distance > 110.0) { AddMovementInput(ToPlayer.GetSafeNormal2D()); }
-		else if (Now > NextPunch) { NextPunch = Now + 1.2; Closest->TakeHit(20); }
+		else if (Now > NextPunch) { NextPunch = Now + 1.2; Closest->TakeHit(this); }
 		return;
 	case Town::Reaction::Flee:
 		if (Distance < 900.0)
@@ -236,31 +236,19 @@ void ATownNpc::HearFrom(ATownPlayer* Speaker, const FString& Line)
 	});
 }
 
-void ATownNpc::TakeHit(ATownPlayer* Attacker)
+// The town works out what the punch does to them. This only shows it.
+void ATownNpc::TakeHit(ATownPlayer* Attacker, Town::BodyPart Where)
 {
 	const ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>();
 	if (bDown || !Attacker || !Mode) { return; }
 	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
-	Sim.WakeUp(PersonId);
-	const std::vector<Town::PersonId> Seen = Mode->WitnessesOf(Attacker);
-	const Town::Npc* Me = Sim.FindNpc(PersonId);
-	const Town::Place Here = Me ? Me->Where : Town::Place::City;
-	Health -= Sim.PunchDamage(Attacker->GetPersonId());
-	if (Health <= 0)
-	{
-		Sim.Commit(Town::Deed::Kill, Attacker->GetPersonId(), PersonId, Here, Seen);
-		Attacker->RefreshFromTown();
-		Fall();
-		return;
-	}
-	// One beating is one memory, not one per punch.
-	if (LastHurtHour != Sim.Hour() || LastHurtBy != Attacker->GetPersonId())
-	{
-		LastHurtHour = Sim.Hour();
-		LastHurtBy = Attacker->GetPersonId();
-		Sim.Commit(Town::Deed::Hurt, LastHurtBy, PersonId, Here, Seen);
-		Attacker->RefreshFromTown();
-	}
+	const bool bWasOut = Sim.IsOut(PersonId);
+	const Town::HitReport Done = Sim.Punch(Attacker->GetPersonId(), PersonId, Where, Mode->WitnessesOf(Attacker));
+	if (Done.bDead) { Attacker->ClientNotice(PersonName + TEXT(" is dead.")); }
+	else if (Sim.IsOut(PersonId) && !bWasOut) { Attacker->ClientNotice(PersonName + TEXT(" goes down and doesn't get up.")); }
+	else if (!Done.Text.empty()) { Attacker->ClientNotice(PersonName + TEXT(" has ") + ToUnreal(Done.Text) + TEXT(".")); }
+	Attacker->RefreshFromTown();
+	if (Done.bDead) { Fall(); }
 }
 
 void ATownNpc::Fall()
