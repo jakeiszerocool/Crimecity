@@ -1,4 +1,4 @@
-"""Imports every Art/Export/CityKit*.glb into /Game/CityKit. In Unreal: Tools > Execute Python Script, then pick this file."""
+"""Imports every Art/Export/CityKit*.glb into /Game/CityKit. In Unreal: Tools > Execute Python Script, then pick this file. Restart Unreal afterwards."""
 import glob
 import json
 import os
