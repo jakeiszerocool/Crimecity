@@ -47,9 +47,17 @@ const FSolidBox SolidBoxes[] = {
 // Searched by name, because Unreal versions sort imported files into different subfolders.
 TMap<FName, FAssetData> KitAssets()
 {
-	const IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+	IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+	const FString Folder = TEXT("/Game/CityKit");
 	TArray<FAssetData> Found;
-	Registry.GetAssetsByPath(FName(TEXT("/Game/CityKit")), Found, true);
+	Registry.GetAssetsByPath(FName(*Folder), Found, true);
+	if (Found.Num() == 0 || Registry.IsLoadingAssets())
+	{
+		// Only the editor lists every file by itself. Started with -game, nobody has looked yet.
+		Registry.ScanPathsSynchronous({Folder});
+		Found.Reset();
+		Registry.GetAssetsByPath(FName(*Folder), Found, true);
+	}
 	TMap<FName, FAssetData> Out;
 	for (const FAssetData& Asset : Found) { if (Asset.AssetName.ToString().StartsWith(TEXT("SM_"))) { Out.Add(Asset.AssetName, Asset); } }
 	return Out;

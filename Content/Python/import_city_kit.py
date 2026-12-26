@@ -43,6 +43,25 @@ for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path
         except Exception as error:
             unreal.log_warning(f"City kit: could not set {asset.asset_name} to foliage shading: {error}")
 
+# Unreal swaps in its plain gray material during Play unless each material says what it is used on.
+painted, plain = 0, []
+for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):
+    if str(asset.asset_class_path.asset_name) != "MaterialInstanceConstant":
+        continue
+    material = asset.get_asset()
+    try:
+        for usage in (unreal.MaterialUsage.MATUSAGE_NANITE, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES):
+            unreal.MaterialEditingLibrary.set_material_usage_override(material, usage, True, True)
+        unreal.MaterialEditingLibrary.update_material_instance(material)
+        unreal.EditorAssetLibrary.save_loaded_asset(material)
+        painted += 1
+    except Exception as error:
+        plain.append(str(asset.asset_name))
+        reason = error
+unreal.log(f"City kit: {painted} materials are ready for the game.")
+if plain:
+    unreal.log_warning(f"City kit: {len(plain)} materials may show up plain gray during Play, such as {plain[0]}: {reason}")
+
 names = [str(a.asset_name) for a in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True)]
 meshes = sorted(n for n in names if n.startswith("SM_"))
 missing = [n for n in ("SM_CornerStore", "SM_BlocksHospital") if n not in meshes]
