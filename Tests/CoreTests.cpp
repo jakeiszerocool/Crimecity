@@ -480,6 +480,7 @@ int main()
 		CHECK(T.World.BaseOf(T.Jake, Base::Quickness) == 1); // no points left
 		T.World.Do(T.Jake, Here, Act::FinishSetup, 0);
 		CHECK(!T.Can(Here, Act::AddPoint) && !T.Can(Here, Act::FinishSetup));
+		CHECK(T.World.WantsOf(T.Jake).size() >= 3); // a dream and two things for today, right from the start
 	}
 	{ // Honest work pays into the bank by the hour, and showing up matters.
 		Setup T;

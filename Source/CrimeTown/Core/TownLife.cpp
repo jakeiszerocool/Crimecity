@@ -59,7 +59,7 @@ std::string Sim::DoSetup(Player& Who, Act What, int Extra)
 		for (int& Value : Who.Traits) { Value = 1; }
 		Who.Points = StartPoints;
 		return "All points are back.";
-	default: Who.Ready = 1; return "You're 18, high school is over, and you have a bed at your parents' house for two weeks. After that it's up to you.";
+	default: Who.Ready = 1; PickWants(Who); PickDream(Who); return "You're 18, high school is over, and you have a bed at your parents' house for two weeks. After that it's up to you.";
 	}
 }
 
