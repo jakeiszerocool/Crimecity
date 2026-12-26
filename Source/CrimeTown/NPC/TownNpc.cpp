@@ -210,7 +210,7 @@ void ATownNpc::HearFrom(ATownPlayer* Speaker, const FString& Line)
 	const FString Prompt = ToUnreal(Town::BuildNpcPrompt(Sim, PersonId, SpeakerId, &Answer));
 	const TWeakObjectPtr<ATownNpc> Self(this);
 	const TWeakObjectPtr<ATownPlayer> Human(Speaker);
-	GetGameInstance()->GetSubsystem<UTownAiSubsystem>()->Ask(Prompt, Chat.Lines, [Self, Human, Answer, SpeakerId](const FTownAiReply& Reply)
+	GetGameInstance()->GetSubsystem<UTownAiSubsystem>()->Ask(Prompt, Chat.Lines, [Self, Human, Answer, Clean, SpeakerId](const FTownAiReply& Reply)
 	{
 		ATownNpc* Me = Self.Get();
 		if (!Me) { return; }
@@ -218,12 +218,7 @@ void ATownNpc::HearFrom(ATownPlayer* Speaker, const FString& Line)
 		if (Me->bDown) { return; }
 		Town::Sim& Brain = Me->GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 
-		Town::TalkResult Result = Answer;
-		if (Reply.bOk)
-		{
-			Result.Say = FromUnreal(Reply.Say);
-			Result.PlayerTone = FromUnreal(Reply.Tone);
-		}
+		const Town::TalkResult Result = Reply.bOk ? Town::UseWording(Brain, Me->PersonId, Answer, Clean, FromUnreal(Reply.Say), FromUnreal(Reply.Tone)) : Answer;
 		std::vector<Town::PersonId> Seen;
 		if (const ATownGameMode* Mode = Me->GetWorld()->GetAuthGameMode<ATownGameMode>())
 		{

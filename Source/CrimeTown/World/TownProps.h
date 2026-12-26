@@ -5,7 +5,6 @@
 
 class ATownPlayer;
 class UBoxComponent;
-class UTextRenderComponent;
 
 class UStaticMesh;
 class UStaticMeshComponent;
@@ -48,13 +47,13 @@ public:
 	virtual void BeginPlay() override;
 	void Grab(ATownPlayer* Thief); // host only
 	bool HasLoot() const { return Value > 0; }
+	int32 GetValue() const { return Value; }
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 private:
 	UPROPERTY(Replicated) int32 Value = 250;
 	int32 EmptiedAtHour = 0;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Box;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Label;
 };
 
 // The county jail and the state prison.

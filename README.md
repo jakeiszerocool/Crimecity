@@ -60,7 +60,7 @@ Follow 5th Avenue east to the **US 45 - WAY OUT** sign to bank what you're carry
 
 People can hold a conversation without any AI: the game works out what you mean and what they know, and answers in simple sentences. An AI makes them sound more natural. There are two ways.
 
-**Free, on your own PC:** open [LM Studio](https://lmstudio.ai), load a model and turn its server on (Developer tab). The game finds it by itself, even while you're playing. It needs graphics memory next to Unreal, and models under about 7B often can't follow the reply format. Settings are `LocalUrl` and `LocalModel` in `Config/DefaultGame.ini`.
+**Free, on your own PC:** open [LM Studio](https://lmstudio.ai), load a model and turn its server on (Developer tab). The game finds it by itself, even while you're playing. Set the model's context length to 8192: left at its default, it can fill a 12 GB card and answer five to ten times slower. Llama 3.1 8B then takes about 5.5 GB next to Unreal and answers in about a second. If a reply loses a fact or names somebody it shouldn't, the game uses its own words instead. Settings are `LocalUrl` and `LocalModel` in `Config/DefaultGame.ini`.
 
 **Online:** used first when there is a key. To use it, put your key in `Saved/AI/key.txt`, or in an environment variable called `CRIMETOWN_AI_KEY`. **Never commit a key.**
 

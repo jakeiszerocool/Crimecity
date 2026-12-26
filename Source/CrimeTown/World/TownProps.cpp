@@ -312,11 +312,6 @@ ATownLoot::ATownLoot()
 	RootComponent = Box;
 	Box->SetMobility(EComponentMobility::Movable);
 	Box->SetStaticMesh(CubeMesh());
-	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
-	Label->SetupAttachment(RootComponent);
-	Label->SetRelativeLocation(FVector(0.f, 0.f, 90.f));
-	Label->SetRelativeRotation(FRotator(0.f, -90.f, 0.f));
-	Label->SetHorizontalAlignment(EHTA_Center);
 }
 
 void ATownLoot::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -332,7 +327,6 @@ void ATownLoot::BeginPlay()
 	{
 		Box->SetStaticMesh(Register);
 		SetActorLocation(FVector(0.f, 1145.f, 109.f)); // on the counter
-		Label->SetRelativeLocation(FVector(0.f, 0.f, 50.f));
 	}
 }
 
@@ -344,7 +338,6 @@ void ATownLoot::Tick(float DeltaSeconds)
 		const int32 Now = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Hour();
 		if (Now - EmptiedAtHour >= 24) { Value = 250; }
 	}
-	Label->SetText(FText::FromString(Value > 0 ? FString::Printf(TEXT("Cash box $%d"), Value) : FString(TEXT("Empty"))));
 }
 
 void ATownLoot::Grab(ATownPlayer* Thief)
