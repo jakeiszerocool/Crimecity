@@ -83,11 +83,19 @@ int32 GroundSquare(const UWorld* World, const FVector& Near)
 	const FVector Middle(FMath::RoundToDouble(Near.X / SquareSize) * SquareSize, FMath::RoundToDouble(Near.Y / SquareSize) * SquareSize, 0.0);
 	FCollisionQueryParams Query;
 	for (TActorIterator<ATownLand> It(World); It; ++It) { Query.AddIgnoredActor(*It); }
+	const int32 Trunk = FindTree(Middle, 120.0);
+	if (Trunk != INDEX_NONE && World->GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().TreeState(Trunk) != 1) { return INDEX_NONE; } // anything but a stump is in the way
 	for (const FVector& Corner : {FVector::ZeroVector, FVector(80.0, 80.0, 0.0), FVector(-80.0, 80.0, 0.0), FVector(80.0, -80.0, 0.0), FVector(-80.0, -80.0, 0.0)})
 	{
-		// Anything taller than a curb is a wall, a roof or a parked car.
 		FHitResult Hit;
-		if (World->LineTraceSingleByChannel(Hit, Middle + Corner + FVector(0.0, 0.0, 3000.0), Middle + Corner - FVector(0.0, 0.0, 60.0), ECC_Visibility, Query) && Hit.ImpactPoint.Z > 45.0) { return INDEX_NONE; }
+		const auto LookDown = [&]() { return World->LineTraceSingleByChannel(Hit, Middle + Corner + FVector(0.0, 0.0, 3000.0), Middle + Corner - FVector(0.0, 0.0, 60.0), ECC_Visibility, Query) && Hit.ImpactPoint.Z > 45.0; };
+		while (LookDown())
+		{
+			// Anything taller than a curb is a wall, a roof or a parked car. Branches overhead don't stop a shovel.
+			const UStaticMeshComponent* Above = Cast<UStaticMeshComponent>(Hit.GetComponent());
+			if (!Above || !Above->GetStaticMesh() || !IsTreeMesh(Above->GetStaticMesh()->GetName())) { return INDEX_NONE; }
+			Query.AddIgnoredComponent(Above);
+		}
 	}
 	return Town::Sim::LandNumber(static_cast<float>(Middle.X), static_cast<float>(Middle.Y));
 }

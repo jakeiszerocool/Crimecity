@@ -207,12 +207,12 @@ void StartTownShots(ATownHud* Hud)
 	});
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("15_stump")); });
-	Steps.Add([Pick, Queue, SelfOf](ATownHud&, ATownPlayer&)
+	Steps.Add([Pick, Queue, Check, SelfOf](ATownHud&, ATownPlayer&)
 	{
 		for (int32 Load = 0; Load < 4; ++Load) { Pick(Town::Act::DigGround, 0); }
-		Queue->Add([SelfOf](ATownHud&, ATownPlayer& Me)
+		Queue->Add([Check, SelfOf](ATownHud&, ATownPlayer& Me)
 		{
-			UE_LOG(LogCrimeTown, Display, TEXT("Town shots: dug %d loads"), SelfOf(Me).Earth);
+			Check(SelfOf(Me).Earth > 0, TEXT("digging a hole next to a stump"));
 			Me.TeleportTo(Me.GetActorLocation() - Me.GetActorForwardVector() * 420.0, Me.GetActorRotation(), false, true);
 		});
 	});
