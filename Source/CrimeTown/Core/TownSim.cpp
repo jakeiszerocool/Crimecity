@@ -242,8 +242,9 @@ void Sim::Feel(Npc& Who, const Memory& What)
 	const float Skittish = 1.4f - 0.9f * Who.Personality.Bravery;
 	const float Touchy = What.What == Deed::Insult ? 0.6f + 1.2f * Who.Personality.Temper : 1.f;
 	const float Charming = What.What == Deed::Kindness ? 1.f + 0.05f * static_cast<float>(SkillLevel(What.Actor, Skill::Charisma)) : 1.f;
+	const float Scary = What.What >= Deed::Threat && Has(What.Actor, Perk::Menacing) ? 1.3f : 1.f;
 	View.Trust = Clamp(View.Trust + Impact.Trust * Weight * Touchy * Charming, -100.f, 100.f);
-	View.Fear = Clamp(View.Fear + Impact.Fear * Weight * (Impact.Fear > 0.f ? Skittish : 1.f), -100.f, 100.f);
+	View.Fear = Clamp(View.Fear + Impact.Fear * Weight * (Impact.Fear > 0.f ? Skittish * Scary : 1.f), -100.f, 100.f);
 	View.Respect = Clamp(View.Respect + Impact.Respect * Weight, -100.f, 100.f);
 	if (What.What >= Deed::Threat)
 	{
@@ -514,6 +515,7 @@ std::string Sim::Save() const
 		Out += "\n";
 		for (const auto& Known : P.Secrets) { Out += "SECRET\t" + Num(Known.first) + "\t" + Num(Known.second ? 1 : 0) + "\n"; }
 		for (const Charge& C : P.Charges) { Out += "CHARGE\t" + Num(C.EventId) + "\t" + Num(static_cast<int>(C.What)) + "\n"; }
+		for (int Learned : P.Perks) { Out += "PERK\t" + Num(Learned) + "\n"; }
 		for (PersonId Id : P.Leads) { Out += "LEAD\t" + Num(Id) + "\n"; }
 		for (const auto& Seen : P.Cased) { Out += "CASED\t" + Num(Seen.first) + "\t" + Num(Seen.second) + "\n"; }
 		for (int Id : P.Settled) { Out += "SETTLED\t" + Num(Id) + "\n"; }
@@ -523,6 +525,11 @@ std::string Sim::Save() const
 			Out += "BOND\t" + Num(Tie.first) + "\t" + Num(B.Love) + "\t" + Num(B.Stage) + "\t" + Num(B.LastFlirt) + "\t" + Num(B.LastDate) + "\t" + Num(B.LastNight) + "\n";
 		}
 		for (const auto& Talk : P.LastTalks) { Out += "TALK\t" + Num(Talk.first) + "\t" + Num(Talk.second) + "\n"; }
+		for (const auto& Known : P.Met)
+		{
+			Out += "MET\t" + Num(Known.first) + "\t" + Num(Known.second.Talks) + "\t" + Num(Known.second.LastHour) + "\n";
+			for (const ToldFact& Fact : Known.second.Told) { Out += "TOLD\t" + Num(Known.first) + "\t" + Num(Fact.Hour) + "\t" + Clean(Fact.About) + "\t" + Clean(Fact.Text) + "\n"; }
+		}
 		for (const Expecting& E : P.Babies) { Out += "EXPECTING\t" + Num(E.With) + "\t" + Num(E.Due) + "\t" + Num(E.PlayerCarries ? 1 : 0) + "\n"; }
 		for (const Child& C : P.Children) { Out += "CHILD\t" + Clean(C.Name) + "\t" + Num(C.OtherParent) + "\t" + Num(C.Born) + "\t" + Num(C.Care) + "\n"; }
 	}
@@ -595,6 +602,11 @@ bool Sim::Load(const std::string& Text)
 			C.EventId = Int(F[1]); C.What = static_cast<Crime>(Int(F[2]));
 			Fresh.Humans.back().Charges.push_back(C);
 		}
+		else if (Kind == "PERK" && F.size() == 2 && !Fresh.Humans.empty())
+		{
+			if (!InRange(Int(F[1]), static_cast<int>(Perk::Count))) { return false; }
+			Fresh.Humans.back().Perks.insert(Int(F[1]));
+		}
 		else if (Kind == "SETTLED" && F.size() == 2 && !Fresh.Humans.empty()) { Fresh.Humans.back().Settled.insert(Int(F[1])); }
 		else if (Kind == "BOND" && F.size() == 7 && !Fresh.Humans.empty())
 		{
@@ -603,6 +615,17 @@ bool Sim::Load(const std::string& Text)
 			B.Love = Int(F[2]); B.Stage = Int(F[3]); B.LastFlirt = Int(F[4]); B.LastDate = Int(F[5]); B.LastNight = Int(F[6]);
 		}
 		else if (Kind == "TALK" && F.size() == 3 && !Fresh.Humans.empty()) { Fresh.Humans.back().LastTalks[Int(F[1])] = Int(F[2]); }
+		else if (Kind == "MET" && F.size() == 4 && !Fresh.Humans.empty())
+		{
+			Acquaintance& Known = Fresh.Humans.back().Met[Int(F[1])];
+			Known.Talks = Int(F[2]); Known.LastHour = Int(F[3]);
+		}
+		else if (Kind == "TOLD" && F.size() == 5 && !Fresh.Humans.empty())
+		{
+			ToldFact Fact;
+			Fact.Hour = Int(F[2]); Fact.About = F[3]; Fact.Text = F[4];
+			Fresh.Humans.back().Met[Int(F[1])].Told.push_back(Fact);
+		}
 		else if (Kind == "EXPECTING" && F.size() == 4 && !Fresh.Humans.empty())
 		{
 			Expecting E;

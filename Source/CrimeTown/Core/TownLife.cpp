@@ -1,4 +1,4 @@
-// The straight side of life: who you are, honest work, love and family. Also the menu that ties all the choices together.
+// The straight side of life: who you are, honest work, love and family. Also the list that ties all the choices together.
 #include "TownSim.h"
 #include <algorithm>
 
@@ -63,7 +63,7 @@ void Sim::SetupChoices(const Player& Who, std::vector<Choice>& Out) const
 	{
 		if (Who.Points > 0 && Who.Traits[Index] < MaxBase) { Add(Out, Act::AddPoint, std::string("Add to ") + ToText(static_cast<Base>(Index)) + " (" + std::to_string(Who.Traits[Index]) + ")", Index); }
 	}
-	Add(Out, Act::ChooseBody, Who.Woman ? "You're a woman. Switch to a man" : "You're a man. Switch to a woman");
+	Add(Out, Act::ChooseBody, Who.Woman ? "Woman" : "Man");
 	if (Who.Points < StartPoints) { Add(Out, Act::StartOver, "Start over"); }
 	if (Who.Points == 0) { Add(Out, Act::FinishSetup, "Done, start living"); }
 }
@@ -73,7 +73,7 @@ std::string Sim::DoSetup(Player& Who, Act What, int Extra)
 	switch (What)
 	{
 	case Act::ChooseBody: Who.Woman = Who.Woman ? 0 : 1; return std::string();
-	case Act::AddPoint: ++Who.Traits[Extra]; --Who.Points; return Who.Points ? std::to_string(Who.Points) + " points left." : "No points left. Pick Done when you're happy with it.";
+	case Act::AddPoint: ++Who.Traits[Extra]; --Who.Points; return Who.Points ? std::to_string(Who.Points) + (Who.Points == 1 ? " point left." : " points left.") : "No points left. Pick Done when you're happy with it.";
 	case Act::StartOver:
 		for (int& Value : Who.Traits) { Value = 1; }
 		Who.Points = StartPoints;
@@ -109,22 +109,24 @@ int Sim::TakeHarm(PersonId PlayerId)
 	return Amount;
 }
 
+int Sim::Thrift(const Player& Who, int Cost) const { return Has(Who.Id, Perk::Thrifty) ? Cost * 4 / 5 : Cost; }
+
 void Sim::NeedChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const
 {
 	if (Here.Spot >= 0 && Here.Spot < static_cast<int>(Spots().size()))
 	{
 		const Spot& Around = Spots()[static_cast<size_t>(Here.Spot)];
-		if (Around.What == Spot::Kind::Food) { Add(Out, Act::Eat, "Buy a meal (" + Cash(MealCost) + ")"); }
+		if (Around.What == Spot::Kind::Food) { Add(Out, Act::Eat, "Buy a meal (" + Cash(Thrift(Who, MealCost)) + ")"); }
 		else if (static_cast<int>(Around.Bed) == Who.Lives && Who.Inside == -1) { Add(Out, Act::GoIn, "Go inside"); }
 		else if (static_cast<int>(Around.Bed) == Who.Lives)
 		{
 			Add(Out, Act::Sleep, "Go to bed");
-			Add(Out, Act::Eat, Around.Bed == Home::Parents ? "Eat what's in the fridge" : "Cook something (" + Cash(MealCost / 2) + ")");
+			Add(Out, Act::Eat, Around.Bed == Home::Parents ? "Eat what's in the fridge" : "Cook something (" + Cash(Thrift(Who, MealCost / 2)) + ")");
 			if (Who.Goods[0] + Who.Goods[1] + Who.Goods[2] > 0) { Add(Out, Act::HideGoods, "Hide your drugs here"); }
 			if (Who.Hidden[0] + Who.Hidden[1] + Who.Hidden[2] > 0) { Add(Out, Act::TakeGoods, "Take your drugs with you"); }
 		}
-		else if (Around.Bed == Home::Motel) { Add(Out, Act::Rent, "Take a room (" + Cash(MotelRent) + " a day)"); }
-		else if (Around.Bed == Home::Apartment) { Add(Out, Act::Rent, "Rent the apartment (" + Cash(ApartmentRent) + " a day, " + Cash(Deposit) + " deposit)"); }
+		else if (Around.Bed == Home::Motel) { Add(Out, Act::Rent, "Take a room (" + Cash(Thrift(Who, MotelRent)) + " a day)"); }
+		else if (Around.Bed == Home::Apartment) { Add(Out, Act::Rent, "Rent the apartment (" + Cash(Thrift(Who, ApartmentRent)) + " a day, " + Cash(Deposit) + " deposit)"); }
 	}
 	else if (Who.Tired >= 50 && Who.Inside == -1) { Add(Out, Act::SleepRough, "Sleep rough"); }
 }
@@ -141,7 +143,7 @@ std::string Sim::DoNeed(Player& Who, const Nearby& Here, Act What)
 	case Act::Eat:
 	{
 		const Spot& Table = Spots()[static_cast<size_t>(Here.Spot)];
-		const int Cost = Table.What == Spot::Kind::Food ? MealCost : Table.Bed == Home::Parents ? 0 : MealCost / 2;
+		const int Cost = Table.What == Spot::Kind::Food ? Thrift(Who, MealCost) : Table.Bed == Home::Parents ? 0 : Thrift(Who, MealCost / 2);
 		if (Who.Hunger < 10) { return "You're full."; }
 		if (!Pay(Who, Cost)) { return "You can't afford it."; }
 		Who.Hunger = std::max(0, Who.Hunger - 60);
@@ -156,7 +158,7 @@ std::string Sim::DoNeed(Player& Who, const Nearby& Here, Act What)
 		if (Who.Felonies > 0) { return "The landlord ran a background check. No."; }
 		if (!Pay(Who, Deposit)) { return "You need " + Cash(Deposit) + " for the deposit."; }
 	}
-	else if (!Pay(Who, MotelRent)) { return "You can't afford a room."; }
+	else if (!Pay(Who, Thrift(Who, MotelRent))) { return "You can't afford a room."; }
 	Who.Lives = static_cast<int>(Bed);
 	Who.RentLate = 0;
 	for (int& Amount : Who.Hidden) { Amount = 0; } // whatever was hidden at the old place stays there
@@ -184,8 +186,8 @@ void Sim::UpdateNeeds(Player& Who)
 	else
 	{
 		const int Before = Who.Hunger, Awake = Who.Tired, Alone = Who.Lonely;
-		Who.Hunger = Capped(Who.Hunger + 4);
-		Who.Tired = Capped(Who.Tired + (Who.OnShift ? 6 : 4));
+		Who.Hunger = Capped(Who.Hunger + (Has(Who.Id, Perk::LightEater) ? 3 : 4));
+		Who.Tired = Capped(Who.Tired + (Who.OnShift ? 6 : 4) - (Has(Who.Id, Perk::NightOwl) ? 1 : 0));
 		Who.Lonely = Capped(Who.Lonely + 1);
 		if (Before < 70 && Who.Hunger >= 70) { Tell(Who.Id, "You're hungry. Find something to eat."); }
 		if (Awake < 70 && Who.Tired >= 70) { Tell(Who.Id, "You're worn out. You need a bed."); }
@@ -205,7 +207,7 @@ void Sim::UpdateNeeds(Player& Who)
 	}
 	else if (Bed == Home::Motel || Bed == Home::Apartment)
 	{
-		const int Rent = Bed == Home::Motel ? MotelRent : ApartmentRent;
+		const int Rent = Thrift(Who, Bed == Home::Motel ? MotelRent : ApartmentRent);
 		const int Owed = Rent * (Who.RentLate + 1);
 		if (Pay(Who, Owed)) { Who.RentLate = 0; return; }
 		++Who.RentLate;
@@ -230,7 +232,7 @@ int Sim::Wage(PersonId PlayerId) const
 	const Player* Human = FindPlayer(PlayerId);
 	if (!Human || Human->Employer < 0) { return 0; }
 	const int Full = Workplaces()[static_cast<size_t>(Human->Employer)].Pay;
-	return Full + Full * SkillLevel(PlayerId, Skill::Work) / 10;
+	return Full + Full * (2 * SkillLevel(PlayerId, Skill::Work) + (Has(PlayerId, Perk::Raise) ? 3 : 0)) / 20;
 }
 
 void Sim::WorkChoices(const Player& Who, int Where, std::vector<Choice>& Out) const
@@ -256,7 +258,7 @@ std::string Sim::DoWork(Player& Who, int Where, Act What)
 		if (bBossHatesYou) { return Boss->Name + " remembers what you did. No."; }
 		if (Work.NoFelons && Who.Felonies > 0) { return "They ran a background check. No felony records."; }
 		if (Who.Traits[static_cast<int>(Base::Smarts)] < Work.Smarts) { return "You aren't smart enough for this one. It takes " + std::to_string(Work.Smarts) + "."; }
-		if (SkillLevel(Who.Id, Skill::Work) < Work.Skill) { return "They want more experience: work level " + std::to_string(Work.Skill) + "."; }
+		if (SkillLevel(Who.Id, Skill::Work) + (Has(Who.Id, Perk::GoodReferences) ? 1 : 0) < Work.Skill) { return "They want more experience: work level " + std::to_string(Work.Skill) + "."; }
 		Who.Employer = Where;
 		Who.LastWorked = Clock;
 		return std::string("You're hired as a ") + Work.Title + ". Miss three days and you're out.";
@@ -321,7 +323,7 @@ std::string Sim::DoRomance(Player& Who, Npc& With, Act What)
 {
 	Bond& Tie = Who.Bonds[With.Id];
 	const float Trust = OpinionOf(With.Id, Who.Id).Trust;
-	const int Appeal = Who.Traits[static_cast<int>(Base::Looks)] + SkillLevel(Who.Id, Skill::Charisma) / 2;
+	const int Appeal = Who.Traits[static_cast<int>(Base::Looks)] + SkillLevel(Who.Id, Skill::Charisma) / 2 + (Has(Who.Id, Perk::Charmer) ? 2 : 0);
 	switch (What)
 	{
 	case Act::Flirt:
@@ -504,7 +506,7 @@ void Sim::UpdateFamily(Player& Who)
 	}
 }
 
-// The menu
+// What you can do
 
 std::vector<Choice> Sim::Choices(PersonId PlayerId, const Nearby& Here) const
 {
@@ -520,7 +522,7 @@ std::vector<Choice> Sim::Choices(PersonId PlayerId, const Nearby& Here) const
 	// Nobody deals, talks or dates while asleep or held captive.
 	if (Person && Person->Alive && Person->HeldBy == Nobody && !IsSleeping(Here.Who))
 	{
-		Add(Out, Act::Business, "Business");
+		Add(Out, Act::Business, "Ask about work");
 		Add(Out, Act::GetToKnow, "Get to know them");
 		const auto Known = Human->Secrets.find(Here.Who);
 		if (Known != Human->Secrets.end() && !Known->second) { Add(Out, Act::Pressure, "Use their secret against them"); }

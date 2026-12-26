@@ -1,65 +1,144 @@
 #include "UI/TownHud.h"
-#include "Engine/Canvas.h"
+#include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerController.h"
+#include "ImageUtils.h"
+#include "Misc/Paths.h"
 #include "NPC/TownNpc.h"
 #include "Player/TownPlayer.h"
-#include "World/TownGameState.h"
-#include "World/TownProps.h"
+#include "UI/STownDisplay.h"
+#include "UI/STownFocus.h"
+#include "UI/STownMenu.h"
+#include "UI/STownSetup.h"
+#include "UI/TownShots.h"
+
+void ATownHud::BeginPlay()
+{
+	Super::BeginPlay();
+	UGameViewportClient* View = GetWorld()->GetGameViewport();
+	if (!View || !PlayerOwner || !PlayerOwner->IsLocalController()) { return; }
+	const TSharedRef<STownDisplay> Fresh = SNew(STownDisplay).Hud(this);
+	Display = Fresh;
+	View->AddViewportWidgetContent(Fresh, 5);
+	StartTownShots(this);
+}
+
+void ATownHud::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	CloseScreen();
+	if (UGameViewportClient* View = GetWorld()->GetGameViewport()) { if (Display.IsValid()) { View->RemoveViewportWidgetContent(Display.ToSharedRef()); } }
+	Display.Reset();
+	Super::EndPlay(EndPlayReason);
+}
+
+ATownPlayer* ATownHud::GetTownPlayer() const { return Cast<ATownPlayer>(GetOwningPawn()); }
 
 void ATownHud::DrawHUD()
 {
 	Super::DrawHUD();
-	const ATownPlayer* Me = Cast<ATownPlayer>(GetOwningPawn());
-	const ATownGameState* State = GetWorld()->GetGameState<ATownGameState>();
-	if (!Me || !State || !Canvas) { return; }
-
-	const float Scale = 1.2f;
-	float Y = 30.f;
-	const auto Line = [&](const FString& Text, const FLinearColor& Color) { DrawText(Text, Color, 30.f, Y, nullptr, Scale); Y += 22.f; };
-	const auto Lines = [&](const FString& Text, const FLinearColor& Color)
-	{
-		TArray<FString> Parts;
-		Text.ParseIntoArrayLines(Parts);
-		for (const FString& Part : Parts) { Line(Part, Color); }
-	};
-	Line(FString::Printf(TEXT("Day %d, %02d:00"), State->TownHour / 24 + 1, State->TownHour % 24), FLinearColor::White);
-	Line(FString::Printf(TEXT("Carrying $%d   Bank $%d   Health %d of %d"), Me->GetCarried(), Me->GetStashed(), Me->GetHealth(), Me->GetMaxHealth()), FLinearColor::White);
-	Lines(Me->GetStatus(), FLinearColor(0.8f, 0.85f, 0.9f));
-	if (!State->News.IsEmpty()) { Line(TEXT("Word on the street: ") + State->News, FLinearColor(1.f, 0.8f, 0.3f)); }
-	if (Me->IsAsleep()) { Line(TEXT("Asleep..."), FLinearColor(0.6f, 0.7f, 1.f)); }
-	Y += 10.f;
-	Lines(Me->GetNotice(), FLinearColor(0.5f, 1.f, 0.6f));
-
-	// The number keys, eight choices at a time.
-	const TArray<FString>& Menu = Me->GetMenu();
-	const int32 First = Me->GetMenuPage() * 8 < Menu.Num() ? Me->GetMenuPage() * 8 : 0;
-	const int32 Last = FMath::Min(First + 8, Menu.Num());
-	const float Left = FMath::Max(30.f, static_cast<float>(Canvas->SizeX) - 560.f);
-	float Down = static_cast<float>(Canvas->SizeY) - 90.f - 24.f * static_cast<float>(Last - First + (Menu.Num() > 8 ? 1 : 0));
-	for (int32 Index = First; Index < Last; ++Index)
-	{
-		DrawText(FString::Printf(TEXT("[%d] %s"), Index - First + 1, *Menu[Index]), FLinearColor::White, Left, Down, nullptr, Scale);
-		Down += 24.f;
-	}
-	if (Menu.Num() > 8) { DrawText(TEXT("[9] More"), FLinearColor(0.7f, 0.7f, 0.7f), Left, Down, nullptr, Scale); }
-
-	// Names over the places that matter, so you can find work, a bed and the courthouse.
-	const auto Mark = [&](const FString& Name, float X, float PlaceY)
-	{
-		const FVector Where(X, PlaceY, 900.0);
-		const double Distance = FVector::Dist2D(Where, Me->GetActorLocation());
-		if (Distance < 1500.0 || Distance > 60000.0) { return; }
-		const FVector OnScreen = Project(Where);
-		if (OnScreen.Z > 0.0) { DrawText(FString::Printf(TEXT("%s, %d m"), *Name, static_cast<int32>(Distance / 100.0)), FLinearColor(1.f, 1.f, 1.f, 0.6f), static_cast<float>(OnScreen.X), static_cast<float>(OnScreen.Y)); }
-	};
-	if (!Me->IsJailed())
-	{
-		for (const Town::Workplace& Work : Town::Workplaces()) { Mark(FString(UTF8_TO_TCHAR(Work.Name)), Work.X, Work.Y); }
-		for (const Town::Spot& Known : Town::Spots()) { if (Known.What == Town::Spot::Kind::Bed) { Mark(FString(UTF8_TO_TCHAR(Known.Name)), Known.X, Known.Y); } }
-	}
-
-	FString Hint = TEXT("[Shift] Run");
-	if (const ATownNpc* Near = Me->FindNpc()) { Hint = TEXT("[E] Talk to ") + Near->GetPersonName() + TEXT("   [Left click] Punch"); }
-	if (Me->FindLoot()) { Hint += TEXT("   [F] Grab the cash"); }
-	DrawText(Hint, FLinearColor::White, 30.f, Canvas->SizeY - 60.f, nullptr, Scale);
+	const ATownPlayer* Me = GetTownPlayer();
+	if (Me && Me->GetSheet().Version > 0 && !Me->GetSheet().bReady && !HasScreen()) { Show(SNew(STownSetup).Hud(this), true); }
 }
+
+void ATownHud::OpenPerson(ATownNpc* Who)
+{
+	ATownPlayer* Me = GetTownPlayer();
+	if (!Me || !Who || HasScreen()) { return; }
+	Me->FocusOn(Who);
+	Show(SNew(STownFocus).Hud(this).Person(Who), false);
+}
+
+void ATownHud::OpenPlace() { if (!HasScreen()) { Show(SNew(STownFocus).Hud(this), false); } }
+void ATownHud::OpenMenu(int32 Page) { if (!HasScreen()) { Show(SNew(STownMenu).Hud(this).Page(Page), true); } }
+
+void ATownHud::Show(const TSharedRef<STownScreen>& Fresh, bool bPause)
+{
+	UGameViewportClient* View = GetWorld()->GetGameViewport();
+	if (!View || !PlayerOwner) { return; }
+	Screen = Fresh;
+	View->AddViewportWidgetContent(Fresh, 10);
+	PlayerOwner->FlushPressedKeys(); // or you would keep walking
+	FInputModeUIOnly Mode;
+	Mode.SetWidgetToFocus(Fresh->FirstFocus());
+	PlayerOwner->SetInputMode(Mode);
+	PlayerOwner->SetShowMouseCursor(true);
+	// Time stops only when nobody else is playing.
+	const AGameStateBase* State = GetWorld()->GetGameState();
+	bPausedGame = bPause && GetNetMode() != NM_Client && State && State->PlayerArray.Num() == 1;
+	if (bPausedGame) { PlayerOwner->SetPause(true); }
+}
+
+void ATownHud::CloseScreen()
+{
+	if (!Screen.IsValid()) { return; }
+	const TSharedRef<STownScreen> Closing = Screen.ToSharedRef(); // keep it alive while it finishes its own event
+	Screen.Reset();
+	if (UGameViewportClient* View = GetWorld()->GetGameViewport()) { View->RemoveViewportWidgetContent(Closing); }
+	if (ATownPlayer* Me = GetTownPlayer()) { if (Me->GetFocus()) { Me->FocusOn(nullptr); } }
+	if (!PlayerOwner) { return; }
+	if (bPausedGame) { PlayerOwner->SetPause(false); }
+	bPausedGame = false;
+	PlayerOwner->SetInputMode(FInputModeGameOnly());
+	PlayerOwner->SetShowMouseCursor(false);
+}
+
+TArray<FTownPlace> ATownHud::Places() const
+{
+	TArray<FTownPlace> Out;
+	const ATownPlayer* Me = GetTownPlayer();
+	const FTownSheet Sheet = Me ? Me->GetSheet() : FTownSheet();
+	const auto Add = [&Out](const char* Name, const TCHAR* Letter, float X, float Y, bool bYours)
+	{
+		FTownPlace Next;
+		Next.Name = FString(UTF8_TO_TCHAR(Name));
+		Next.Name[0] = FChar::ToUpper(Next.Name[0]);
+		Next.Letter = Letter;
+		Next.At = FVector2D(X, Y);
+		Next.bYours = bYours;
+		Out.Add(Next);
+	};
+	for (const Town::Spot& Known : Town::Spots())
+	{
+		if (Known.What != Town::Spot::Kind::Bed) { continue; }
+		const bool bHome = static_cast<int32>(Known.Bed) == Sheet.Lives;
+		Add(Known.Name, bHome ? TEXT("H") : TEXT("B"), Known.X, Known.Y, bHome);
+	}
+	for (int32 Index = 0; Index < static_cast<int32>(Town::Workplaces().size()); ++Index)
+	{
+		const Town::Workplace& Known = Town::Workplaces()[Index];
+		Add(Known.Name, Index == Sheet.Employer ? TEXT("W") : TEXT("J"), Known.X, Known.Y, Index == Sheet.Employer);
+	}
+	Add("the way out of town", TEXT("X"), 13000.f, -490.f, false);
+	return Out;
+}
+
+FVector ATownHud::MapSpotOf(const ATownPlayer* Who)
+{
+	if (!Who) { return FVector::ZeroVector; }
+	return Who->GetSheet().bIndoors ? Who->GetSheet().MapSpot : Who->GetActorLocation();
+}
+
+UTexture2D* ATownHud::GetMap(bool bSmall)
+{
+	TObjectPtr<UTexture2D>& Map = bSmall ? SmallMap : BigMap;
+	if (!Map) { Map = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir() / (bSmall ? TEXT("UI/TownMapSmall.png") : TEXT("UI/TownMap.png"))); }
+	return Map;
+}
+
+// Shared by every screen
+
+FReply STownScreen::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
+{
+	if (InKeyEvent.GetKey() == EKeys::Escape) { Close(); return FReply::Handled(); }
+	return SCompoundWidget::OnKeyDown(MyGeometry, InKeyEvent);
+}
+
+// A click on nothing must not take the keyboard away from the screen.
+FReply STownScreen::OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) { return FReply::Handled().SetUserFocus(FirstFocus(), EFocusCause::Mouse); }
+
+void STownScreen::Close() { if (ATownHud* Mine = Hud.Get()) { Mine->CloseScreen(); } }
+ATownPlayer* STownScreen::Me() const { return Hud.IsValid() ? Hud->GetTownPlayer() : nullptr; }

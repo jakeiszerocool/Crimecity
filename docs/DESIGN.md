@@ -17,13 +17,15 @@ Only the current map is loaded. The others move on through simple background upd
 
 **Losing:** dying costs everything you carry. Arrest costs the loot plus jail time or a bribe. A raid takes some of what's stored at home.
 
-**NPCs:** each has a personality, needs, goals, memories, and an opinion of everyone they know. One online AI model voices them all in turn. Game code handles movement, fights, money and deaths. NPCs who die stay dead.
+**NPCs:** each has a personality, needs, goals, memories, and an opinion of everyone they know. What they answer is worked out by game code from those memories. An AI model, online or on the player's PC, can voice it, and all of them share the one model. Game code handles movement, fights, money and deaths. NPCs who die stay dead.
 
 **Game master:** sees everything, starts events, and never hands NPCs its secrets.
 
 **You:** base skills (strength, toughness, quickness, smarts, looks) are points you hand out once. Everything else improves only by doing it.
 
-**The menu:** the number keys show what you can do with whoever and whatever is near. `Sim::Choices` lists it and `Sim::Do` refuses anything not on the list.
+**The skill tree:** four perks for each skill, bought with points that come from skill levels. You still have to do the thing to get the level, so nobody learns to fight by delivering envelopes.
+
+**The screen:** nothing floats in the world. One key turns you to the person or place in front of you, and what you can say and do shows beside them. `Sim::Choices` lists it, `GroupOf` says where on the screen it belongs, and `Sim::Do` refuses anything not on the list. The pause menu holds your skills, the tree, the map and a journal, and stops time when you play alone.
 
 **The law:** see [LAW.md](LAW.md). Only people who were there can testify, so witnesses matter: they can be scared, befriended, paid or lost.
 

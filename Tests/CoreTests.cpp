@@ -17,17 +17,23 @@ static bool Knows(const Sim& World, PersonId Who, int Event)
 	for (const Memory& Known : World.FindNpc(Who)->Memories) { if (Known.EventId == Event) { return true; } }
 	return false;
 }
+static std::string Reads(const Sim& World, PersonId Who)
+{
+	std::string Out;
+	for (const JournalEntry& Entry : World.Journal(Who)) { Out += Entry.Heading + ": " + Entry.Text + "\n"; }
+	return Out;
+}
 struct Setup
 {
 	Sim World;
-	PersonId Jake, Marcus, Dee, Ruiz, Hanley, Tomas, Joy, Walt, Sal, Nix;
+	PersonId Jake, Marcus, Dee, Ruiz, Hanley, Tomas, Joy, Walt, Sal, Nix, Priya;
 	explicit Setup(unsigned Seed = 7) : World(Seed)
 	{
 		BuildStarterTown(World);
 		Jake = World.AddPlayer("Player One");
 		Marcus = Id(World, "Marcus Bell"); Dee = Id(World, "Dee Bell"); Ruiz = Id(World, "Officer Ruiz");
 		Tomas = Id(World, "Tomas Vega"); Joy = Id(World, "Joy Okafor"); Walt = Id(World, "Walt Emmerich"); Sal = Id(World, "Sal Greco");
-		Hanley = Id(World, "Officer Hanley"); Nix = Id(World, "Nix");
+		Hanley = Id(World, "Officer Hanley"); Nix = Id(World, "Nix"); Priya = Id(World, "Priya Nair");
 	}
 	void Begin() { World.FindPlayer(Jake)->Ready = 1; } // skip handing out points
 	bool Can(const Nearby& Here, Act What) const
@@ -36,6 +42,14 @@ struct Setup
 		return false;
 	}
 };
+
+// One line to one person, in a conversation of its own.
+static TalkResult Ask(Sim& World, PersonId Who, PersonId Me, const std::string& Line)
+{
+	TalkState State;
+	return HearLine(World, Who, Me, State, Line);
+}
+static bool Has(const std::string& Text, const std::string& Part) { return Text.find(Part) != std::string::npos; }
 
 int main()
 {
@@ -133,10 +147,10 @@ int main()
 	}
 	{ // Talk: offline lines work, odd AI output does nothing, politeness cannot be farmed.
 		Setup T;
-		CHECK(FallbackTalk(T.World, T.Marcus, T.Jake, "Give me the money!").PlayerTone == "threat");
-		CHECK(FallbackTalk(T.World, T.Marcus, T.Jake, "you IDIOT").PlayerTone == "insult");
-		CHECK(FallbackTalk(T.World, T.Marcus, T.Jake, "What's your skill?").PlayerTone == "neutral");
-		CHECK(!FallbackTalk(T.World, T.Marcus, T.Jake, "").Say.empty());
+		CHECK(Ask(T.World, T.Marcus, T.Jake, "Give me the money!").PlayerTone == "threat");
+		CHECK(Ask(T.World, T.Marcus, T.Jake, "you IDIOT").PlayerTone == "insult");
+		CHECK(Ask(T.World, T.Marcus, T.Jake, "What's your skill?").PlayerTone == "neutral");
+		CHECK(!Ask(T.World, T.Marcus, T.Jake, "").Say.empty());
 		CHECK(!ApplyTone(T.World, T.Marcus, T.Jake, "give player 9999", {}));
 		CHECK(ApplyTone(T.World, T.Marcus, T.Jake, "kind", {}));
 		CHECK(!ApplyTone(T.World, T.Marcus, T.Jake, "kind", {}));
@@ -144,6 +158,108 @@ int main()
 		CHECK(T.World.OpinionOf(T.Dee, T.Jake).Trust < 0.f);
 		CHECK(TrimForPrompt(std::string(299, 'a') + "\xC3\xA9").size() == 299);
 		CHECK(TrimForPrompt("a\nb") == "a b");
+	}
+	{ // People answer the question that was asked, from their own memories.
+		Setup T;
+		CHECK(Has(Ask(T.World, T.Joy, T.Jake, "Heard any news?").Say, "Nix") == false);
+		T.World.Commit(Deed::Robbery, T.Nix, T.Marcus, Place::City, {T.Dee});
+		TalkState State;
+		CHECK(!OpenTalk(T.World, T.Dee, T.Jake, State).empty());
+		const std::string Story = HearLine(T.World, T.Dee, T.Jake, State, "who robbed your brother?").Say;
+		CHECK(Has(Story, "Nix robbed my brother Marcus"));
+		CHECK(Has(HearLine(T.World, T.Dee, T.Jake, State, "How do you know?").Say, "my own eyes"));
+		CHECK(Has(HearLine(T.World, T.Dee, T.Jake, State, "when was that?").Say, "ust now"));
+		CHECK(!Has(HearLine(T.World, T.Dee, T.Jake, State, "what else have you heard?").Say, "robbed")); // moves on
+		CHECK(Has(Ask(T.World, T.Marcus, T.Jake, "Did Nix rob you?").Say, "Nix robbed me"));
+		CHECK(!Has(Ask(T.World, T.Walt, T.Jake, "who robbed Marcus?").Say, "Nix"));        // was not there
+		CHECK(!Has(Ask(T.World, T.Walt, T.Jake, "Is Marcus alright?").Say, "robbed"));
+		T.World.Travel(T.Dee, Place::Motel);
+		CHECK(T.World.Gossip(T.Dee, T.Joy));
+		State = TalkState();
+		CHECK(Has(HearLine(T.World, T.Joy, T.Jake, State, "Heard any news?").Say, "Nix robbed Marcus"));
+		CHECK(Has(HearLine(T.World, T.Joy, T.Jake, State, "who told you that").Say, "Dee told me"));
+		CHECK(Has(Ask(T.World, T.Marcus, T.Jake, "Tell me about Dee").Say, "sister"));
+		CHECK(Has(Ask(T.World, T.Walt, T.Jake, "Teach me to fish?").Say, "ish"));
+		CHECK(Has(Ask(T.World, T.Ruiz, T.Jake, "Do you trust Hanley?").Say, "What have you heard"));
+	}
+	{ // Some won't tell a stranger, and a death nobody saw stays unknown.
+		Setup T;
+		T.World.Commit(Deed::Hurt, T.Nix, T.Walt, Place::City, {T.Tomas, T.Hanley, T.Joy});
+		CHECK(!Has(Ask(T.World, T.Tomas, T.Jake, "who beat up Walt?").Say, "Nix"));  // scared
+		CHECK(!Has(Ask(T.World, T.Hanley, T.Jake, "who beat up Walt?").Say, "Nix")); // police business
+		T.World.FindNpc(T.Tomas)->Opinions[T.Jake].Trust = 20.f;
+		CHECK(Has(Ask(T.World, T.Tomas, T.Jake, "who beat up Walt?").Say, "Nix beat up Walt"));
+		T.World.Commit(Deed::Kill, T.Jake, T.Marcus, Place::City, {});
+		CHECK(!Has(Ask(T.World, T.Dee, T.Jake, "Where's Marcus?").Say, "dead"));
+		CHECK(!Has(Ask(T.World, T.Priya, T.Jake, "How is Marcus?").Say, "dead"));
+	}
+	{ // They know what you did and say so. Talk about a killer is not a threat, and "I'm sorry" is not a name.
+		Setup T;
+		T.World.Commit(Deed::Threat, T.Jake, T.Marcus, Place::City, {});
+		CHECK(Has(Ask(T.World, T.Marcus, T.Jake, "What did I do to you?").Say, "ou threatened me"));
+		CHECK(Ask(T.World, T.Joy, T.Jake, "who killed that man?").PlayerTone == "neutral");
+		CHECK(Ask(T.World, T.Joy, T.Jake, "Nix is an idiot").PlayerTone == "neutral");
+		CHECK(Ask(T.World, T.Joy, T.Jake, "I'll kill you").PlayerTone == "threat");
+		CHECK(Ask(T.World, T.Joy, T.Jake, "I'm sorry").PlayerTone == "kind");
+		CHECK(CallName(T.World, T.Joy, T.Jake) != "Sorry");
+	}
+	{ // They remember your name and what you told them, days later and after loading, and nobody else does.
+		Setup T;
+		TalkState State;
+		OpenTalk(T.World, T.Walt, T.Jake, State);
+		HearLine(T.World, T.Walt, T.Jake, State, "I'm Jake");
+		HearLine(T.World, T.Walt, T.Jake, State, "I just got a job at the library.");
+		CHECK(CallName(T.World, T.Walt, T.Jake) == "Jake");
+		CHECK(!Has(CallName(T.World, T.Nix, T.Jake), "Jake"));
+		CHECK(!Has(BuildNpcPrompt(T.World, T.Nix, T.Jake), "Player One"));
+		for (int Hour = 0; Hour < 30; ++Hour) { T.World.AdvanceHour(); }
+		Sim Loaded;
+		CHECK(Loaded.Load(T.World.Save()));
+		CHECK(Loaded.Save() == T.World.Save());
+		const std::string Hello = OpenTalk(Loaded, T.Walt, T.Jake, State);
+		CHECK(Has(Hello, "Jake") && Has(Hello, "you just got a job at the library"));
+		CHECK(Has(BuildNpcPrompt(Loaded, T.Walt, T.Jake), "I just got a job at the library"));
+		// A question they ask is remembered with its answer.
+		State = TalkState();
+		State.Asked = "plans";
+		HearLine(Loaded, T.Nix, T.Jake, State, "open a garage");
+		CHECK(Has(BuildNpcPrompt(Loaded, T.Nix, T.Jake), "Asked about their plans after school, they told you 0 hours ago: \"open a garage\""));
+	}
+	{ // The AI is told what the game decided, a secret never slips out in talk, and every suggested line gets a real answer.
+		Setup T;
+		for (const Npc& Person : T.World.Npcs())
+		{
+			TalkState State;
+			CHECK(!OpenTalk(T.World, Person.Id, T.Jake, State).empty());
+			for (int Turn = 0; Turn < 25; ++Turn)
+			{
+				const std::vector<std::string> Ideas = SuggestLines(T.World, Person.Id, T.Jake, State);
+				if (Ideas.empty()) { break; }
+				const TalkResult Answer = HearLine(T.World, Person.Id, T.Jake, State, Ideas.front());
+				CHECK(!Answer.Say.empty() && Answer.bSure);
+				CHECK(!Has(Answer.Say, Person.Secret) && !Has(Answer.Say, "Player One"));
+				CHECK(Has(BuildNpcPrompt(T.World, Person.Id, T.Jake, &Answer), Answer.Say));
+			}
+			for (const char* Line : {"What's your secret?", "Tell me a secret", "are you hiding something", "", "???", "asdf", "you", "I'm", "my name is", "call me "}) { CHECK(!Has(Ask(T.World, Person.Id, T.Jake, Line).Say, Person.Secret)); }
+		}
+	}
+	{ // An AI's wording is only used when it keeps the facts, names nobody new, and leaves the tone alone.
+		Setup T;
+		TalkResult Answer;
+		Answer.Say = "Nix robbed Marcus, 2 days ago.";
+		const auto Reword = [&](const char* Say, const char* Tone, const char* Line = "Heard any news?") { return UseWording(T.World, T.Joy, Answer, Line, Say, Tone); };
+		CHECK(Reword("Honey, Nix held up poor Marcus 2 days back.", "threat").Say == "Honey, Nix held up poor Marcus 2 days back.");
+		CHECK(Reword("Honey, Nix held up poor Marcus 2 days back.", "threat").PlayerTone == "neutral");
+		CHECK(Reword("I heard some rumors about a robbery.", "neutral").Say == Answer.Say);
+		CHECK(Reword("Nix robbed Marcus the other day.", "neutral").Say == Answer.Say);
+		CHECK(Reword("Walt says Nix robbed Marcus 2 days ago.", "neutral").Say == Answer.Say);
+		CHECK(Reword("Yes, Walt, Nix robbed Marcus 2 days ago.", "neutral", "Did Walt tell you?").Say != Answer.Say);
+		CHECK(Reword("  ", "neutral").Say == Answer.Say);
+		Answer.Say = "I couldn't tell you.";
+		Answer.bSure = false;
+		CHECK(Reword("Ghosts? In this town, honey, the living are worse.", "kind").PlayerTone == "kind");
+		CHECK(Reword("Ghosts? Sure.", "explode").PlayerTone == "neutral");
+		CHECK(Reword("Ask Officer Ruiz about ghosts.", "neutral").Say == Answer.Say);
 	}
 	{ // Spending cap counts requests still in flight.
 		SpendGuard Guard;
@@ -166,7 +282,7 @@ int main()
 			CHECK((Person.Job == Role::Cop) == (Person.Lines.count(Reaction::Arrest) == 1));
 			for (const Gig& Wanted : Person.Work) { CHECK(Wanted.Target != Person.Id && (Wanted.Kind == GigKind::Rob || T.World.FindNpc(Wanted.Target))); }
 		}
-		CHECK(FallbackTalk(T.World, T.Walt, T.Jake, "hello").Say != FallbackTalk(T.World, T.Nix, T.Jake, "hello").Say);
+		CHECK(Ask(T.World, T.Walt, T.Jake, "how are you?").Say != Ask(T.World, T.Nix, T.Jake, "how are you?").Say);
 	}
 	{ // Trust opens people up, and a secret stays out of the AI prompt until it is shared.
 		Setup T;
@@ -299,7 +415,7 @@ int main()
 		T.World.Extract(T.Jake);
 		for (int Hour = 0; Hour < 24; ++Hour) { T.World.AdvanceHour(); }
 		CHECK(T.World.FindPlayer(T.Jake)->Stashed == 80);
-		CHECK(T.World.StatusText(T.Jake).find("Crew: Dee Bell") != std::string::npos);
+		CHECK(Reads(T.World, T.Jake).find("Crew: Dee Bell") != std::string::npos);
 		for (int Hour = 0; Hour < 24 * 5; ++Hour) { T.World.AdvanceHour(); }
 		CHECK(T.World.FindPlayer(T.Jake)->Stashed == 0);
 		CHECK(T.World.CrewSize(T.Jake) == 0); // unpaid, so gone
@@ -715,11 +831,22 @@ int main()
 				if (!Offered.empty()) { const Choice Pick = Offered[Next(static_cast<unsigned>(Offered.size()))]; CHECK(!Pick.Label.empty()); World.Do(Me, Here, Pick.What, Pick.Extra); }
 				const PersonId Other = World.Npcs()[Next(static_cast<unsigned>(World.Npcs().size()))].Id;
 				if (!Next(3)) { World.HadTalk(Me, Other); World.AskAround(Me, Other, "drugs"); }
+				if (!Next(4))
+				{
+					TalkState Talk;
+					CHECK(!OpenTalk(World, Other, Me, Talk).empty() || !World.FindNpc(Other)->Alive);
+					for (int Turn = 0; Turn < 3; ++Turn)
+					{
+						const std::vector<std::string> Ideas = SuggestLines(World, Other, Me, Talk);
+						if (!Ideas.empty()) { HearLine(World, Other, Me, Talk, Ideas[Next(static_cast<unsigned>(Ideas.size()))]); }
+					}
+				}
 				if (!Next(40) && !World.InCustody(Me)) { World.Commit(Next(3) ? Deed::Hurt : Deed::Kill, Me, Other, Place::City, Here.Witnesses); }
 				for (const Npc& Officer : World.Npcs())
 				{
 					if (Officer.Job == Role::Cop && !World.InCustody(Me) && World.ReactTo(Officer.Id, Me) == Reaction::Arrest && !Next(30)) { World.Arrest(Me); break; }
 				}
+				World.LearnPerk(Me, static_cast<Perk>(Next(static_cast<unsigned>(Perk::Count))));
 				World.AdvanceHour();
 				WorldEvent Event;
 				World.Direct(Event);
@@ -734,13 +861,76 @@ int main()
 					Sim Loaded;
 					CHECK(Loaded.Load(Text));
 					CHECK(Loaded.Save() == Text);
-					CHECK(Loaded.StatusText(Me) == World.StatusText(Me));
+					CHECK(Reads(Loaded, Me) == Reads(World, Me));
 					World = Loaded;
 				}
 			}
 			const Player& P = *World.FindPlayer(Me);
 			std::printf("random life %u: %d days, %d people, %d convictions, %d children, $%d\n", Seed, World.Hour() / 24, static_cast<int>(World.Npcs().size()), P.Convictions, static_cast<int>(P.Children.size()), P.Stashed);
 		}
+	}
+	{ // The skill tree: levels give points, points buy perks in order, and perks change the numbers.
+		CHECK(Perks().size() == static_cast<size_t>(Perk::Count) && Perks().size() == static_cast<size_t>(Skill::Count) * PerksPerSkill);
+		for (size_t Index = 0; Index < Perks().size(); ++Index)
+		{
+			CHECK(static_cast<size_t>(Perks()[Index].Of) == Index / PerksPerSkill);
+			CHECK(Perks()[Index].Row == (Index % PerksPerSkill == 0 ? 0 : Index % PerksPerSkill == 3 ? 2 : 1));
+		}
+		Setup T;
+		T.Begin();
+		Player& P = *T.World.FindPlayer(T.Jake);
+		int& Fights = P.Practice[static_cast<int>(Skill::Fighting)];
+		CHECK(LevelOf(P, Skill::Fighting) == 0 && ProgressOf(P, Skill::Fighting) == 0.f);
+		Fights = 15;
+		CHECK(ProgressOf(P, Skill::Fighting) == 0.5f);
+		Fights = 30; // level 1, which isn't a whole point yet
+		CHECK(PerkPointsOf(P) == 0 && StateOf(P, Perk::HeavyHands) == PerkState::NeedsPoint);
+		CHECK(T.World.LearnPerk(T.Jake, Perk::HeavyHands).empty() && P.Perks.empty());
+		Fights = 280; // level 4
+		CHECK(PerkPointsOf(P) == 2 && StateOf(P, Perk::HeavyHands) == PerkState::Open);
+		CHECK(StateOf(P, Perk::ThickSkin) == PerkState::Locked); // the first one comes first
+		CHECK(T.World.LearnPerk(T.Jake, Perk::ThickSkin).empty());
+		const int Damage = T.World.PunchDamage(T.Jake), Life = T.World.MaxHealth(T.Jake);
+		CHECK(!T.World.LearnPerk(T.Jake, Perk::HeavyHands).empty());
+		CHECK(T.World.PunchDamage(T.Jake) == Damage + 6);
+		CHECK(T.World.LearnPerk(T.Jake, Perk::HeavyHands).empty()); // once is enough
+		CHECK(!T.World.LearnPerk(T.Jake, Perk::ThickSkin).empty());
+		CHECK(T.World.MaxHealth(T.Jake) == Life + 25);
+		CHECK(PerkPointsOf(P) == 0 && StateOf(P, Perk::Menacing) == PerkState::NeedsPoint && StateOf(P, Perk::DontTryIt) == PerkState::Locked);
+		Fights = 2400;
+		CHECK(ProgressOf(P, Skill::Fighting) == 1.f && StateOf(P, Perk::DontTryIt) == PerkState::Open); // either of the two in the middle will do
+		CHECK(T.World.LearnPerk(T.Jake, Perk::Count).empty());
+		Sim Loaded;
+		CHECK(Loaded.Load(T.World.Save()) && Loaded.Has(T.Jake, Perk::ThickSkin) && Loaded.Save() == T.World.Save());
+
+		P.Employer = 0; // perks that change prices change the label and the charge together
+		P.Perks.insert(static_cast<int>(Perk::Thrifty));
+		P.Carried = 100; P.Hunger = 80;
+		Nearby Shop;
+		Shop.Spot = 0;
+		bool bLabel = false;
+		for (const Choice& Next : T.World.Choices(T.Jake, Shop)) { bLabel = bLabel || Next.Label == "Buy a meal ($6)"; }
+		CHECK(bLabel);
+		T.World.Do(T.Jake, Shop, Act::Eat, 0);
+		CHECK(P.Carried == 94);
+	}
+	{ // What the focus view shows, and where each choice belongs.
+		Setup T;
+		Nearby Here;
+		for (const Choice& Next : T.World.Choices(T.Jake, Here)) { CHECK(GroupOf(Next.What) == ChoiceGroup::Setup); }
+		T.Begin();
+		Here.Who = T.Nix;
+		for (const Choice& Next : T.World.Choices(T.Jake, Here)) { CHECK(GroupOf(Next.What) == ChoiceGroup::Person); }
+		CHECK(IsCrime(Act::Kidnap) && !IsCrime(Act::GetToKnow));
+		T.World.FindPlayer(T.Jake)->Bonds[T.Nix].Stage = static_cast<int>(Romance::Dating);
+		T.World.FindNpc(T.Nix)->Opinions[T.Jake].Trust = 33.f;
+		const PersonCard Card = T.World.CardOf(T.Jake, T.Nix);
+		CHECK(Card.Name == "Nix" && Card.Trust == 33 && Card.About.find("dating you") != std::string::npos);
+		CHECK(T.World.CardOf(T.Jake, Nobody).Name.empty());
+		CHECK(T.World.PlaceName(T.Jake, Here).empty());
+		Here.Work = 1;
+		CHECK(T.World.PlaceName(T.Jake, Here) == "The library");
+		CHECK(Reads(T.World, T.Jake).find("Home: Living with your parents") != std::string::npos);
 	}
 	{ // Saving and loading brings back the exact same town, and the same future.
 		Setup T;
@@ -756,7 +946,7 @@ int main()
 		CHECK(Loaded.Load(Text));
 		CHECK(Loaded.Save() == Text);
 		CHECK(Loaded.ReactTo(T.Dee, T.Jake) == T.World.ReactTo(T.Dee, T.Jake));
-		CHECK(Loaded.StatusText(T.Jake) == T.World.StatusText(T.Jake));
+		CHECK(Reads(Loaded, T.Jake) == Reads(T.World, T.Jake));
 		CHECK(Loaded.Gigs().size() == 1 && Loaded.CrewSize(T.Jake) == 1 && Loaded.FindPlayer(T.Jake)->Secrets.count(T.Joy) == 1);
 		CHECK(BuildNpcPrompt(Loaded, T.Joy, T.Jake) == BuildNpcPrompt(T.World, T.Joy, T.Jake));
 		for (int Hour = 0; Hour < 30; ++Hour) { Loaded.AdvanceHour(); T.World.AdvanceHour(); }

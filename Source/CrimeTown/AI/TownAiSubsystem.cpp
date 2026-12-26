@@ -3,6 +3,7 @@
 #include "CrimeTown.h"
 #include "Dom/JsonObject.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformTime.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
@@ -74,7 +75,70 @@ void UTownAiSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Guard.Configure(Settings->InputPricePerMillion, Settings->OutputPricePerMillion, Cap);
 	LoadSpend();
 	UE_LOG(LogCrimeTown, Log, TEXT("Town AI: %s, key %s, $%.4f of $%.2f used this month"), *Settings->Model,
-		Key.IsEmpty() ? TEXT("missing, using pre-written lines") : TEXT("found"), Guard.Spent(), Cap);
+		Key.IsEmpty() ? TEXT("missing") : TEXT("found"), Guard.Spent(), Cap);
+	LookForLocalAi();
+}
+
+// Asks the server on this PC which model it has loaded. Loading one can take a minute, so the game never causes that itself.
+void UTownAiSubsystem::LookForLocalAi()
+{
+	const UTownAiSettings* Settings = GetDefault<UTownAiSettings>();
+	const double Now = FPlatformTime::Seconds();
+	if (bLooking || Now < NextLook || !Key.IsEmpty() || !IsLocal(Settings->LocalUrl)) { return; }
+	bLooking = true;
+	NextLook = Now + 30.0;
+	const FHttpRequestRef Request = FHttpModule::Get().CreateRequest();
+	Request->SetURL(Settings->LocalUrl / TEXT("api/v0/models"));
+	Request->SetVerb(TEXT("GET"));
+	Request->SetTimeout(3.f);
+	Request->OnProcessRequestComplete().BindWeakLambda(this, [this](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
+	{
+		bLooking = false;
+		const FString Before = FoundModel;
+		FoundModel.Empty();
+		const FString Wanted = GetDefault<UTownAiSettings>()->LocalModel;
+		const TSharedPtr<FJsonObject> Root = bConnected && Response.IsValid() && Response->GetResponseCode() == 200 ? ParseJson(Response->GetContentAsString()) : nullptr;
+		const TArray<TSharedPtr<FJsonValue>>* Models = nullptr;
+		if (Root.IsValid() && Root->TryGetArrayField(TEXT("data"), Models))
+		{
+			// LM Studio also lists small helper models of its own as loaded, so take the one with the most room for a conversation.
+			double Most = 0.0;
+			for (const TSharedPtr<FJsonValue>& Entry : *Models)
+			{
+				const TSharedPtr<FJsonObject>* Item = nullptr;
+				FString Name, Kind, State;
+				if (!Entry.IsValid() || !Entry->TryGetObject(Item) || !(*Item)->TryGetStringField(TEXT("id"), Name)) { continue; }
+				(*Item)->TryGetStringField(TEXT("type"), Kind);
+				(*Item)->TryGetStringField(TEXT("state"), State);
+				if (State != TEXT("loaded") || (Kind != TEXT("llm") && Kind != TEXT("vlm"))) { continue; }
+				if (Wanted == Name) { FoundModel = Name; break; }
+				double Room = 4096.0;
+				(*Item)->TryGetNumberField(TEXT("loaded_context_length"), Room);
+				if (Wanted.IsEmpty() && Room >= 4096.0 && Room > Most) { FoundModel = Name; Most = Room; }
+			}
+		}
+		if (FoundModel != Before) { UE_LOG(LogCrimeTown, Log, TEXT("Town AI on this PC: %s"), FoundModel.IsEmpty() ? TEXT("gone") : *FoundModel); }
+	});
+	Request->ProcessRequest();
+}
+
+bool UTownAiSubsystem::FindRoute(FTownAiRoute& Out)
+{
+	const UTownAiSettings* Settings = GetDefault<UTownAiSettings>();
+	Out.bLocal = IsLocal(Settings->Url);
+	if (!Key.IsEmpty() || Out.bLocal)
+	{
+		Out.bAnthropic = Settings->Service == ETownAiService::Anthropic;
+		Out.Url = Settings->Url;
+		Out.Model = Settings->Model;
+		return Out.bLocal || Settings->Url.StartsWith(TEXT("https://")); // never send a key unencrypted
+	}
+	LookForLocalAi(); // for next time: it may have been started or closed since
+	if (FoundModel.IsEmpty()) { return false; }
+	Out.bLocal = true;
+	Out.Url = Settings->LocalUrl / TEXT("v1/chat/completions");
+	Out.Model = FoundModel;
+	return true;
 }
 
 void UTownAiSubsystem::LoadSpend()
@@ -93,12 +157,12 @@ void UTownAiSubsystem::SaveSpend() const
 	FFileHelper::SaveStringToFile(FString::Printf(TEXT("%s %.8f"), *Month, Guard.Spent()), *AiFile(TEXT("spend.txt")));
 }
 
-FString UTownAiSubsystem::BuildBody(const FString& SystemPrompt, const TArray<FTownChatLine>& History) const
+FString UTownAiSubsystem::BuildBody(const FTownAiRoute& Route, const FString& SystemPrompt, const TArray<FTownChatLine>& History) const
 {
 	const UTownAiSettings* Settings = GetDefault<UTownAiSettings>();
-	const bool bAnthropic = Settings->Service == ETownAiService::Anthropic;
+	const bool bAnthropic = Route.bAnthropic;
 	const TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
-	Root->SetStringField(TEXT("model"), Settings->Model);
+	Root->SetStringField(TEXT("model"), Route.Model);
 
 	TArray<TSharedPtr<FJsonValue>> Messages;
 	if (!bAnthropic) { Messages.Add(Message(TEXT("system"), SystemPrompt)); }
@@ -121,7 +185,8 @@ FString UTownAiSubsystem::BuildBody(const FString& SystemPrompt, const TArray<FT
 	}
 	else
 	{
-		Root->SetNumberField(Settings->OpenAiTokenField, Settings->MaxOutputTokens);
+		Root->SetNumberField(Route.bLocal ? FString(TEXT("max_tokens")) : Settings->OpenAiTokenField, Settings->MaxOutputTokens);
+		if (Route.bLocal) { Root->SetNumberField(TEXT("temperature"), 0.7); } // small models drift from the facts when it is higher
 		const TSharedRef<FJsonObject> Named = MakeShared<FJsonObject>();
 		Named->SetStringField(TEXT("name"), TEXT("npc_reply"));
 		Named->SetBoolField(TEXT("strict"), true);
@@ -136,9 +201,9 @@ FString UTownAiSubsystem::BuildBody(const FString& SystemPrompt, const TArray<FT
 	return Out;
 }
 
-bool UTownAiSubsystem::ReadReply(const FString& Body, FTownAiReply& Reply, int32& InputTokens, int32& OutputTokens) const
+bool UTownAiSubsystem::ReadReply(const FTownAiRoute& Route, const FString& Body, FTownAiReply& Reply, int32& InputTokens, int32& OutputTokens) const
 {
-	const bool bAnthropic = GetDefault<UTownAiSettings>()->Service == ETownAiService::Anthropic;
+	const bool bAnthropic = Route.bAnthropic;
 	const TSharedPtr<FJsonObject> Root = ParseJson(Body);
 	if (!Root.IsValid()) { return false; }
 
@@ -174,7 +239,8 @@ bool UTownAiSubsystem::ReadReply(const FString& Body, FTownAiReply& Reply, int32
 void UTownAiSubsystem::Ask(const FString& SystemPrompt, const TArray<FTownChatLine>& History, TFunction<void(const FTownAiReply&)> Done)
 {
 	const UTownAiSettings* Settings = GetDefault<UTownAiSettings>();
-	const bool bLocal = IsLocal(Settings->Url);
+	FTownAiRoute Route;
+	const bool bRoute = FindRoute(Route);
 	if (FDateTime::Now().ToString(TEXT("%Y-%m")) != Month) { LoadSpend(); }
 
 	int32 Letters = SystemPrompt.Len();
@@ -182,30 +248,29 @@ void UTownAiSubsystem::Ask(const FString& SystemPrompt, const TArray<FTownChatLi
 	const int32 InputGuess = Letters / 3 + 300; // on the high side, so the cap is never overshot by much
 	const int32 OutputGuess = Settings->MaxOutputTokens;
 
-	const bool bSafeUrl = bLocal || Settings->Url.StartsWith(TEXT("https://")); // never send a key unencrypted
-	if ((Key.IsEmpty() && !bLocal) || !bSafeUrl || InFlight >= Settings->MaxRequestsAtOnce || !Guard.CanAfford(InputGuess, OutputGuess))
+	if (!bRoute || InFlight >= Settings->MaxRequestsAtOnce || (!Route.bLocal && !Guard.CanAfford(InputGuess, OutputGuess)))
 	{
 		Done(FTownAiReply());
 		return;
 	}
 
 	const FHttpRequestRef Request = FHttpModule::Get().CreateRequest();
-	Request->SetURL(Settings->Url);
+	Request->SetURL(Route.Url);
 	Request->SetVerb(TEXT("POST"));
-	Request->SetTimeout(Settings->TimeoutSeconds);
+	Request->SetTimeout(Route.bLocal ? Settings->LocalTimeoutSeconds : Settings->TimeoutSeconds);
 	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
-	if (Settings->Service == ETownAiService::Anthropic)
+	if (Route.bAnthropic)
 	{
 		Request->SetHeader(TEXT("x-api-key"), Key);
 		Request->SetHeader(TEXT("anthropic-version"), TEXT("2023-06-01"));
 	}
 	else if (!Key.IsEmpty()) { Request->SetHeader(TEXT("Authorization"), TEXT("Bearer ") + Key); }
-	Request->SetContentAsString(BuildBody(SystemPrompt, History));
+	Request->SetContentAsString(BuildBody(Route, SystemPrompt, History));
 
 	++InFlight;
-	Guard.Reserve(InputGuess, OutputGuess);
+	if (!Route.bLocal) { Guard.Reserve(InputGuess, OutputGuess); }
 	Request->OnProcessRequestComplete().BindWeakLambda(this,
-		[this, InputGuess, OutputGuess, Done = MoveTemp(Done)](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
+		[this, Route, InputGuess, OutputGuess, Done = MoveTemp(Done)](FHttpRequestPtr, FHttpResponsePtr Response, bool bConnected)
 	{
 		--InFlight;
 		FTownAiReply Reply;
@@ -213,15 +278,19 @@ void UTownAiSubsystem::Ask(const FString& SystemPrompt, const TArray<FTownChatLi
 		int32 InputUsed = InputGuess, OutputUsed = OutputGuess;
 		if (bConnected && Response.IsValid())
 		{
-			if (Response->GetResponseCode() == 200) { ReadReply(Response->GetContentAsString(), Reply, InputUsed, OutputUsed); }
+			if (Response->GetResponseCode() == 200) { ReadReply(Route, Response->GetContentAsString(), Reply, InputUsed, OutputUsed); }
 			else
 			{
 				InputUsed = OutputUsed = 0;
 				UE_LOG(LogCrimeTown, Warning, TEXT("Town AI answered %d: %s"), Response->GetResponseCode(), *Response->GetContentAsString().Left(300));
 			}
 		}
-		Guard.Settle(InputGuess, OutputGuess, InputUsed, OutputUsed);
-		SaveSpend();
+		if (!Route.bLocal)
+		{
+			Guard.Settle(InputGuess, OutputGuess, InputUsed, OutputUsed);
+			SaveSpend();
+		}
+		else if (!Reply.bOk) { NextLook = 0.0; LookForLocalAi(); } // it may have been closed
 		Done(Reply);
 	});
 	Request->ProcessRequest();

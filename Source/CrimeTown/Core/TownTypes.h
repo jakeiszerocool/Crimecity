@@ -146,6 +146,20 @@ struct Bond
 	int LastNight = -24;
 };
 
+// What a townsperson remembers about talking with a player, apart from what happened between them.
+struct ToldFact
+{
+	int Hour = 0;
+	std::string About; // "name", "plans", "fun", "work" or "said"
+	std::string Text;  // the player's own words
+};
+struct Acquaintance
+{
+	int Talks = 0;
+	int LastHour = 0;
+	std::vector<ToldFact> Told;
+};
+
 // A pregnancy, or an adoption when With is Nobody.
 struct Expecting
 {
@@ -163,7 +177,30 @@ struct Child
 	int Care = 80; // 0..100
 };
 
-// Something the player can pick from the on-screen menu.
+// The skill tree. Four in a row for each Skill, in the same order. See TownPerks.cpp.
+enum class Perk
+{
+	HeavyHands, ThickSkin, Menacing, DontTryIt,
+	LightFeet, Shadow, BigBag, Ghost,
+	GoodListener, Charmer, Leader, TrustedFace,
+	DeepBreath, LightEater, NightOwl, Runner,
+	GoodReferences, Raise, Thrifty, QuickStudy,
+	Haggler, LocksAndWires, FriendsInBlue, TopDollar, Count
+};
+constexpr int PerksPerSkill = 4;
+constexpr int MaxLevel = 10;
+enum class PerkState { Locked, NeedsPoint, Open, Learned };
+struct PerkFacts
+{
+	const char* Name;
+	const char* Text;
+	Skill Of;
+	int Level; // needed in that skill
+	int Row;   // 0 comes first, 1 builds on it, 2 needs one of the two in row 1
+};
+const std::vector<PerkFacts>& Perks();
+
+// Something the player can do here and now.
 enum class Act
 {
 	ChooseBody, AddPoint, StartOver, FinishSetup,
@@ -183,6 +220,27 @@ struct Choice
 	int Extra = 0;
 	std::string Label;
 };
+// Where on the screen a choice belongs.
+enum class ChoiceGroup { Setup, Person, Place, Anytime };
+ChoiceGroup GroupOf(Act What);
+bool IsCrime(Act What);
+
+// What you can tell about somebody by standing in front of them.
+struct PersonCard
+{
+	std::string Name;
+	std::string About; // "Police officer, dating you"
+	int Trust = 0;     // -100..100
+	int Fear = 0;
+	int Respect = 0;
+	int Love = 0;      // 0..100
+};
+struct JournalEntry
+{
+	std::string Heading;
+	std::string Text;
+};
+
 // What is close to the player right now. The game world fills this in.
 struct Nearby
 {
@@ -249,6 +307,7 @@ struct Player
 	int Ready = 0;    // finished setting up
 	int Woman = 0;    // matters only for pregnancy
 	int Practice[static_cast<int>(Skill::Count)] = {0, 0, 0, 0, 0, 0};
+	std::set<int> Perks; // each one a Perk
 
 	// Honest work
 	int Employer = -1; // index into Workplaces()
@@ -304,12 +363,18 @@ struct Player
 	// Family
 	int LastFamilyTime = -24;
 	std::map<PersonId, int> LastTalks;
+	std::map<PersonId, Acquaintance> Met; // everyone you have had a conversation with
 	std::map<PersonId, Bond> Bonds;
 	std::vector<Expecting> Babies;
 	std::vector<Child> Children;
 
 	std::map<PersonId, bool> Secrets; // whose secret they know -> already used against them
 };
+
+int LevelOf(const Player& Who, Skill What);      // 0..MaxLevel
+float ProgressOf(const Player& Who, Skill What); // 0..1 of the way to the next level
+int PerkPointsOf(const Player& Who);             // left to spend
+PerkState StateOf(const Player& Who, Perk What);
 
 // The game master's full record. NPCs must never be given this.
 struct TruthEvent
