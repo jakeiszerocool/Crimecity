@@ -1,6 +1,6 @@
 name: Unreal check
 # Compiles the game in Epic's prebuilt Linux image, tries the art import, and lets the game play itself for a few minutes without a screen.
-# Nothing it builds is published. Started by hand with "photos" on, or with [photos] in the commit message, it also tries to take pictures, which is slow without a graphics card.
+# Nothing it builds is published. Started by hand with "photos" on, or with [photos] in the commit message, it takes pictures instead of the last two, with a processor doing the work of a graphics card.
 #
 # Setup: link your Epic account to GitHub and accept the EpicGames invitation, then save a classic token
 # that has only read:packages as the repository secret UNREAL_IMAGE_TOKEN. See README.md.
@@ -29,6 +29,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  PHOTOS: ${{ inputs.photos || contains(github.event.head_commit.message, '[photos]') }} # pictures instead of the last two checks
   IMAGE: ghcr.io/epicgames/unreal-engine
   UE: /home/ue4/UnrealEngine/Engine
 
@@ -153,12 +154,13 @@ jobs:
           fi
 
       - name: Compile the game
-        if: ${{ !cancelled() && (steps.import.outcome == 'success' || steps.import.outcome == 'failure') }}
+        if: ${{ !cancelled() && env.PHOTOS != 'true' && (steps.import.outcome == 'success' || steps.import.outcome == 'failure') }}
         run: |
           set -o pipefail
           docker exec ue "$UE/Build/BatchFiles/Linux/Build.sh" CrimeTown Linux Development -Project=/project/CrimeTown.uproject -NoUBA -WaitMutex 2>&1 | tee logs/compile-game.log
 
       - name: Play without a screen
+        if: ${{ env.PHOTOS != 'true' }}
         timeout-minutes: 25
         run: |
           set -o pipefail
@@ -175,16 +177,27 @@ jobs:
           fi
 
       - name: Photograph the game
-        if: ${{ !cancelled() && steps.import.outcome == 'success' && (inputs.photos || contains(github.event.head_commit.message, '[photos]')) }}
+        if: ${{ env.PHOTOS == 'true' }}
         continue-on-error: true
         timeout-minutes: 170
         run: |
-          set -o pipefail
-          docker exec -u root ue bash -c 'apt-get update -q > /dev/null && apt-get install -yq mesa-vulkan-drivers vulkan-tools > /dev/null'
-          docker exec ue rm -rf /project/Saved/Town  # start fresh, not where the last step left off
-          docker exec ue bash -c 'vulkaninfo --summary 2>&1 | tail -n 30' || true
-          docker exec ue timeout 9600 "$UE/Binaries/Linux/UnrealEditor-Cmd" /project/CrimeTown.uproject -game -TownShots -RenderOffscreen -vulkan -AllowCPUDevices \
-            -windowed -ResX=1280 -ResY=720 -unattended -nosplash -nosound -stdout -FullStdOutLogOutput 2>&1 | tee logs/photos.log | grep -E "LogCrimeTown|LogVulkanRHI|Error:|Ensure|Fatal|Assertion" || true
+          # Everything that needs a graphics card is off, so the light is flatter than in the real game.
+          light="r.DynamicGlobalIlluminationMethod=0,r.ReflectionMethod=0,r.Shadow.Virtual.Enable=0,r.Nanite=0,r.AntiAliasingMethod=1,r.ScreenPercentage=100,r.VolumetricFog=0"
+          shoot() {
+            docker exec ue rm -rf /project/Saved/Town /project/Saved/TownShots
+            docker exec ue bash -c 'vulkaninfo --summary 2>&1 | grep -E "deviceName|driverInfo"' || true
+            docker exec ue timeout 4800 "$UE/Binaries/Linux/UnrealEditor-Cmd" /project/CrimeTown.uproject -game -TownShots -RenderOffscreen -vulkan -AllowCPUDevices -dpcvars="$light" \
+              -windowed -ResX=1280 -ResY=720 -unattended -nosplash -nosound -stdout -FullStdOutLogOutput > logs/photos.log 2>&1 || true
+            grep -E "Town shots" logs/photos.log | tail -n 3 || true
+            grep -E -m 1 -A 40 "Fatal error|Assertion failed|Caught signal" logs/photos.log | cut -c1-300 || true
+            compgen -G "Saved/TownShots/*.png" > /dev/null
+          }
+          docker exec -u root ue bash -c 'apt-get update -q && apt-get install -yq mesa-vulkan-drivers vulkan-tools software-properties-common' > /dev/null 2>&1
+          if ! shoot; then
+            echo "No pictures. Trying a newer Mesa."
+            docker exec -u root ue bash -c 'add-apt-repository -y ppa:kisak/kisak-mesa && apt-get update -q && apt-get install -yq mesa-vulkan-drivers' > /dev/null 2>&1 || true
+            shoot || true
+          fi
           ls -la Saved/TownShots
           # Small copies go in the log too, for anyone who can read the log but not download files.
           command -v convert > /dev/null || sudo apt-get install -yq imagemagick > /dev/null
@@ -193,7 +206,7 @@ jobs:
           done
 
       - uses: actions/upload-artifact@v6
-        if: ${{ always() && (inputs.photos || contains(github.event.head_commit.message, '[photos]')) }}
+        if: ${{ always() && env.PHOTOS == 'true' }}
         with:
           name: photos
           path: Saved/TownShots/*.png
