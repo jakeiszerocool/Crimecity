@@ -1755,6 +1755,23 @@ int main()
 		CHECK(Accidents(Act::ChopTree, Woods, true, 0) == 0 && Accidents(Act::Cook, Kitchen, true, 0) == 0);
 		CHECK(Accidents(Act::ChopTree, Woods, false, 0) > 5 && Accidents(Act::Cook, Kitchen, false, 0) > 5);
 	}
+	{ // Somebody else gets to them first, or there was never anybody there. Neither may break the game.
+		for (Task What : {Task::LiftWallet, Task::ShakeDown, Task::FollowThem, Task::Strike})
+		{
+			for (const bool bNobody : {false, true})
+			{
+				Setup T;
+				T.Begin();
+				Nearby Here; Here.Who = bNobody ? Nobody : T.Marcus;
+				T.Me().Game = MiniGame(What, 7u);
+				T.Me().Game.Active = true;
+				T.Me().Game.Who = Here.Who;
+				if (!bNobody) { T.World.FindNpc(T.Marcus)->Alive = false; }
+				T.World.Do(T.Jake, Here, Act::LetSkillDecide, 0);
+				CHECK(!T.World.GameOf(T.Jake) && !T.Me().Game.Won);
+			}
+		}
+	}
 	{ // A long random life must never break a rule, and must save and load exactly.
 		for (unsigned Seed = 1; Seed <= 6; ++Seed)
 		{
