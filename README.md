@@ -14,8 +14,9 @@ The code still uses the working title `CrimeTown` for its files and folders.
 
 ## What's here
 
-- 10 townspeople with a past, a secret, goals that can come true, opinions and memories
+- 44 townspeople with a past, a secret, goals that can come true, opinions and memories
 - **Everybody else, rolled from a pool:** the people in 4,000 houses each get a name, a build, a job, two to four of 45 traits, a few of 64 interests, something they want today and a goal for life. They fill the streets around you, make friends, marry, move away and get replaced ([how it works](docs/DESIGN.md#the-people))
+- **Days of their own:** those 44 have shifts, meals, favorite places, days off and a bed, and everybody rolled from the pool keeps the hours of their job, goes home, and comes to 5th Avenue to eat and shop. Shops only open when somebody is there to run them, and scared people stay in. Everybody walks where they're going
 - **You:** points to hand out at the start, and skills that improve by doing: fighting, sneaking, charisma, endurance, work, streetwise
 - **A skill tree:** every second skill level gives a point for one of 24 perks
 - **A map of the town** you can zoom, with waypoints that show on the compass

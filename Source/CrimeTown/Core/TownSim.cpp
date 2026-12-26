@@ -2,6 +2,7 @@
 #include "TownDice.h"
 #include "TownPool.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 
@@ -28,6 +29,7 @@ const Opinion DeedImpact[] = {
 	{-8.f, 4.f, -4.f}, {-30.f, 35.f, -8.f}, {-40.f, 25.f, -12.f}, {-45.f, 35.f, -10.f}, {-60.f, 45.f, -15.f}, {-75.f, 60.f, -20.f}, {-90.f, 70.f, -20.f}};
 
 float Clamp(float Value, float Low, float High) { return std::max(Low, std::min(High, Value)); }
+float Tidied(float Value) { return std::round(Value * 1000.f) / 1000.f; } // saves keep four decimals, so a loaded town must not have had more
 
 std::string Clean(std::string Text)
 {
@@ -275,10 +277,11 @@ void Sim::Feel(Npc& Who, const Memory& What)
 	View.Trust = Clamp(View.Trust + Impact.Trust * Weight * Touchy * Charming * Warmth, -100.f, 100.f);
 	View.Fear = Clamp(View.Fear + Impact.Fear * Weight * (Impact.Fear > 0.f ? Skittish * Scary : 1.f), -100.f, 100.f);
 	View.Respect = Clamp(View.Respect + Impact.Respect * Weight, -100.f, 100.f);
+	View.Trust = Tidied(View.Trust); View.Fear = Tidied(View.Fear); View.Respect = Tidied(View.Respect);
 	if (What.What >= Deed::Threat)
 	{
 		float& Safety = Who.Needs[static_cast<int>(Need::Safety)];
-		Safety = Clamp(Safety + 0.4f * Weight, 0.f, 1.f);
+		Safety = Tidied(Clamp(Safety + 0.4f * Weight, 0.f, 1.f));
 	}
 }
 
@@ -304,7 +307,7 @@ bool Sim::Gossip(PersonId Teller, PersonId Listener)
 	Memory Told = *Best;
 	Told.How = Source::Heard;
 	Told.ToldBy = Teller;
-	Told.Certainty *= RetellCertainty;
+	Told.Certainty = Tidied(Told.Certainty * RetellCertainty);
 	if (Told.Certainty < NameLostBelow && Roll() < 0.5f) { Told.Actor = Nobody; }
 	Learn(*To, Told);
 	return true;
@@ -361,60 +364,13 @@ bool Sim::Travel(PersonId NpcId, Place To)
 void Sim::AdvanceHour()
 {
 	++Clock;
-	const int HourOfDay = Clock % 24;
 	for (Npc& Person : People)
 	{
 		if (!IsAround(Person) || Person.HeldBy != Nobody || Person.Flesh.OutUntil > 0) { continue; } // UpdatePatients says when they come to
-		float* Needs = Person.Needs;
-		const int MoneyNeed = static_cast<int>(Need::Money), SafetyNeed = static_cast<int>(Need::Safety);
-		const int FoodNeed = static_cast<int>(Need::Food), CompanyNeed = static_cast<int>(Need::Company);
-		Needs[MoneyNeed] = Clamp(Needs[MoneyNeed] + 0.02f * LeanOf(Person, Bent::Spends), 0.f, 1.f);
-		Needs[FoodNeed] = Clamp(Needs[FoodNeed] + 0.08f * LeanOf(Person, Bent::Hungry), 0.f, 1.f);
-		Needs[CompanyNeed] = Clamp(Needs[CompanyNeed] + 0.04f * LeanOf(Person, Bent::Lonely), 0.f, 1.f);
-		Needs[SafetyNeed] = Clamp(Needs[SafetyNeed] - 0.03f, 0.f, 1.f);
-
-		const int Worst = static_cast<int>(std::max_element(Needs, Needs + static_cast<int>(Need::Count)) - Needs);
-		if (Needs[Worst] < 0.5f)
-		{
-			// Life is fine: chase the dream. Bigger ones take longer, and some people never sit still.
-			const float Size = Person.Aim >= 0 ? static_cast<float>(Aims()[static_cast<size_t>(Person.Aim)].Size) : 1.f;
-			Person.GoalProgress = Clamp(Person.GoalProgress + 0.01f * LeanOf(Person, Bent::Strives) / Size, 0.f, 1.f);
-		}
-		else if (Worst == FoodNeed) { Needs[FoodNeed] = 0.f; Needs[MoneyNeed] = Clamp(Needs[MoneyNeed] + 0.05f, 0.f, 1.f); }
-		else if (Worst == MoneyNeed) { Needs[MoneyNeed] -= 0.2f; }
-		else if (Worst == CompanyNeed)
-		{
-			// Lonely off-duty people head to the motel bar in the evening. That is how news leaves the city.
-			// Most of the ones with a home have somebody to talk to there.
-			const bool bGoesOut = Person.House < 0 || static_cast<float>(Luck::Scramble(Person.Id, Clock / 24, 77u) % 100u) < 15.f * LeanOf(Person, Bent::Roams);
-			if (bGoesOut && Person.Job != Role::Cop && Person.Where == Place::City && HourOfDay >= 18) { Person.Where = Place::Motel; }
-			Needs[CompanyNeed] -= 0.4f;
-		}
-		else if (Person.Job != Role::Cop && Person.Where == Place::City && Needs[SafetyNeed] > 0.7f && Roll() < 0.3f)
-		{
-			Person.Where = Place::Motel; // laying low
-		}
-		if (HourOfDay == 7 && Person.Where == Place::Motel && Needs[SafetyNeed] < 0.6f) { Person.Where = Place::City; }
+		LiveAnHour(Person);
 	}
-
-	// A few chats per map each hour, so news spreads over days rather than instantly.
-	for (int Map = 0; Map < static_cast<int>(Place::Away); ++Map)
-	{
-		std::vector<PersonId> Here;
-		for (const Npc& Person : People) { if (Person.Alive && static_cast<int>(Person.Where) == Map) { Here.push_back(Person.Id); } }
-		if (Here.size() < 2) { continue; }
-		const int Count = static_cast<int>(Here.size());
-		for (int Chat = 0; Chat < 1 + Count / 5; ++Chat)
-		{
-			const int A = std::min(Count - 1, static_cast<int>(Roll() * Count));
-			const int B = std::min(Count - 1, static_cast<int>(Roll() * Count));
-			// Some people never tell. Others can't stop.
-			const float Talkative = LeanOf(*FindNpc(Here[static_cast<size_t>(A)]), Bent::Gossips);
-			if (Talkative <= 0.f) { continue; }
-			Gossip(Here[A], Here[B]);
-			if (Talkative > 1.f) { for (int More = 1; More < static_cast<int>(Talkative + 0.5f); ++More) { Gossip(Here[A], Here[static_cast<size_t>((B + More) % Count)]); } }
-		}
-	}
+	SettlePlans();
+	Mingle();
 	UpdateLoot();
 	UpdatePatients();
 	UpdateReports(); // before the players, so a call brings the police this hour
@@ -450,7 +406,7 @@ bool Sim::Direct(WorldEvent& Out)
 		if (!IsAround(People[Index]) || People[Index].Aim < 0 || People[Index].GoalProgress < 1.f) { continue; }
 		const PersonId Id = People[Index].Id;
 		// News about people nobody has talked to rarely makes it around town.
-		const bool bKnown = People[Index].House < 0 || std::any_of(Humans.begin(), Humans.end(), [&](const Player& Human) { return HasMet(Human.Id, Id); });
+		const bool bKnown = People[Index].House < 0 || !People[Index].Lines.empty() || std::any_of(Humans.begin(), Humans.end(), [&](const Player& Human) { return HasMet(Human.Id, Id); });
 		std::string Text;
 		if (!GoalComesTrue(Id, Text) || !(bKnown || Luck::Scramble(Id, Clock, 78u) % 6u == 0)) { continue; }
 		Out = WorldEvent();
@@ -466,6 +422,7 @@ bool Sim::Direct(WorldEvent& Out)
 		Person.GoalDone = true;
 		Person.GoalProgress = 0.f;
 		Person.Goal = Person.NextGoal;
+		if (Person.Job != Person.NextJob) { Person.Duty = Jobless; } // a badge handed in, a boss left behind
 		Person.Job = Person.NextJob;
 		Out = WorldEvent();
 		Out.What = WorldEvent::Kind::GoalReached;
@@ -635,6 +592,7 @@ std::string Sim::Save() const
 			Body Hurt = N.Flesh; // a copy, because BodyNumbers hands out writable pointers
 			Out += PackAll("PATIENT", BodyNumbers(Hurt)) + "HURTBY\t" + Num(N.HurtBy) + "\t" + Num(N.HurtHour) + "\t" + Num(N.DownSince) + "\n";
 		}
+		Out += "ROUTINE\t" + Num(N.Duty) + "\t" + Num(N.Lodger ? 1 : 0) + "\t" + Num(N.StayIn) + "\n";
 		for (PersonId Id : N.Tips) { Out += "TIP\t" + Num(Id) + "\n"; }
 		for (const auto& Line : N.Lines) { Out += "LINE\t" + Num(static_cast<int>(Line.first)) + "\t" + Clean(Line.second) + "\n"; }
 		for (const Gig& J : N.Work) { Out += "WORK\t" + PackGig(J) + "\n"; }
@@ -851,6 +809,12 @@ bool Sim::Load(const std::string& Text)
 			Npc& N = Fresh.People.back();
 			N.House = Int(F[1]); N.Sells = Int(F[2]); N.Uses = Int(F[3]); N.LastBought = Int(F[4]); N.HeldBy = Int(F[5]); N.HeldSince = Int(F[6]); N.RansomDue = Int(F[7]); N.AwakeUntil = Int(F[8]); N.Reporting = Int(F[9]);
 		}
+		else if (Kind == "ROUTINE" && F.size() == 4 && !Fresh.People.empty()) // not in towns saved before people had one
+		{
+			if (Int(F[1]) < Jobless || Int(F[1]) >= static_cast<int>(Duties().size())) { return false; }
+			Npc& N = Fresh.People.back();
+			N.Duty = Int(F[1]); N.Lodger = F[2] == "1"; N.StayIn = Int(F[3]);
+		}
 		else if (Kind == "TIP" && F.size() == 2 && !Fresh.People.empty()) { Fresh.People.back().Tips.push_back(Int(F[1])); }
 		else if (Kind == "LEAD" && F.size() == 2 && !Fresh.Humans.empty()) { Fresh.Humans.back().Leads.insert(Int(F[1])); }
 		else if (Kind == "CASED" && F.size() == 3 && !Fresh.Humans.empty()) { Fresh.Humans.back().Cased[Int(F[1])] = Int(F[2]); }
@@ -903,6 +867,7 @@ bool Sim::Load(const std::string& Text)
 	}
 	if (!Started || !Finished) { return false; }
 	*this = Fresh;
+	SettlePlans();
 	return true;
 }
 }

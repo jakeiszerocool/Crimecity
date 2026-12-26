@@ -42,18 +42,6 @@ bool Sim::IsTaken(int House, int Item) const
 	return Found != Emptied.end() && Item >= 0 && Item < 31 && ((Found->second >> Item) & 1);
 }
 
-bool Sim::IsSleeping(PersonId NpcId) const
-{
-	if (IsOut(NpcId)) { return true; } // knocked out is asleep, as far as anybody else can tell
-	const Npc* Person = FindNpc(NpcId);
-	if (!Person || Clock < Person->AwakeUntil || !IsHome(NpcId)) { return false; }
-	const int HourOfDay = Clock % 24;
-	const TradeFacts* Trade = Person->Trade >= 0 ? &Trades()[static_cast<size_t>(Person->Trade)] : nullptr;
-	if (Trade && Trade->Leaves > Trade->Returns) { return HourOfDay >= Trade->Returns + 1 && HourOfDay < 15; } // night shift
-	if (HasQuirk(*Person, Quirk::NightOwl)) { return HourOfDay >= 2 && HourOfDay < 8; }
-	return HourOfDay >= 23 || HourOfDay < 6;
-}
-
 void Sim::WakeUp(PersonId NpcId)
 {
 	if (Npc* Person = FindNpc(NpcId)) { Person->AwakeUntil = std::max(Person->AwakeUntil, Clock + 2); }

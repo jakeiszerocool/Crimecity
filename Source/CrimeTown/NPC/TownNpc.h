@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "AI/TownAiSubsystem.h"
 #include "Core/TownMind.h"
+#include "Core/TownRoutine.h"
 #include "GameFramework/Character.h"
 #include "NPC/TownFigure.h"
 #include "TownNpc.generated.h"
@@ -40,9 +41,19 @@ public:
 	void GoHome(const FVector& Door); // walks off
 	bool HasLeft() const;             // and is there, or out of time
 
+	// Their day out. ATownGameMode says where to; see TownRoutine.h for how they get there.
+	void StartFrom(const std::vector<Town::GroundPoint>& Way, float InFacing = 0.f, bool bInStrolls = false); // already at the end of it
+	void WalkTo(const std::vector<Town::GroundPoint>& Way, float InFacing, bool bInStrolls);
+	void Leave(const std::vector<Town::GroundPoint>& Way);              // go there, and then they are gone from the street
+	void SlipAway();                                                    // gone as soon as nobody is looking
+
 private:
 	void Say(const FString& Line);
 	void Act(float DeltaSeconds);
+	void FollowDay(float DeltaSeconds, float Pace);
+	void StepTo(const Town::GroundPoint& Where);                        // there at once, feet on the ground
+	bool IsWatched(const Town::GroundPoint& Where) const;               // could a player see somebody there
+	bool IsResting() const;                                             // asleep where they are, or knocked out
 
 	UPROPERTY(Replicated) FString PersonName;
 	UPROPERTY(Replicated) FString LastLine;
@@ -73,5 +84,18 @@ private:
 	double NextPunch = 0.0;
 	double LineUntil = 0.0;
 	int32 PersonId = -1;
+
+	Town::Walker Feet;
+	std::vector<Town::GroundPoint> Destination;
+	bool bHasDay = false;    // out in town, rather than in a cell or in somebody's house
+	bool bStrolls = false;   // keeps walking up and down 5th Avenue
+	bool bLeaving = false;
+	bool bStrayed = false;   // ran after somebody, or away from them
+	int32 Leg = 0;
+	float FaceTo = 0.f;      // which way they stand once they're there
+	double SlipBy = 0.0;     // when they go, watched or not
+	double NextSkip = 0.0;
+	double StuckSince = 0.0;
+	double ClosestYet = 0.0; // to the next point on the way
 	bool bThinking = false;
 };

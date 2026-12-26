@@ -3,6 +3,7 @@
 #include "TownDice.h"
 #include "TownTalk.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <map>
@@ -81,6 +82,25 @@ static TalkResult Ask(Sim& World, PersonId Who, PersonId Me, const std::string& 
 	TalkState State;
 	return HearLine(World, Who, Me, State, Line);
 }
+// The walls and counters of 5th Avenue, as the game builds them.
+struct SolidBox { float X, Y, Z, SizeX, SizeY, SizeZ; bool bSeeThrough; };
+static const SolidBox Walls[] = {
+#include "../Source/CrimeTown/World/CityKitSolid.inl"
+};
+static bool IsBlocked(GroundPoint A, GroundPoint B)
+{
+	const float Long = std::hypot(B.X - A.X, B.Y - A.Y);
+	for (const SolidBox& Wall : Walls)
+	{
+		if (Wall.Z - Wall.SizeZ / 2.f > 170.f || Wall.Z + Wall.SizeZ / 2.f < 45.f) { continue; } // overhead, or low enough to step over
+		for (float At = 0.f; At <= Long; At += 10.f)
+		{
+			const float Part = Long > 0.f ? At / Long : 0.f;
+			if (std::fabs(A.X + (B.X - A.X) * Part - Wall.X) < Wall.SizeX / 2.f + 30.f && std::fabs(A.Y + (B.Y - A.Y) * Part - Wall.Y) < Wall.SizeY / 2.f + 30.f) { return true; }
+		}
+	}
+	return false;
+}
 static bool Has(const std::string& Text, const std::string& Part) { return Text.find(Part) != std::string::npos; }
 // Walks up, says hello and has a chat.
 static void Chat(Sim& World, PersonId Who, PersonId Me) { TalkState State; OpenTalk(World, Who, Me, State); World.HadTalk(Me, Who); }
@@ -89,7 +109,7 @@ int main()
 {
 	{ // The design's success test: hurting one person changes how the others treat you.
 		Setup T;
-		CHECK(T.World.Npcs().size() == 10);
+		CHECK(T.World.Npcs().size() >= 40);
 		CHECK(T.World.ReactTo(T.Dee, T.Jake) == Reaction::Normal);
 		T.World.Commit(Deed::Hurt, T.Jake, T.Marcus, Place::City, {T.Dee, T.Tomas});
 		CHECK(T.World.ReactTo(T.Marcus, T.Jake) == Reaction::Flee);
@@ -158,7 +178,7 @@ int main()
 		for (const Npc& Person : T.World.Npcs()) { Early += Knows(T.World, Person.Id, Event); }
 		for (int Hour = 0; Hour < 96; ++Hour) { T.World.AdvanceHour(); }
 		for (const Npc& Person : T.World.Npcs()) { Late += Knows(T.World, Person.Id, Event); }
-		std::printf("news reach: %d of 10 after 1 hour, %d of 10 after 4 days\n", Early, Late);
+		std::printf("news reach: %d of %d after 1 hour, %d after 4 days\n", Early, static_cast<int>(T.World.Npcs().size()), Late);
 		CHECK(Early <= 4);
 		CHECK(Late > Early);
 		CHECK(Late >= 6);
@@ -466,7 +486,7 @@ int main()
 		CHECK(!T.World.Direct(Event));
 		int Hours = 0, Reached = 0;
 		for (; Hours < 24 * 30; ++Hours) { T.World.AdvanceHour(); if (T.World.Direct(Event) && Event.What == WorldEvent::Kind::GoalReached) { ++Reached; } }
-		std::printf("goals reached in 30 quiet days: %d of 9\n", Reached);
+		std::printf("goals reached in 30 quiet days: %d of %d\n", Reached, static_cast<int>(T.World.Npcs().size()) - 1);
 		CHECK(Reached >= 1);
 	}
 	{ // Starting out: points are handed out once, never past the limit, and they matter.
@@ -955,6 +975,7 @@ int main()
 		CHECK(Longest == 3);
 		CHECK(T.World.Truth().empty()); // trash is nobody's
 		for (int Hour = 0; Hour < 72; ++Hour) { T.World.AdvanceHour(); }
+T.World.FindPlayer(T.Jake)->Asleep = 0; // three days without a bed
 		Nearby First; First.Stash = 0; First.StashOf = StashKind::Trash;
 		CHECK(T.Can(First, Act::SearchStash));
 	}
@@ -2017,6 +2038,189 @@ int main()
 		Here.Stash = -1;
 		CHECK(Reads(T.World, T.Jake).find("Home: Living with your parents") != std::string::npos);
 	}
+	{ // Everybody has somewhere to be. Shops are staffed while they're open, streets fill up by day and empty at night.
+		Setup T;
+		const std::vector<int> Near = HousesNearby();
+		for (int Index = 0; Index < 14; ++Index) { T.World.MeetHousehold(Near[static_cast<size_t>(Index)]); }
+		std::set<std::string> Names;
+		int Jobs = 0, Roofless = 0;
+		for (const Npc& Person : T.World.Npcs())
+		{
+			CHECK(Names.insert(Person.Name).second);
+			CHECK(Person.Duty != NoDuty && Person.Age >= 21);
+			CHECK(Person.House < 0 || !T.World.IsVacant(Person.House));
+			Jobs += Person.Duty >= 0 || WorkplaceOf(Person.Trade) != Site::Home;
+			Roofless += Person.House < 0 && !Person.Lodger;
+		}
+		CHECK(Jobs >= 50 && Roofless == 1);
+		for (const Duty& Job : Duties()) { if (Job.Must) { CHECK(std::any_of(T.World.Npcs().begin(), T.World.Npcs().end(), [&](const Npc& Person) { return Person.Duty >= 0 && &Duties()[static_cast<size_t>(Person.Duty)] == &Job; })); } }
+		std::map<Site, int> Hours, Staffed;
+		int Noon = 0, Night = 0, Asleep = 0, Meals = 0;
+		for (int Hour = 0; Hour < 24 * 7; ++Hour)
+		{
+			T.World.AdvanceHour();
+			const int HourOfDay = T.World.Hour() % 24;
+			std::set<int> Used;
+			for (const Npc& Person : T.World.Npcs())
+			{
+				const Plan Now = T.World.PlanOf(Person.Id);
+				if (Now.Stand >= 0) { CHECK(Used.insert(Now.Stand).second && Stands()[static_cast<size_t>(Now.Stand)].At == Now.At); } // nobody shares a spot
+				const bool bOut = HasBody(Now) && !FactsOf(Now.At).Far;
+				Noon += HourOfDay == 12 && bOut;
+				Night += HourOfDay == 3 && bOut;
+				Asleep += HourOfDay == 3 && T.World.IsSleeping(Person.Id);
+				Meals += Now.What == Doing::Eating;
+				CHECK(!(T.World.IsHome(Person.Id) && bOut));
+				CHECK(!T.World.PlanText(Person.Id).empty());
+			}
+			for (int Index = static_cast<int>(Site::Store); Index < static_cast<int>(Site::Library); ++Index)
+			{
+				const SiteFacts& Facts = FactsOf(static_cast<Site>(Index));
+				if (!((Facts.Days >> DayOfWeek(T.World.Hour())) & 1u) || HourOfDay < Facts.Opens || HourOfDay >= Facts.Closes) { continue; }
+				++Hours[static_cast<Site>(Index)];
+				Staffed[static_cast<Site>(Index)] += T.World.IsOpen(static_cast<Site>(Index));
+			}
+		}
+		for (const auto& Shop : Hours) { CHECK(Staffed[Shop.first] * 10 >= Shop.second * 9); }
+		std::printf("%d people, %d with jobs. Out downtown: %d at noon, %d at 3 in the morning. %d meals out a day\n", static_cast<int>(T.World.Npcs().size()), Jobs, Noon / 7, Night / 7, Meals / 7);
+		CHECK(Noon / 7 >= 25 && Night / 7 >= 1 && Night / 7 <= 6 && Asleep / 7 >= 45);
+	}
+	{ // Everybody can walk to wherever they are going without passing through a wall, even when they change their mind halfway.
+		Setup T;
+		const std::vector<int> Near = HousesNearby();
+		for (int Index = 0; Index < 14; ++Index) { T.World.MeetHousehold(Near[static_cast<size_t>(Index)]); }
+		std::map<PersonId, Walker> Feet;
+		std::map<PersonId, GroundPoint> At;
+		int Trips = 0, Blocked = 0, Turned = 0;
+		unsigned Dice = 5;
+		for (int Hour = 0; Hour < 24 * 4; ++Hour)
+		{
+			T.World.AdvanceHour();
+			for (const Npc& Person : T.World.Npcs())
+			{
+				const Plan Now = T.World.PlanOf(Person.Id);
+				if (FactsOf(Now.At).Name == std::string("the burger place") && Now.What == Doing::Working) { continue; } // they climb over the counter
+				const std::vector<GroundPoint> Way = WayTo(Now, Person);
+				CHECK(!Way.empty());
+				if (!Feet.count(Person.Id)) { Feet[Person.Id].PutAt(Way); At[Person.Id] = Way.back(); continue; }
+				Walker& Legs = Feet[Person.Id];
+				GroundPoint& Spot = At[Person.Id];
+				Legs.Go(Spot, Way, Person.Id);
+				++Trips;
+				while (!Legs.IsDone())
+				{
+					const GroundPoint Next = Legs.Target();
+					Blocked += IsBlocked(Spot, Next);
+					Legs.Reached();
+					Spot = Next;
+					Dice = Dice * 1103515245u + 12345u;
+					if ((Dice >> 16) % 25 == 0) { ++Turned; break; } // the hour is up and they are still walking
+				}
+				if (Legs.IsDone()) { CHECK(std::hypot(Spot.X - Way.back().X, Spot.Y - Way.back().Y) < 1.f); }
+			}
+		}
+		std::printf("%d trips on foot, %d cut short, %d steps through something solid\n", Trips, Turned, Blocked);
+		CHECK(Trips > 3000 && Turned > 300 && Blocked == 0);
+	}
+	{ // Fear keeps people in, losing somebody shuts their shop, and a town saved before all this gets the new people.
+		Setup T;
+		const PersonId Amos = Id(T.World, "Amos Freeman"), Paige = Id(T.World, "Paige Holloway");
+		while (!(DayOfWeek(T.World.Hour()) == 1 && T.World.Hour() % 24 == 11)) { T.World.AdvanceHour(); }
+		CHECK(T.World.IsOpen(Site::Barber) && T.World.PlanOf(Amos).What == Doing::Working);
+		CHECK(Has(T.World.JobText(Amos), "barber") && Has(T.World.PlanText(Amos), "working at the barbershop"));
+		T.World.Commit(Deed::Kill, T.Jake, Amos, Place::City, {});
+		T.World.AdvanceHour();
+		CHECK(!T.World.IsOpen(Site::Barber));
+		while (T.World.Hour() % 24 != 18) { T.World.AdvanceHour(); }
+		T.World.FindNpc(Paige)->Needs[static_cast<int>(Need::Safety)] = 0.68f;
+		T.World.AdvanceHour();
+		CHECK(T.World.IsHome(Paige));
+
+		std::string Old, Line;
+		int Skipping = 0;
+		for (const char Letter : T.World.Save())
+		{
+			if (Letter != '\n') { Line += Letter; continue; }
+			if (Line.rfind("NPC\t", 0) == 0) { Skipping = Line.find("Paige Holloway") != std::string::npos; }
+			else if (Line.rfind("TRUTH", 0) == 0) { Skipping = 0; }
+			if (!Skipping && Line.rfind("ROUTINE", 0) != 0) { Old += Line + "\n"; }
+			Line.clear();
+		}
+		Sim Loaded;
+		CHECK(Loaded.Load(Old) && Id(Loaded, "Paige Holloway") == Nobody);
+		AddTownsfolk(Loaded);
+		const size_t People = Loaded.Npcs().size();
+		CHECK(People == T.World.Npcs().size() && Id(Loaded, "Paige Holloway") != Nobody && !Loaded.FindNpc(Id(Loaded, "Amos Freeman"))->Alive);
+		AddTownsfolk(Loaded);
+		CHECK(Loaded.Npcs().size() == People);
+	}
+	{ // People from the pool go to work and come home, wherever in town they live. The written ones are there for good.
+		Setup T;
+		CHECK(Trades().size() == 42 && WorkplaceOf(TradeCalled("bartender")) == Site::Bar && WorkplaceOf(TradeCalled("retired")) == Site::Home && WorkplaceOf(TradeCalled("owner of a little shop")) == Site::Elsewhere
+			&& WorkplaceOf(TradeCalled("student at the technical college")) == Site::College && WorkplaceOf(TradeCalled("hairdresser")) == Site::Salon && WorkplaceOf(TradeCalled("janitor at the school")) == Site::School);
+		std::vector<int> Far;
+		for (int House = 2000; House < 2040; ++House) { Far.push_back(House); }
+		while (T.World.FillStreets(Far, 140) > 0) {}
+		const size_t People = T.World.Npcs().size();
+		std::map<PersonId, int> Worked, Slept, Stranded;
+		int Out[24] = {};
+		for (int Hour = 0; Hour < 24 * 14; ++Hour)
+		{
+			T.World.AdvanceHour();
+			for (const Npc& Person : T.World.Npcs())
+			{
+				if (Person.Trade < 0) { continue; }
+				CHECK(!WalksDowntown(Person) && Person.Duty == Jobless);
+				const Plan Now = T.World.PlanOf(Person.Id);
+				Worked[Person.Id] += Now.What == Doing::Working || Now.What == Doing::Studying;
+				Slept[Person.Id] += T.World.IsSleeping(Person.Id);
+				Stranded[Person.Id] = T.World.IsHome(Person.Id) ? 0 : Stranded[Person.Id] + 1;
+				CHECK(Stranded[Person.Id] <= 30);
+				Out[T.World.Hour() % 24] += Now.At == Site::Block || (HasBody(Now) && !FactsOf(Now.At).Far);
+				CHECK(!HasBody(Now) || !T.World.IsHome(Person.Id));
+			}
+		}
+		CHECK(T.World.Npcs().size() == People);
+		int Workers = 0;
+		for (const Npc& Person : T.World.Npcs())
+		{
+			if (Person.Trade < 0) { continue; }
+			const Site Work = WorkplaceOf(Person.Trade);
+			Workers += Work != Site::Home;
+			CHECK(Work == Site::Home ? Worked[Person.Id] == 0 : Worked[Person.Id] >= 14);
+			CHECK(Slept[Person.Id] >= 14 * 4);
+		}
+		std::printf("40 houses across town: %d people, %d with work. Out and about: %d at 8:00, %d at noon, %d at 17:00, %d at 20:00, %d at 3 in the morning\n", static_cast<int>(Slept.size()), Workers, Out[8] / 14, Out[12] / 14, Out[17] / 14, Out[20] / 14, Out[3] / 14);
+		const PersonId Bernadette = Id(T.World, "Bernadette Kowalczyk");
+		for (int Street = 0; Street < 20; ++Street) { std::vector<int> Next; for (int Door = 0; Door < 30; ++Door) { Next.push_back(2200 + Street * 40 + Door); } while (T.World.FillStreets(Next, 60) > 0) {} }
+		CHECK(T.World.FindNpc(Bernadette) && T.World.FindNpc(Bernadette)->House >= 0 && !T.World.FindNpc(Bernadette)->Quirks.empty());
+		const PersonId Rookie = T.World.Arrive(Role::Cop); // somebody new takes over a post only when it's free
+		CHECK(T.World.FindNpc(Rookie)->Lodger && T.World.FindNpc(Rookie)->Duty != NoDuty);
+	}
+	{ // Whoever has a body has somewhere to put it, even when the motel bar is full or somebody just turned up.
+		Setup T;
+		std::vector<int> Streets;
+		for (int House = 500; House < 620; ++House) { Streets.push_back(House); }
+		while (T.World.FillStreets(Streets, 400) > 0) {}
+		int AtBar = 0, Crowded = 0, Seated = 0;
+		for (int Hour = 0; Hour < 24 * 14; ++Hour)
+		{
+			T.World.AdvanceHour();
+			if (Hour % 24 == 12) { T.World.Arrive(Role::Cop); }
+			int Now = 0;
+			for (const Npc& Person : T.World.Npcs())
+			{
+				const Plan Next = T.World.PlanOf(Person.Id);
+				CHECK(!HasBody(Next) || Next.At == Site::Street || (Next.Stand >= 0 && Next.Stand < static_cast<int>(Stands().size()) && !Stands()[static_cast<size_t>(Next.Stand)].Way.empty()));
+				CHECK(!WayTo(Next, Person).empty());
+				Now += Next.At == Site::Motel && (Next.What == Doing::Drinking || Next.What == Doing::Working);
+				Seated += Next.At == Site::Motel && Next.What == Doing::Drinking && HasBody(Next);
+				Crowded += Next.At == Site::Motel && Next.What == Doing::Drinking && Next.Stand < 0;
+			}
+			AtBar = std::max(AtBar, Now);
+		}
+		CHECK(AtBar > 6 && Crowded > 0 && Seated > 100); // or this proves nothing
+	}
 	{ // The pool. Every trait does something, and the lists only name things that exist.
 		std::set<std::string> Names;
 		for (int Index = 0; Index < static_cast<int>(Quirk::Count); ++Index)
@@ -2233,11 +2437,12 @@ int main()
 		Sim World(3);
 		BuildStarterTown(World);
 		const PersonId Me = World.AddPlayer("Player One");
+		const size_t Start = World.Npcs().size(); // written by hand, and never forgotten
 		std::vector<int> East, West;
 		for (int Index = 0; Index < 60; ++Index) { East.push_back(100 + Index); West.push_back(2000 + Index); }
 		for (int Turn = 0; Turn < 200; ++Turn) { World.FillStreets(East, 60); }
 		const size_t Full = World.Npcs().size();
-		CHECK(Full > 50 && Full < 85);
+		CHECK(Full > Start + 40 && Full < Start + 75);
 		const PersonId Friend = World.MeetHousehold(100)[0];
 		const std::string FriendName = World.NameOf(Friend);
 		Chat(World, Friend, Me);
@@ -2245,7 +2450,7 @@ int main()
 		std::set<std::string> Names;
 		for (const Npc& Person : World.Npcs()) { CHECK(Names.insert(Person.Name).second); if (Person.House >= 100 && Person.House < 160) { Before[Person.House] += Person.Name + ", " + LooksText(Person) + ". "; } }
 		for (int Turn = 0; Turn < 200; ++Turn) { World.FillStreets(West, 60); }
-		CHECK(World.Npcs().size() < 95);
+		CHECK(World.Npcs().size() < Start + 85);
 		CHECK(World.FindNpc(Friend) && World.NameOf(Friend) == FriendName);
 		for (const Npc& Person : World.Npcs()) { for (const auto& Tie : Person.Ties) { CHECK(World.FindNpc(Tie.first)); } }
 		int There = 0, Stayed = 0;
@@ -2271,7 +2476,7 @@ int main()
 			World.Direct(News);
 			Biggest = std::max(Biggest, World.Npcs().size());
 		}
-		CHECK(Biggest < 140);
+		CHECK(Biggest < Start + 130);
 		std::printf("three months of strangers: never more than %d people in memory\n", static_cast<int>(Biggest));
 		const PersonId Fresh = World.Arrive(Role::Civilian), Officer = World.Arrive(Role::Cop);
 		CHECK(World.FindNpc(Fresh)->House == -1 && World.FindNpc(Fresh)->Trade >= 0 && World.NameOf(Fresh) != World.NameOf(World.Arrive(Role::Civilian)) && World.FindNpc(Officer)->Job == Role::Cop);

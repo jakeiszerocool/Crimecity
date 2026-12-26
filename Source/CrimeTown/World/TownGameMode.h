@@ -1,6 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
-#include "Core/TownTypes.h"
+#include "Core/TownRoutine.h"
 #include "GameFramework/GameModeBase.h"
 #include "TownGameMode.generated.h"
 
@@ -42,14 +42,19 @@ private:
 	void SyncDrops(); // today's lost wallets
 	void SyncInteriors(); // rooms exist only while a player is in them
 	void FillStreets(); // makes up the people around each player, a few houses at a time
-	bool IsDowntown(const Town::Npc& Person) const; // out on an errand on 5th Avenue
 	bool IsNearPlayer(const FVector& Spot, double Reach) const;
-	FVector SpotFor(const Town::Npc& Person, int32 Number, bool bDowntown) const;
+	ATownNpc* AddBody(const Town::Npc& Person, const FTransform& Spot, uint8 Kind);
+	void DropBody(int32 PersonId);
+	void SendOut(const Town::Npc& Person); // moves somebody downtown on to the next part of their day
+	void ShowOnBlock(const Town::Npc& Person, int32 Number); // somebody out near their own house, if anybody could see them
+	FVector BlockSpot(const Town::Npc& Person, int32 Number) const;
 
 	UPROPERTY() TMap<int32, TObjectPtr<ATownNpc>> Bodies;
 	UPROPERTY() TMap<int32, TObjectPtr<ATownInterior>> Interiors;
 	UPROPERTY() TObjectPtr<ATownLand> Land;
 	UPROPERTY() TObjectPtr<ATownLots> Sites;
+	TMap<int32, int32> SentTo;     // where each person was last sent: a Town::Site, and where in it
+	TMap<int32, std::vector<Town::GroundPoint>> LastWays; // how they get out of wherever they are, for people with no body
 	TMap<int32, uint8> BodyPlaces; // which place each body was put in
 	TMap<int32, FVector> Eyes;     // where each player was last seen outdoors
 	TMap<int32, FVector> Placed;   // people from SpawnPeople, who have no house to stand in front of

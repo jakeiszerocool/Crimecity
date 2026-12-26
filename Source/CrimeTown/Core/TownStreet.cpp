@@ -112,26 +112,9 @@ std::vector<PersonId> Sim::MeetHousehold(int House)
 		const auto Call = [Sort](const Npc& Who, bool bOlder) { return Sort == Couple ? (Who.Woman ? "wife" : "husband") : Sort == Roommates ? "roommate" : bOlder ? (Who.Woman ? "mother" : "father") : Who.Woman ? "daughter" : "son"; };
 		SetTie(Out[0], Out[1], Call(One, true), Call(Two, false));
 	}
-	for (PersonId Id : Out) { MakeWish(*FindNpc(Id), 0); FindFriends(Id); }
+	for (PersonId Id : Out) { MakeWish(*FindNpc(Id), 0); FindFriends(Id); GiveDuty(Id); }
+	SettlePlans(true);
 	return Out;
-}
-
-// Work takes them out of the house, and so do errands on a day off. Some evenings they go out, and some people more than others.
-bool Sim::IsHome(PersonId NpcId) const
-{
-	const Npc* Person = FindNpc(NpcId);
-	if (!Person || !Person->Alive || Person->House < 0 || Person->HeldBy != Nobody || Person->Where != Place::City) { return false; }
-	const int Now = IsOut(NpcId) ? Person->DownSince : Clock; // knocked out, they stay wherever they fell
-	const int HourOfDay = Now % 24, Day = (Now + 18) / 24, Awake = (Now + 18) % 24; // a day runs from six to six
-	const auto Habit = [Person](int When, unsigned Salt) { return static_cast<int>(Mix(Person->House + When * 65537, Salt + static_cast<unsigned>(Person->Id)) % 1000u); };
-	int Leaves = 7 + Habit(0, 60u) % 4, Returns = 15 + Habit(0, 61u) % 6;
-	if (Person->Trade >= 0) { Leaves = Trades()[static_cast<size_t>(Person->Trade)].Leaves; Returns = Trades()[static_cast<size_t>(Person->Trade)].Returns; }
-	const bool bNights = Leaves > Returns;
-	if (!bNights && (Day + Habit(0, 62u)) % 7 < 2) { Leaves = 11; Returns = 14; } // a day off
-	if (bNights ? HourOfDay >= Leaves || HourOfDay < Returns : HourOfDay >= Leaves && HourOfDay < Returns) { return false; }
-	const float Roams = LeanOf(*Person, Bent::Roams);
-	if (bNights || static_cast<float>(Habit(Day, 63u)) >= 250.f * Roams) { return true; }
-	return Roams > 1.f ? Awake < 14 || Awake >= 20 : Awake < 12 || Awake >= 14; // eight until two, or a walk after supper
 }
 
 // The menu

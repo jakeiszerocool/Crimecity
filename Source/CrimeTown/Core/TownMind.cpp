@@ -57,6 +57,8 @@ Deed DeedIn(const std::string& Plain)
 	return Deed::Count;
 }
 
+std::string WithArticle(const std::string& Title) { return (std::string("aeiou").find(Title[0]) != std::string::npos ? "an " : "a ") + Title; }
+
 std::string FirstOf(const std::string& Name)
 {
 	if (Name.rfind("Officer ", 0) == 0 || Name.rfind("Deputy ", 0) == 0) { return Name; }
@@ -70,7 +72,7 @@ bool KnowsOf(const Npc& Me, const Npc& Other)
 	if (!OwnWords(Me.Name, Topic::Person, Other.Name).empty()) { return true; }
 	if (Me.House >= 0 && Me.House == Other.House) { return true; }
 	if (Other.Job == Role::Cop) { return true; }
-	const auto IsRegular = [](const Npc& Person) { return Person.House < 0 && Person.Job != Role::Inmate && Person.Job != Role::Guard; };
+	const auto IsRegular = [](const Npc& Person) { return (Person.House < 0 || !Person.Lines.empty()) && Person.Job != Role::Inmate && Person.Job != Role::Guard; };
 	if (IsRegular(Me) && IsRegular(Other)) { return true; } // everyone downtown knows everyone downtown
 	return std::any_of(Me.Memories.begin(), Me.Memories.end(), [&Other](const Memory& Known) { return Known.Actor == Other.Id || Known.Target == Other.Id; });
 }
@@ -239,6 +241,7 @@ Meaning Understand(const Sim& World, const Npc& Me, const TalkState& State, cons
 	if ((T == " why " || T == " why not " || T == " how come " || T == " why is that " || T == " what do you mean ") && State.Turns > 0) { return Is(Topic::Why); }
 	if (SaysAny(T, {"who are you", "your name", "whats your name", "about yourself", "about you"})) { return Is(SaysAny(T, {"name"}) ? Topic::TheirName : Topic::Who); }
 	if (SaysAny(T, {"how are you", "how are things", "hows it going", "how you doing", "how are ya", "how have you been", "how do you feel", "you okay", "are you ok", "are you okay", "you alright", "hows life", "hows your day", "how was your day", "whats up", "what up", "sup", "how you been", "how goes it"})) { return Is(Topic::Feeling); }
+	if (SaysAny(T, {"what are you doing", "what are you up to", "what you up to", "what brings you", "busy right now", "where are you going", "where are you headed", "what are you doing here"})) { return Is(Topic::Now); }
 	if (SaysAny(T, {"grow up", "your past", "your story", "your life", "used to", "when you were", "how long have you", "from here", "you from", "born"})) { return Is(Topic::Past); }
 	if (SaysAny(T, {"you want", "your dream", "your goal", "your plans", "dream", "hoping for", "after in life", "want out of life", "want in life"}) && bYou) { return Is(Topic::Goal); }
 	if (SaysAny(T, {"what do you do", "your job", "do for a living", "you work", "do you do", "hows work", "your work"})) { return Is(SaysAny(T, {"for fun", "do for fun"}) ? Topic::Tastes : Topic::Work); }
@@ -558,7 +561,18 @@ struct Mind
 		if (!KnowsOf(Me, *Other)) { return "I don't know anybody by that name well enough to say."; }
 		if (Me.Personality.Loyalty > 0.5f && Me.Ties.count(Who) && !IsWarm() && View.Fear > 5.f) { return "Why do you want to know where " + Name + " is?"; }
 		if (!Other->Alive || Other->HeldBy != Nobody) { return Pick({"Haven't seen " + Name + " lately, now that you mention it.", "I don't know. It's been a while since " + Name + " turned up."}); }
-		if (Other->Where == Me.Where) { return World.IsHome(Who) ? "Probably at home, this time of day." : Pick({"Around here somewhere. I saw " + Name + " not long ago.", "Not far. Take a walk around, you'll run into " + Name + "."}); }
+		if (Other->Where == Me.Where)
+		{
+			// They know the hours people keep, not where everybody is this minute.
+			const Plan Theirs = World.PlanOf(Who), Mine = World.PlanOf(Me.Id);
+			const Duty* Job = Other->Duty >= 0 ? &Duties()[static_cast<size_t>(Other->Duty)] : nullptr;
+			if (Theirs.At == Site::Elsewhere) { return Name + " is at work, until " + HourWord(Theirs.Until) + "."; }
+			if (Theirs.What == Doing::Working) { return Name + " is working, " + (Theirs.At == Site::Street ? std::string("somewhere along 5th Avenue") : std::string("over at ") + FactsOf(Theirs.At).Name) + ", until " + HourWord(Theirs.Until) + "."; }
+			if (Theirs.At == Mine.At && Theirs.At != Site::Home && Theirs.At != Site::Street) { return "Right here. Turn around."; }
+			if (World.IsHome(Who)) { return World.IsSleeping(Who) ? "In bed, if " + Name + " has any sense." : "Probably at home, this time of day."; }
+			if (Job && World.Hour() % 2) { return "Off work, so your guess is as good as mine. " + Name + " is " + WithArticle(Job->Title) + ", and starts at " + HourWord(Job->Starts) + "."; }
+			return Pick({"Around here somewhere. I saw " + Name + " not long ago.", "Not far. Take a walk around, you'll run into " + Name + "."});
+		}
 		// Only people close to them would know where they went.
 		if (Me.Ties.count(Who) || Other->Job == Role::Cop) { return Other->Where == Place::Motel ? "Out at the motel, last I knew." : Other->Where == Place::City ? "In town, last I knew." : std::string("In the ") + ToText(Other->Where) + ", last I heard."; }
 		return "Not around here today. Try the motel bar in the evening, everybody ends up there.";
@@ -943,12 +957,40 @@ TalkResult HearLine(Sim& World, PersonId NpcId, PersonId SpeakerId, TalkState& S
 			if (Me->GoalDone && Me->Aim >= 0 && State.Said.insert(Me->GoalNews).second) { return "You didn't hear? It was in the paper. \"" + Me->GoalNews + "\""; }
 			return Self.Own(Topic::Feeling, Self.Moods());
 		}
-		case Topic::Who: return "I'm " + FirstOf(Me->Name) + ". " + (Me->GoalDone && Me->Trade < 0 ? std::string("I look after myself.") : Self.Own(Topic::Work, Self.Living({"I live around here.", "Nobody special. Just a neighbor."})));
+		case Topic::Who: return "I'm " + FirstOf(Me->Name) + ". " + (Me->GoalDone && IsWritten(*Me) ? std::string("I look after myself.") : Self.Own(Topic::Work, Self.Living({World.JobText(NpcId).empty() ? std::string("I live around here.") : "I'm " + WithArticle(World.JobText(NpcId)) + ".", "Nobody special. Just a neighbor."})));
 		case Topic::TheirName: return Self.Pick({Me->Name + ". And don't wear it out.", "It's " + Me->Name + "."});
+		case Topic::Now:
+		{
+			if (Me->Where == Place::Jail || Me->Where == Place::Prison) { return "Me? I'm on vacation. What does it look like?"; }
+			const Plan Mine = World.PlanOf(NpcId);
+			const std::string There = FactsOf(Mine.At).Name;
+			switch (Mine.What)
+			{
+			case Doing::Working: return Self.Pick({"Working. I'm on until " + HourWord(Mine.Until) + ".", "What does it look like? I'm working till " + HourWord(Mine.Until) + "."});
+			case Doing::Eating: return Self.Pick({"Eating, or trying to. Pull up a chair if you like.", "I got hungry. It happens to me about three times a day."});
+			case Doing::Shopping: return Self.Pick({"Just looking around.", "Shopping. I came in for one thing. You know how that goes."});
+			case Doing::Drinking: return Self.Pick({"Having a drink. It's been a day.", "One drink. That's what I told myself, anyway."});
+			case Doing::HavingFun: return Self.Pick({"Having some fun, for once.", "Killing time. It's better than sitting at home."});
+			case Doing::Reading: return "Reading. Keep your voice down.";
+			case Doing::Errand: return "Running an errand. The list never gets shorter.";
+			case Doing::Praying: return "I came to sit quietly for a while. You should try it.";
+			case Doing::Studying: return "Studying. Ask me again after the exam.";
+			case Doing::Sitting: return Self.Pick({"Sitting. I'm good at it.", "Watching people go by. You're the best thing on so far."});
+			case Doing::Strolling: return Self.Pick({"Out for a walk. It clears the head.", "Stretching my legs. Nowhere special."});
+			case Doing::Hiding: return "Keeping my head down for a night. You didn't see me here.";
+			default: return Self.Pick({"Not much. I'm at home, aren't I?", "Nothing that can't wait a minute."});
+			}
+		}
 		case Topic::Work:
 			if (Me->Job == Role::Inmate) { return Self.Pick({"Work? I fold sheets for eleven cents an hour.", "I'm between careers. By about ten feet of concrete."}); }
 			if (Me->Job == Role::Guard) { return "I count people, and I count them again. That's the job."; }
-			if (Me->GoalDone && Me->Trade < 0) { return "Things changed for me lately. " + Me->GoalNews; }
+			if (Me->GoalDone && IsWritten(*Me)) { return "Things changed for me lately. " + Me->GoalNews; }
+			if (!World.JobText(NpcId).empty())
+			{
+				const Duty& Job = Duties()[static_cast<size_t>(Me->Duty)];
+				const std::string Hours = Mind::Capital(HourWord(Job.Starts)) + " to " + HourWord(Job.Ends);
+				return Self.Own(Topic::Work, {"I'm " + WithArticle(World.JobText(NpcId)) + ". " + Hours + ".", Mind::Capital(WithArticle(World.JobText(NpcId))) + ". " + Hours + ", and it pays the bills."});
+			}
 			return Self.Own(Topic::Work, Self.Living({"I work, I come home, I do it again.", "Same place I've been for years. It pays the bills."}));
 		case Topic::Goal:
 			if (Me->GoalDone || OwnWords(Me->Name, Topic::Goal).empty()) { return Self.Pick(Self.Hopes()); }
@@ -1099,6 +1141,7 @@ std::vector<std::string> SuggestLines(const Sim& World, PersonId NpcId, PersonId
 	Add("Do you need anything?");
 	if (Human->Employer < 0) { Add("Know anybody who's hiring?"); }
 	Add("What do you do for a living?");
+	if (State.Turns >= 2) { Add("What are you up to?"); }
 	if (View.Trust >= OpenUpTrust) { Add("What's your story?"); }
 	if (View.Trust >= 20.f && Me->Job != Role::Cop && Human->Leads.empty()) { Add("Know anybody who sells weed?"); }
 	Add("What do you want out of life?");

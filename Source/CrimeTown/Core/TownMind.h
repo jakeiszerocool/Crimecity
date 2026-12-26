@@ -18,7 +18,7 @@ enum class Topic
 	Unknown, Hello, Bye, Yes, No, Thanks, Sorry, Praise, Flirt, Insult, Threat,
 	Feeling, Who, Work, Goal, Past, Tastes, Family, News, Whodunit, Person, WhereIs, Claim,
 	AboutMe, WhyCold, TheirName, MyName, SelfFact, FindWork, Money, Food, Bed, Time, Drugs, Secret, Police, Joke, Advice, Trust,
-	Danger, Accused, CrimeTalk, Town, Weather, Age, Why, WhoSaid, WhenWasIt, AreYouSure, More, Needs, Count
+	Danger, Accused, CrimeTalk, Town, Weather, Age, Why, WhoSaid, WhenWasIt, AreYouSure, More, Needs, Now, Count
 };
 
 // Where one conversation stands. Forgotten when it ends; what matters longer goes into Player::Met.
@@ -50,6 +50,6 @@ std::string MoodText(const Sim& World, PersonId NpcId, PersonId SpeakerId);
 // What this NPC calls someone. Players have no name until they give one.
 std::string CallName(const Sim& World, PersonId NpcId, PersonId Who);
 
-// Their own written lines for the ten people the town starts with. Empty if there is none.
+// Their own written lines, for the people downtown who have some. Empty if there is none.
 std::string OwnWords(const std::string& Name, Topic About, const std::string& Person = std::string());
 }

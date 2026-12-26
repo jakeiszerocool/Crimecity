@@ -2,6 +2,8 @@
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateNoResource.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
+#include "Core/TownRoutine.h"
+#include "CrimeTown.h"
 #include "Fonts/CompositeFont.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
@@ -94,7 +96,7 @@ void PaintText(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where
 FText HourText(int32 TownHour)
 {
 	const int32 Hour = TownHour % 24;
-	return FText::FromString(FString::Printf(TEXT("Day %d, %d:00 %s"), TownHour / 24 + 1, Hour % 12 == 0 ? 12 : Hour % 12, Hour < 12 ? TEXT("AM") : TEXT("PM")));
+	return FText::FromString(FString::Printf(TEXT("%s, day %d, %d:00 %s"), *ToUnreal(Town::DayName(TownHour)).Left(3), TownHour / 24 + 1, Hour % 12 == 0 ? 12 : Hour % 12, Hour < 12 ? TEXT("AM") : TEXT("PM")));
 }
 }
 

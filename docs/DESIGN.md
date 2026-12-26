@@ -44,6 +44,8 @@ About 4,000 houses have somebody in them, and each person is rolled from a pool:
 
 **Traits** are two to four each, and never two that contradict each other. A trait has to show, so every one changes a number or two: a hothead takes an insult harder, a timid person scares for longer, a gossip tells two stories where others tell one, a light sleeper hears you on the stairs, somebody who hates the police won't call them, a penny pincher pays less for your loot. It also changes how they say hello, how they are today, what advice they give and how they talk about their goal. You notice one trait the first time you talk, and the rest as they come to trust you.
 
+**A day** follows the job. People leave for work, spend the shift there and come home, with days off when the place is closed, and some evenings they go out. Out of a shift they stay around their own block or go to 5th Avenue for a meal, a shop or a drink. The ones who live closest to downtown walk there, and take the jobs it needs filled, such as the candy store. Somebody at work across town isn't standing in their yard.
+
 **Interests** are two or three each, from different corners of life. People who share one become friends, and friends are who news travels through.
 
 **A build** is height, muscle and fat, plus hair and something you'd know them by. Work and hobbies build it, and food and years soften it. Strong people hit harder, take more, and are harder to drag off.
@@ -52,7 +54,7 @@ About 4,000 houses have somebody in them, and each person is rolled from a pool:
 
 **Goals come true** whether or not you're there, and change that person's life: they marry somebody in town, open a shop, get clean, join the police, or move away. An empty house goes up for sale, and a week later somebody new lives there. When the last officer, clerk or gangster in town dies, somebody new turns up.
 
-**The spawner** fills the 40 houses closest to each player, nearest first, a few every three seconds. The town remembers at most 140 people nobody has met. Past that it forgets the ones farthest off, and because the same house always rolls the same person, they are there again when you come back. Anybody you have talked to, hurt or robbed is never forgotten, and neither is anybody who saw you do it. Type `SpawnPeople 8` in the console to make eight strangers on the spot.
+**The spawner** fills the 40 houses closest to each player, nearest first, a few every three seconds. The town remembers at most 140 people nobody has met. Past that it forgets the ones farthest off, and because the same house always rolls the same person, they are there again when you come back. The 44 people written by hand and whoever works on 5th Avenue are always kept. Anybody you have talked to, hurt or robbed is never forgotten, and neither is anybody who saw you do it. Type `SpawnPeople 8` in the console to make eight strangers on the spot.
 
 The ideas come from RimWorld (traits that rule each other out), Dwarf Fortress (likes and dreams that come up in talk), The Sims 4 (a trait is worth having only if you can see it) and Watch Dogs: Legion (jobs first, then a day that fits).
 
@@ -131,6 +133,8 @@ Crime pays fast at first: the burglar made $5,500 in the first week. Then the co
 
 **NPCs:** each has a personality, needs, goals, memories, and an opinion of everyone they know. What they answer is worked out by game code from those memories. An AI model, online or on the player's PC, can voice it, and all of them share the one model. Game code handles movement, fights, money and deaths. NPCs who die stay dead.
 
+**Their days:** where somebody is comes from the clock, their job and their habits, so it needs no saving and two players always agree on it. Written habits come first, such as Walt's mornings at the diner, then their shift, then sleep, and then whatever they feel like: a meal, a drink, a walk, church on Sunday. A shop without staff is shut, so losing the barber closes the barbershop. News passes between people who are in the same room, which makes a bartender worth knowing. An hour passes in 45 seconds, too fast to cross town on foot, so people nobody is watching skip ahead.
+
 **Game master:** sees everything, starts events, and never hands NPCs its secrets.
 
 **You:** base skills (strength, toughness, quickness, smarts, looks) are points you hand out once. Everything else improves only by doing it.
@@ -159,9 +163,17 @@ Crime pays fast at first: the burglar made $5,500 in the first week. Then the co
 
 New rows go at the end, because saves store them by number.
 
+## To add somebody to the town
+
+1. Add a row to `Duties()` in `TownRoutine.cpp` if they need a new job. New rows go at the end, because saves store them by number.
+2. Add them to `Folks` in `Townsfolk.cpp`, with traits and a build in `GiveNatures`, somebody they know in `Bonds` and something they want done in `Errands`.
+3. Give them habits in `TownRoutine.cpp` and a few lines in `TownVoices.cpp`.
+
+Towns that were saved before get them on the next load.
+
 ## To add a trait, an interest or a goal
 
-Add a row to the end of its list in `TownPool.cpp`. A trait also needs a name at the end of `Quirk` in `TownTypes.h`. Give a trait at least one `Bent`, or a push on bravery, temper, loyalty or honesty: the tests fail if it does nothing. To see who comes out, run `talk --people 12`.
+Add a row to the end of its list in `TownPool.cpp`. A trait also needs a name at the end of `Quirk` in `TownTypes.h`. Give a trait at least one `Bent`, or a push on bravery, temper, loyalty or honesty: the tests fail if it does nothing. To see who comes out, run `talk --people 12`. A new job also needs a place in `WorkplaceOf()` in `TownRoutine.cpp`, or its people work somewhere out of sight.
 
 ## Build order
 

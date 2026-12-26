@@ -35,15 +35,6 @@ void Dream(Sim& World, PersonId Id, const char* News, const char* NextGoal)
 	Person->NextGoal = NextGoal;
 }
 
-// What the pool would have rolled for them, chosen by hand.
-void Nature(Sim& World, PersonId Id, std::initializer_list<Quirk> Quirks, std::initializer_list<const char*> Loves, const Physique& Looks)
-{
-	Npc* Person = World.FindNpc(Id);
-	for (const Quirk Next : Quirks) { Person->Quirks.push_back(static_cast<int>(Next)); }
-	for (const char* Name : Loves) { Person->Interests.push_back(InterestCalled(Name)); }
-	Person->Looks = Looks;
-}
-
 void Favor(Sim& World, PersonId Giver, GigKind Kind, PersonId Target, int Pay, const char* Text)
 {
 	Gig Wanted;
@@ -54,6 +45,15 @@ void Favor(Sim& World, PersonId Giver, GigKind Kind, PersonId Target, int Pay, c
 	Wanted.Text = Text;
 	World.FindNpc(Giver)->Work.push_back(Wanted);
 }
+}
+
+// What the pool would have rolled for them, chosen by hand.
+void Nature(Sim& World, PersonId Id, std::initializer_list<Quirk> Quirks, std::initializer_list<const char*> Loves, const Physique& Looks)
+{
+	Npc* Person = World.FindNpc(Id);
+	for (const Quirk Next : Quirks) { Person->Quirks.push_back(static_cast<int>(Next)); }
+	for (const char* Name : Loves) { Person->Interests.push_back(InterestCalled(Name)); }
+	Person->Looks = Looks;
 }
 
 void BuildStarterTown(Sim& World)
@@ -187,5 +187,6 @@ void BuildStarterTown(Sim& World)
 		Set(Reaction::Fight, Own.Fight);
 		Set(Reaction::Arrest, Own.Arrest);
 	}
+	AddTownsfolk(World);
 }
 }
