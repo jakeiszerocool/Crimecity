@@ -13,6 +13,7 @@ import sys
 
 import bpy  # has to come before bmesh
 import bmesh
+import numpy as np
 from mathutils import Matrix, Vector, noise
 
 import antigo
@@ -141,6 +142,15 @@ def make_materials():
     plain("Cardboard", (0.36, 0.22, 0.11), 0.85)
     plain("Bag", (0.012, 0.012, 0.014), 0.32)
     plain("Tube", (1.0, 0.93, 0.80), glow=7)
+    # TownSky.cpp finds every material called M_Night... and turns it up after dark. By day the windows look like PaneDark.
+    plain("NightEarly", (0.02, 0.028, 0.035), 0.06)  # windows that are lit until bedtime
+    plain("NightLate", (0.02, 0.028, 0.035), 0.06)  # windows that are lit all night
+    plain("NightLamp", (0.55, 0.53, 0.48), 0.4)
+    plain("NightStar", (0, 0, 0), 1.0)
+    for name, color in (("NightEarly", (1.0, 0.62, 0.28)), ("NightLate", (0.80, 0.86, 1.0)), ("NightLamp", (1.0, 0.80, 0.52)), ("NightStar", (0.9, 0.95, 1.0))):
+        b = MATS[name][0].node_tree.nodes["Principled BSDF"]
+        b.inputs["Emission Color"].default_value = (*color, 1)
+        b.inputs["Emission Strength"].default_value = 0.01  # enough to keep the color in the exported file
     plain("LampGlow", (1.0, 0.72, 0.38), glow=5)
     plain("NeonRed", (1.0, 0.07, 0.035), glow=9)
     plain("NeonBlue", (0.08, 0.35, 1.0), glow=8)
@@ -560,6 +570,29 @@ def layout():
 MOST_MB = 95  # GitHub refuses files over 100 MB
 
 
+def stars():
+    """A shell of stars facing inward, 1 km out. TownSky.cpp makes it 40 times bigger and shows it at night."""
+    own = np.random.default_rng(3)
+    d = own.normal(size=(1800, 3))
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    verts, faces = [], []
+    for v in d:
+        a = np.cross(v, (0, 0, 1) if abs(v[2]) < 0.9 else (1, 0, 0))
+        a /= np.linalg.norm(a)
+        b, size = np.cross(v, a), 0.45 + 0.9 * own.random() ** 5  # few bright ones
+        n = len(verts)
+        verts += [tuple(v * 1000 + a * x * size + b * y * size) for x, y in ((-1, -1), (-1, 1), (1, 1), (1, -1))]
+        faces.append((n, n + 1, n + 2, n + 3))
+    mesh = bpy.data.meshes.new("SM_Stars")
+    mesh.from_pydata(verts, [], faces)
+    mesh.uv_layers.new(name="UVMap")
+    mesh.materials.append(MATS["NightStar"][0])
+    mesh.update()
+    if mesh.polygons[0].normal.dot(mesh.polygons[0].center) > 0:
+        mesh.flip_normals()
+    KIT["Stars"] = mesh
+
+
 def kit_file(name):
     """Which file a mesh is exported to. The town is too big for one."""
     if name.startswith("Ground_"):
@@ -757,6 +790,7 @@ if __name__ == "__main__":
     antigo.street(Part)
     layout()
     antigo.buildings(Part, put)
+    stars()
     antigo_town.town(Part, KIT, MATS, put)  # first, because downtown uses its trees
     antigo_civic.build(Part, put, KIT, MATS)
     antigo_works.build(antigo_civic.site_class(Part), put)

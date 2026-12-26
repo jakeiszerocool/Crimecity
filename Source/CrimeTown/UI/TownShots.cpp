@@ -4,6 +4,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -114,6 +115,23 @@ void StartTownShots(ATownHud* Hud)
 		Steps.Add([Shoot, Kind](ATownHud&, ATownPlayer&) { Shoot(Games[Kind]); });
 	}
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
+	// The same two streets around the clock.
+	static const TPair<const TCHAR*, float> Times[] = {{TEXT("dawn"), 5.7f}, {TEXT("noon"), 13.f}, {TEXT("evening"), 19.7f}, {TEXT("dusk"), 20.9f}, {TEXT("night"), 22.f}, {TEXT("late"), 2.f}};
+	for (int32 Place = 0; Place < 2; ++Place)
+	{
+		Steps.Add([Place](ATownHud&, ATownPlayer& Me)
+		{
+			const FRotator Facing(0.0, Place == 0 ? 180.0 : 90.0, 0.0);
+			Me.TeleportTo(Place == 0 ? FVector(6000.0, 0.0, 120.0) : FVector(-48000.0, -40000.0, 120.0), Facing, false, true);
+			if (Me.GetController()) { Me.GetController()->SetControlRotation(FRotator(4.0, Facing.Yaw, 0.0)); }
+		});
+		for (const TPair<const TCHAR*, float>& Time : Times)
+		{
+			Steps.Add([Time](ATownHud&, ATownPlayer&) { if (IConsoleVariable* Sky = IConsoleManager::Get().FindConsoleVariable(TEXT("town.Hour"))) { Sky->Set(Time.Value); } });
+			for (int32 Wait = 0; Wait < 3; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); } // eyes need a moment to adjust
+			Steps.Add([Shoot, Place, Time](ATownHud&, ATownPlayer&) { Shoot(*FString::Printf(TEXT("%d_%s"), 30 + Place, Time.Key)); });
+		}
+	}
 
 	// One step every second and a half, once the player's sheet is there. Pausing the game doesn't stop this clock.
 	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Screen, Steps, Next = 0](float) mutable
