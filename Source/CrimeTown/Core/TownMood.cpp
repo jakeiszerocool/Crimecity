@@ -20,7 +20,8 @@ const MomentFacts& FactsOfMoment(int What)
 		{"A full week of work", 8, 24}, {"A great date", 12, 24}, {"Turned down", -5, 8}, {"The breakup", -20, 96}, {"Newly married", 25, 120}, {"A new baby", 25, 120}, {"Grief", -25, 168},
 		{"A place of your own", 15, 96}, {"Lost your home", -18, 72}, {"The power is off", -10, 24}, {"Your home was broken into", -14, 48}, {"Feeling sick", -10, 24}, {"Clean and fresh", 4, 10}, {"Worked out", 5, 12}, {"Had some fun", 7, 12},
 		{"Got what you wanted", 7, 16}, {"A dream come true", 25, 120}, {"Faced a fear", 10, 48}, {"Bad news", -8, 24}, {"Passed the exam", 12, 48}, {"Failed the exam", -10, 48}, {"Closed a sale", 10, 36}, {"Found a bargain", 4, 12},
-		{"Brought in the harvest", 12, 48}, {"Lost some of the herd", -12, 72}, {"A close call", -6, 24}, {"On the mend", 10, 48}, {"Helped somebody who was hurt", 9, 24}};
+		{"Brought in the harvest", 12, 48}, {"Lost some of the herd", -12, 72}, {"A close call", -6, 24}, {"On the mend", 10, 48}, {"Helped somebody who was hurt", 9, 24},
+		{"Marched with half the town", 8, 24}, {"The town stood up for itself", 25, 168}, {"Soldiers on every corner", -12, 120}};
 	static_assert(sizeof(List) / sizeof(List[0]) == static_cast<size_t>(Moment::Count), "one row for every moment");
 	return List[What];
 }

@@ -2276,6 +2276,208 @@ int main()
 		const PersonId Fresh = World.Arrive(Role::Civilian), Officer = World.Arrive(Role::Cop);
 		CHECK(World.FindNpc(Fresh)->House == -1 && World.FindNpc(Fresh)->Trade >= 0 && World.NameOf(Fresh) != World.NameOf(World.Arrive(Role::Civilian)) && World.FindNpc(Officer)->Job == Role::Cop);
 	}
+	{ // The unrest moves on by itself, takes its tax, and lets go again. Every stage survives a save.
+		Setup T;
+		T.Begin();
+		T.World.FindPlayer(T.Jake)->Employer = 4;
+		const int Pay = T.World.Wage(T.Jake);
+		T.Wait(24 * 9);
+		CHECK(T.World.Uprising().Stage == 0 && T.World.WarTax() == 0 && T.World.StandOf(T.Dee) == 0 && T.World.Save().find("UNREST") == std::string::npos);
+		std::set<int> Stages;
+		int Before = 0, Arrivals = 0;
+		for (int Hour = 0; Hour < 24 * 110; ++Hour)
+		{
+			T.World.AdvanceHour();
+			const Unrest& Now = T.World.Uprising();
+			if (Now.Stage == Before) { continue; }
+			CHECK(Now.Stage == Before + 1 || Now.Stage == static_cast<int>(UnrestStage::Lost) || Before == static_cast<int>(UnrestStage::Lost));
+			Before = Now.Stage;
+			Stages.insert(Now.Stage);
+			CHECK(!T.World.UnrestText(T.Jake).empty());
+			Sim Loaded;
+			CHECK(Loaded.Load(T.World.Save()) && Loaded.Save() == T.World.Save());
+			for (int Later = 0; Later < 60; ++Later) { Loaded.AdvanceHour(); }
+			Sim Again;
+			CHECK(Again.Load(T.World.Save()));
+			for (int Later = 0; Later < 60; ++Later) { Again.AdvanceHour(); }
+			CHECK(Again.Save() == Loaded.Save());
+			T.World.FindPlayer(T.Jake)->Employer = 4;
+			if (Now.Stage == static_cast<int>(UnrestStage::Occupied))
+			{
+				CHECK(T.World.Hour() / 24 > 35 && T.World.Wage(T.Jake) < Pay); // a long time coming
+				int Soldiers = 0;
+				for (const Npc& Person : T.World.Npcs()) { if (Person.Job == Role::Soldier && Person.Alive) { ++Soldiers; CHECK(Person.Where == Place::City && Person.Age >= 21 && T.World.StandOf(Person.Id) < 0); } }
+				CHECK(Soldiers == 7); // the same ones come back
+				++Arrivals;
+			}
+		}
+		CHECK(Arrivals == 2 && Stages.count(static_cast<int>(UnrestStage::Lost)) && !Stages.count(static_cast<int>(UnrestStage::Won))); // nobody lifted a finger
+		if (T.World.Uprising().Stage != static_cast<int>(UnrestStage::Occupied)) { for (const Npc& Person : T.World.Npcs()) { CHECK(Person.Job != Role::Soldier || Person.Where == Place::Away || !Person.Alive); } }
+	}
+	{ // Standing with the town: march, read the files, print them, build, hold the line, and the troops go home.
+		Setup T;
+		T.Begin();
+		Nearby Court, Library, Avenue, Police;
+		Court.Work = 9; Library.Work = 1; Avenue.Work = 0; Police.Work = 6; // the attorney's office is in the courthouse too
+		CHECK(Sim::PostAt(Court) == 1 && Sim::PostAt(Avenue) == 0 && Sim::PostAt(Library) == -1);
+		Nearby Road;
+		Road.Post = 3;
+		CHECK(Sim::PostAt(Road) == 3 && T.World.PostState(3) == -1 && PostPlaces().size() == static_cast<size_t>(PostCount));
+		CHECK(!T.Can(Court, Act::March) && !T.Can(Library, Act::DigRecords));
+		for (int Day = 0; Day < 90 && T.World.Uprising().Stage < static_cast<int>(UnrestStage::Won); ++Day)
+		{
+			for (int Hour = 0; Hour < 24; ++Hour)
+			{
+				T.World.AdvanceHour();
+				Player& P = *T.World.FindPlayer(T.Jake);
+				P.Sheltered = 1; P.Hunger = P.Tired = P.Stress = 0;
+				P.Flesh = Body();
+				const Unrest Now = T.World.Uprising();
+				if (Now.Stage < static_cast<int>(UnrestStage::Protests) || T.World.InCustody(T.Jake)) { continue; }
+				const auto Try = [&](const Nearby& Where, Act What) { return T.Can(Where, What) && !T.DoAndPlay(Where, What).empty(); };
+				Try(Court, Act::March);
+				Try(Library, Act::DigRecords);
+				Try(Avenue, Act::PublishFiles);
+				if (Try(Avenue, Act::JoinTown)) { CHECK(!T.Can(Avenue, Act::JoinTown) && !T.Can(Police, Act::JoinTroops)); }
+				if (Now.PushAt < 0) { continue; }
+				Nearby Post;
+				Post.Work = Sim::PostWork(Now.PushAt);
+				P.Boards = 4;
+				if (Try(Post, Act::Barricade)) { CHECK(T.World.PostState(Now.PushAt) == T.World.Uprising().Works[Now.PushAt] && T.World.PlaceName(T.Jake, Post).find("barricaded") != std::string::npos && P.Boards == 0 && T.World.Uprising().Works[Now.PushAt] > Now.Works[Now.PushAt]); }
+				if (Try(Post, Act::HoldLine)) { CHECK(!T.Can(Post, Act::HoldLine)); }
+			}
+		}
+		CHECK(T.World.Uprising().Stage == static_cast<int>(UnrestStage::Won) && T.World.Uprising().Leaked == 1 && T.World.WarTax() == 0 && !T.World.IsCurfew());
+		CHECK(T.World.FindPlayer(T.Jake)->Part.Stood >= 2 && T.World.FindPlayer(T.Jake)->Part.Side == static_cast<int>(Side::None));
+		for (const Npc& Person : T.World.Npcs()) { CHECK(Person.Job != Role::Soldier || Person.Where == Place::Away || !Person.Alive); CHECK(!T.World.IsDetained(Person.Id)); }
+		CHECK(!T.Can(Court, Act::March));
+		const int Day = T.World.Hour() / 24;
+		T.Wait(24 * 30);
+		CHECK(T.World.Uprising().Stage == static_cast<int>(UnrestStage::Won) && T.World.Hour() / 24 == Day + 30); // and that's the end of it
+	}
+	{ // Working for the troops, being caught at it from the other side, and what a truce forgives.
+		Setup T;
+		T.Begin();
+		for (int Hour = 0; Hour < 24 * 70 && T.World.Uprising().Stage != static_cast<int>(UnrestStage::Occupied); ++Hour) { T.Wait(1); }
+		Player& P = *T.World.FindPlayer(T.Jake);
+		P.Stashed = 5000;
+		P.Flesh = Body();
+		Nearby Avenue, Police, Court;
+		Avenue.Work = 0; Police.Work = 6; Court.Work = 2;
+		CHECK(T.Can(Police, Act::JoinTroops) && !T.Can(Avenue, Act::ManCheckpoint));
+		T.World.Do(T.Jake, Police, Act::JoinTroops, 0);
+		const int Pocket = P.Carried;
+		T.DoAndPlay(Avenue, Act::ManCheckpoint);
+		CHECK(P.Carried > Pocket);
+		T.Wait(1);
+		// Give up somebody who stands with the town.
+		PersonId Rebel = Nobody;
+		for (const Npc& Person : T.World.Npcs()) { Nearby Close; Close.Who = Person.Id; if (Rebel == Nobody && T.Can(Close, Act::Inform)) { Rebel = Person.Id; } }
+		CHECK(Rebel != Nobody && T.World.StandOf(Rebel) >= 25);
+		Nearby Close;
+		Close.Who = Rebel;
+		T.World.Do(T.Jake, Close, Act::Inform, 0);
+		CHECK(T.World.IsDetained(Rebel) && T.World.FindNpc(Rebel)->Where == Place::Jail && T.World.CardOf(T.Jake, Rebel).About.find("taken by the troops") != std::string::npos);
+		T.Wait(73);
+		CHECK(!T.World.IsDetained(Rebel) && T.World.FindNpc(Rebel)->Where != Place::Jail);
+		// Change sides, and get caught.
+		P.Part.LastSide = T.World.Hour() - 24;
+		CHECK(T.Can(Avenue, Act::JoinTown) == !(T.World.Uprising().Taken & 1));
+		P.Part.Side = static_cast<int>(Side::Town);
+		P.Part.Marked = T.World.Hour() + 30;
+		PersonId Trooper = Nobody;
+		for (const Npc& Person : T.World.Npcs()) { if (Person.Job == Role::Soldier && Person.Name != "Captain Stroud") { Trooper = Person.Id; } }
+		CHECK(T.World.ReactTo(Trooper, T.Jake) == Reaction::Arrest && T.World.ReactTo(T.Dee, T.Jake) != Reaction::Arrest);
+		Nearby Soldier;
+		Soldier.Who = Trooper;
+		for (Act What : {Act::Kidnap, Act::Recruit, Act::PickPocket, Act::DemandMoney, Act::Pressure}) { CHECK(!T.Can(Soldier, What)); }
+		T.World.Arrest(T.Jake);
+		CHECK(P.Charges.size() == 1 && P.Charges[0].What == Crime::CivilDisorder && P.Part.Marked == 0);
+		for (int Hour = 0; Hour < 24 * 3 && P.Stage != static_cast<int>(CourtStage::Bond); ++Hour) { T.Wait(1); }
+		T.World.Do(T.Jake, Court, Act::PostBail, 0);
+		CHECK(!T.World.InCustody(T.Jake));
+		P.Practice[static_cast<int>(Skill::Charisma)] = 5000;
+		CHECK(T.World.GetToKnow(T.Jake, Trooper) != "");
+		bool bTruce = false;
+		for (int Hour = 0; Hour < 24 * 12 && T.World.Uprising().Stage == static_cast<int>(UnrestStage::Occupied) && !bTruce; ++Hour)
+		{
+			P.Practice[static_cast<int>(Skill::Fighting)] = 5000;
+			Nearby Post;
+			Post.Work = Sim::PostWork(T.World.Uprising().PushAt);
+			P.Boards = 4;
+			P.Part.Marked = 0;
+			P.Flesh = Body();
+			P.Sheltered = 1;
+			if (T.Can(Post, Act::Barricade)) { T.DoAndPlay(Post, Act::Barricade); }
+			if (T.Can(Post, Act::HoldLine)) { T.DoAndPlay(Post, Act::HoldLine); }
+			if (T.Can(Court, Act::Broker) && !P.Charges.empty()) { T.DoAndPlay(Court, Act::Broker); bTruce = true; continue; }
+			T.Wait(1);
+		}
+		CHECK(bTruce && T.World.Uprising().Stage == static_cast<int>(UnrestStage::Truce) && P.Charges.empty() && P.Stage == static_cast<int>(CourtStage::None) && T.World.WarTax() == 3);
+	}
+	{ // Talk enough people down and the troops never come. And curfew is curfew.
+		Setup T;
+		T.Begin();
+		Nearby Police;
+		Police.Work = 6;
+		int Fines = 0;
+		for (int Hour = 0; Hour < 24 * 80 && T.World.Uprising().Stage <= static_cast<int>(UnrestStage::RevoltTalk); ++Hour)
+		{
+			T.Wait(1);
+			if (T.Can(Police, Act::JoinTroops)) { T.World.Do(T.Jake, Police, Act::JoinTroops, 0); }
+			for (const PersonId Who : {T.Dee, T.Tomas, T.Marcus, T.Nix, T.Joy}) { Nearby Close; Close.Who = Who; if (T.Can(Close, Act::WinOver)) { T.DoAndPlay(Close, Act::WinOver); break; } }
+		}
+		CHECK(T.World.Uprising().Stage == static_cast<int>(UnrestStage::Truce));
+		for (const Npc& Person : T.World.Npcs()) { CHECK(Person.Job != Role::Soldier); }
+		Setup Late;
+		Late.Begin();
+		for (int Hour = 0; Hour < 24 * 70 && Late.World.Uprising().Stage != static_cast<int>(UnrestStage::Occupied); ++Hour) { Late.Wait(1); }
+		Player& P = *Late.World.FindPlayer(Late.Jake);
+		P.Lives = static_cast<int>(Home::Apartment);
+		for (int Hour = 0; Hour < 24 * 4 && Late.World.Uprising().Stage == static_cast<int>(UnrestStage::Occupied); ++Hour)
+		{
+			P.Carried = 500; P.Asleep = 0; P.InHospital = 0; P.Flesh = Body(); P.Hunger = P.Tired = P.Cold = 0; P.Goods[0] = 5;
+			const bool bDark = Late.World.Hour() % 24 >= 21 || Late.World.Hour() % 24 < 4; // what the next hour will be
+			Late.World.TakeMessages(Late.Jake);
+			Late.World.AdvanceHour();
+			for (const std::string& Line : Late.World.TakeMessages(Late.Jake)) { if (Line.find("after curfew") != std::string::npos) { ++Fines; CHECK(bDark && Late.World.IsCurfew() && P.Goods[0] == 0); } }
+		}
+		CHECK(Fines > 0);
+	}
+	{ // Everybody has an opinion, and not the same one. Nobody blames a people for what a government did, and they stop you if you do.
+		std::set<std::string> Said;
+		int For = 0, Against = 0, Torn = 0;
+		for (unsigned Seed = 1; Seed <= 3; ++Seed)
+		{
+			Setup T(Seed);
+			T.Begin();
+			for (int House = 0; House < 12; ++House) { T.World.MeetHousehold(House * 5 + static_cast<int>(Seed)); }
+			for (int Hour = 0; Hour < 24 * 60; ++Hour)
+			{
+				T.World.AdvanceHour();
+				if (Hour % 60) { continue; }
+				for (const Npc& Person : T.World.Npcs())
+				{
+					if (!Person.Alive) { continue; }
+					const int Stand = T.World.StandOf(Person.Id);
+					if (T.World.Uprising().Stage) { ++(Stand >= 25 ? For : Stand <= -25 ? Against : Torn); }
+					for (const std::string& Line : T.World.PoliticsOf(Person.Id)) { Said.insert(Line); }
+				}
+			}
+			CHECK(BuildNpcPrompt(T.World, T.Dee, T.Jake).find("Never blame a people or a religion") != std::string::npos);
+			const std::string Answer = Ask(T.World, T.Dee, T.Jake, "What do you think about the war?").Say;
+			CHECK(Said.count(Answer) || Answer.size() > 10);
+			TalkState Talk;
+			OpenTalk(T.World, T.Joy, T.Jake, Talk);
+			const TalkResult Stopped = HearLine(T.World, T.Joy, T.Jake, Talk, "It's the Jews who started this war.");
+			CHECK(Stopped.PlayerTone == "insult");
+			const TalkResult Plain = HearLine(T.World, T.Joy, T.Jake, Talk, "Are you Jewish?");
+			CHECK(Plain.PlayerTone == "neutral");
+		}
+		std::printf("where people stand on the unrest: %d for it, %d against, %d torn\n", For, Against, Torn);
+		CHECK(For > 0 && Against > 0 && Torn > 0 && Said.size() > 30);
+		for (const std::string& Line : Said) { for (const char* Word : {"Jew", "Zionis", "Muslim", "Arab"}) { CHECK(Line.find(Word) == std::string::npos); } }
+	}
 	{ // Saving and loading brings back the exact same town, and the same future.
 		Setup T;
 		T.World.FindNpc(T.Joy)->Opinions[T.Jake].Trust = 90.f;

@@ -59,7 +59,7 @@ Deed DeedIn(const std::string& Plain)
 
 std::string FirstOf(const std::string& Name)
 {
-	if (Name.rfind("Officer ", 0) == 0 || Name.rfind("Deputy ", 0) == 0) { return Name; }
+	if (HasTitle(Name)) { return Name; }
 	return Name.substr(0, Name.find(' '));
 }
 
@@ -69,7 +69,7 @@ bool KnowsOf(const Npc& Me, const Npc& Other)
 	if (Me.Ties.count(Other.Id) || Me.Opinions.count(Other.Id) || Me.CrewOf == Other.Id || Me.Where == Place::Jail || Me.Where == Place::Prison) { return Me.Where == Other.Where || Me.Ties.count(Other.Id) || Me.Opinions.count(Other.Id); }
 	if (!OwnWords(Me.Name, Topic::Person, Other.Name).empty()) { return true; }
 	if (Me.House >= 0 && Me.House == Other.House) { return true; }
-	if (Other.Job == Role::Cop) { return true; }
+	if (IsLaw(Other)) { return true; }
 	const auto IsRegular = [](const Npc& Person) { return Person.House < 0 && Person.Job != Role::Inmate && Person.Job != Role::Guard; };
 	if (IsRegular(Me) && IsRegular(Other)) { return true; } // everyone downtown knows everyone downtown
 	return std::any_of(Me.Memories.begin(), Me.Memories.end(), [&Other](const Memory& Known) { return Known.Actor == Other.Id || Known.Target == Other.Id; });
@@ -170,6 +170,7 @@ struct Meaning
 	PersonId Who = Nobody;
 	Deed What = Deed::Count;
 	bool bQuestion = false;
+	bool bHostile = false; // blames a whole people for something
 	std::string Name; // the player gave their own
 };
 
@@ -191,6 +192,12 @@ Meaning Understand(const Sim& World, const Npc& Me, const TalkState& State, cons
 		|| (SaysAny(T, {"idiot", "stupid", "loser", "ugly", "moron", "dumb", "asshole", "bitch", "jerk", "pathetic", "worthless", "coward", "bastard", "dumbass"}) && (Out.Who == Nobody || bYou) && !StartsAny(T, {"am i", "that was", "im", "i was", "i am"})))
 	{
 		return Is(Topic::Insult);
+	}
+	// The town is angry at a government. It won't take it out on anybody's religion.
+	if (SaysAny(T, {"jew", "jews", "jewish", "zionist", "zionists", "muslim", "muslims", "arab", "arabs"}))
+	{
+		Out.bHostile = Out.What != Deed::Count || SaysAny(T, {"blame", "because of", "fault", "control", "controls", "run", "runs", "own", "owns", "behind", "hate", "started", "did this", "get rid", "kick out", "money", "dirty", "evil"});
+		return Is(Topic::Blame);
 	}
 	Out.Name = NameIn(Line, State.Asked == "name");
 	if (!Out.Name.empty()) { return Is(Topic::MyName); }
@@ -217,6 +224,8 @@ Meaning Understand(const Sim& World, const Npc& Me, const TalkState& State, cons
 			&& !SaysAny(T, {"would you", "will you", "could you"})) { return Is(Topic::Accused); }
 		if (SaysAny(T, {"would you", "will you", "could you", "want to", "wanna", "lets", "help me", "place to rob", "how do i", "how to", "should i", "going to", "gonna"}) && !SaysAny(T, {"who"})) { return Is(Topic::CrimeTalk); }
 	}
+	if (Out.Who == Nobody && SaysAny(T, {"war", "wars", "israel", "tax", "taxes", "government", "washington", "congress", "president", "senator", "politics", "protest", "protests", "the march", "marches", "revolution", "revolt", "uprising", "troops", "soldiers", "army", "federal", "curfew",
+		"barricade", "barricades", "committee", "checkpoint", "vail", "strand", "stand with the town"})) { return Is(Topic::Politics); }
 	if (Out.Who != Nobody)
 	{
 		if (SaysAny(T, {"where is", "wheres", "where can i find", "where does", "looking for", "find", "seen"})) { return Is(Topic::WhereIs); }
@@ -469,6 +478,7 @@ struct Mind
 			return Next && WillTell(*Next) == Openness::Tells ? First + " And that's not even the best part. " + Report(*Next) : First;
 		}
 		if (!State.ToldEvents.empty()) { return Pick({"That's all I've got.", "Isn't that enough for one day?", "Nothing else worth repeating."}); }
+		if (World.Uprising().Stage && World.Uprising().Stage <= static_cast<int>(UnrestStage::Occupied)) { return Pick(World.PoliticsOf(Me.Id)); }
 		return Pick({"Nothing much. It's a quiet town, most days.", "Haven't heard a thing. You tell me.", "Same as always. Somebody's dog got out, somebody's cousin got married."});
 	}
 
@@ -869,6 +879,8 @@ std::string OpenTalk(Sim& World, PersonId NpcId, PersonId SpeakerId, TalkState& 
 		}
 		if (Away > 24 * 4) { return Hey + Self.Pick({"Haven't seen you in days.", "Thought you'd left town."}); }
 	}
+	const int Stirred = World.Uprising().Stage;
+	if (Stirred >= static_cast<int>(UnrestStage::Protests) && Stirred <= static_cast<int>(UnrestStage::Occupied) && Me->Job != Role::Soldier && (Me->Id + World.Hour() / 24) % 3 == 0) { return Hey + Self.Pick(World.PoliticsOf(NpcId)); } // it's all anybody talks about
 	if (Written) { State.Said.insert(*Written); return Hey + *Written; }
 	return Hey + (Self.Mood == Reaction::Friendly ? Self.Pick({"Good to see you.", "Hey, you. How are things?"}) : Self.Pick(Self.Greetings(bMet)));
 }
@@ -887,7 +899,7 @@ TalkResult HearLine(Sim& World, PersonId NpcId, PersonId SpeakerId, TalkState& S
 	const size_t Stories = State.ToldEvents.size();
 
 	if (Said.About == Topic::Threat) { Out.PlayerTone = "threat"; }
-	else if (Said.About == Topic::Insult) { Out.PlayerTone = "insult"; }
+	else if (Said.About == Topic::Insult || Said.bHostile) { Out.PlayerTone = "insult"; }
 	else if (Said.About == Topic::Thanks || Said.About == Topic::Sorry || Said.About == Topic::Praise || SaysAny(Plain, {"please"})) { Out.PlayerTone = "kind"; }
 
 	// What the game decides goes first: whether they let slip who is selling.
@@ -899,6 +911,7 @@ TalkResult HearLine(Sim& World, PersonId NpcId, PersonId SpeakerId, TalkState& S
 	{
 		if (Said.About == Topic::Threat)
 		{
+			if (Me->Job == Role::Soldier) { return "Step back. Hands where I can see them."; }
 			if (Me->Job == Role::Cop) { return "You just threatened a police officer. Think very hard about your next word."; }
 			if (Me->Personality.Bravery > 0.65f) { return Self.Pick({"You want to try it? I'm right here.", "Bigger people than you have said that to me."}); }
 			return Self.Pick({"Easy. I don't want any trouble.", "Okay. Okay. Just calm down."});
@@ -947,6 +960,7 @@ TalkResult HearLine(Sim& World, PersonId NpcId, PersonId SpeakerId, TalkState& S
 		case Topic::TheirName: return Self.Pick({Me->Name + ". And don't wear it out.", "It's " + Me->Name + "."});
 		case Topic::Work:
 			if (Me->Job == Role::Inmate) { return Self.Pick({"Work? I fold sheets for eleven cents an hour.", "I'm between careers. By about ten feet of concrete."}); }
+			if (Me->Job == Role::Soldier) { return Self.Pick({"I stand where they tell me to stand.", "Army. Today it's a checkpoint. Last year it was a flood."}); }
 			if (Me->Job == Role::Guard) { return "I count people, and I count them again. That's the job."; }
 			if (Me->GoalDone && Me->Trade < 0) { return "Things changed for me lately. " + Me->GoalNews; }
 			return Self.Own(Topic::Work, Self.Living({"I work, I come home, I do it again.", "Same place I've been for years. It pays the bills."}));
@@ -1049,6 +1063,11 @@ TalkResult HearLine(Sim& World, PersonId NpcId, PersonId SpeakerId, TalkState& S
 		case Topic::Police:
 			if (Me->Job == Role::Cop && OwnWords(Me->Name, Topic::Police).empty()) { return "You're looking at one. Is there a problem?"; }
 			return Self.Own(Topic::Police, {"They come when you call. Eventually.", "I've got no quarrel with the police."});
+		case Topic::Politics: return Self.Pick(World.PoliticsOf(NpcId));
+		case Topic::Blame:
+			bAskBack = false;
+			if (!Said.bHostile) { return Self.Pick({"All right. Makes no difference to me.", "Everybody's got something they believe in."}); }
+			return Self.Pick({"Stop there. The people who voted for this sit in Washington, and I can name them. It wasn't anybody's religion.", "No. My neighbors didn't start a war by praying somewhere I don't. Be angry at whoever signed it.", "That kind of talk isn't welcome here. I'm mad at a government, not at a people."});
 		case Topic::Joke: return Self.Own(Topic::Joke, HasQuirk(*Me, Quirk::Joker) ? std::vector<std::string>{"I asked my boss for a raise. He handed me a ladder.", "My memory's perfect. It's just short.", "I used to be indecisive. Now I'm not so sure.", "My doctor told me to watch my drinking, so now I do it in front of a mirror."}
 			: std::vector<std::string>{"You're looking at it.", "I'm not the funny one around here."});
 		case Topic::Advice: return Self.Own(Topic::Advice, Self.Wisdom());
@@ -1096,6 +1115,9 @@ std::vector<std::string> SuggestLines(const Sim& World, PersonId NpcId, PersonId
 	if (bWronged && View.Trust < 15.f) { Add("I'm sorry about what I did."); }
 	Add("How are you doing?");
 	Add("Heard any news?");
+	if (World.Uprising().Stage == static_cast<int>(UnrestStage::Occupied)) { Add("What do you make of the soldiers?"); }
+	else if (World.Uprising().Stage == static_cast<int>(UnrestStage::RevoltTalk)) { Add("Would you stand with the town?"); }
+	else if (World.Uprising().Stage) { Add("What do you think about the war?"); }
 	Add("Do you need anything?");
 	if (Human->Employer < 0) { Add("Know anybody who's hiring?"); }
 	Add("What do you do for a living?");

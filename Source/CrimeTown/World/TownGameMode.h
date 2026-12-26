@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "TownGameMode.generated.h"
 
+class ATownBarricades;
 class ATownDrop;
 class ATownInterior;
 class ATownLand;
@@ -29,6 +30,7 @@ public:
 	void SyncPeople();   // people come and go as the town moves them between maps, homes and cells
 	void SyncBodies();   // only the people: a body for everybody who is out and close to a player
 	UFUNCTION(Exec) void SpawnPeople(int32 Count = 8); // for the console: strangers around you, made up on the spot
+	UFUNCTION(Exec) void StartUnrest(int32 Stage = 4); // for the console: jumps ahead in the story of the unrest. 1 is the war tax, 4 the troops, 5 the end if the town wins
 	void SetClockSpeed(); // hours fly by while everyone is asleep or doing time
 	static FTransform PlayerSpawn();
 
@@ -50,6 +52,7 @@ private:
 	UPROPERTY() TMap<int32, TObjectPtr<ATownInterior>> Interiors;
 	UPROPERTY() TObjectPtr<ATownLand> Land;
 	UPROPERTY() TObjectPtr<ATownLots> Sites;
+	UPROPERTY() TObjectPtr<ATownBarricades> Barricades;
 	TMap<int32, uint8> BodyPlaces; // which place each body was put in
 	TMap<int32, FVector> Eyes;     // where each player was last seen outdoors
 	TMap<int32, FVector> Placed;   // people from SpawnPeople, who have no house to stand in front of

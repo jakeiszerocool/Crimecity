@@ -119,7 +119,7 @@ void ATownNpc::Act(float DeltaSeconds)
 	for (TActorIterator<ATownPlayer> It(GetWorld()); It; ++It)
 	{
 		const double Distance = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
-		if (Distance < Best && !(It->IsJailed() && Is(Town::Role::Cop)) && CanSee(*It)) { Best = Distance; Closest = *It; }
+		if (Distance < Best && !(It->IsJailed() && (Is(Town::Role::Cop) || Is(Town::Role::Soldier))) && CanSee(*It)) { Best = Distance; Closest = *It; }
 	}
 
 	if (Closest && Sim.Spotted(Closest->GetPersonId(), PersonId))

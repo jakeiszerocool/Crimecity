@@ -137,6 +137,22 @@ public:
 	const Estate* EstateOn(int Lot) const;     // whoever owns it
 	int HouseOnLot(int Lot) const;             // its number once somebody is building or living there, or -1
 
+	// The unrest. See TownUnrest.cpp.
+	const Unrest& Uprising() const { return Trouble; }
+	int StandOf(PersonId NpcId) const;                       // -100 for the government to 100 for the uprising. 25 and up will act on it
+	int BackersOf(bool bTown) const;                         // how many townspeople feel strongly one way
+	int WarTax() const;                                      // percent of every paycheck
+	bool IsCurfew() const;
+	static int PostAt(const Nearby& Here);                   // which of the four posts this is, or -1
+	static int PostWork(int Post);                           // and the workplace it guards
+	int PostState(int Post) const;                           // how high the barricade is, HeldPost for the troops, or -1 when nothing stands there
+	int GuardPost(PersonId NpcId) const;                     // the post a soldier stands at, or -1 for the police station
+	void SkipToUnrest(UnrestStage To);                       // for the console and the pictures: jumps ahead in the story
+	bool IsDetained(PersonId NpcId) const { return Detained.count(NpcId) > 0; }
+	std::vector<std::string> PoliticsOf(PersonId NpcId) const; // what they'd say about the war, the government and the troops
+	std::string UnrestFacts(PersonId NpcId) const;           // the same for an AI's prompt, from what everybody in town knows
+	std::string UnrestText(PersonId PlayerId) const;         // for the journal
+
 	bool RideTo(PersonId PlayerId, int Extra, float& X, float& Y, int& House) const; // where Act::Ride goes
 
 	// The street side
@@ -306,6 +322,23 @@ private:
 	Npc RollNew(Mold From) const;        // somebody whose name isn't taken yet
 	float TrustToJoin(const Npc& Person) const;
 
+	// The unrest. TownUnrest.cpp
+	void UnrestChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const;
+	std::string DoUnrest(Player& Who, const Nearby& Here, Act What);
+	std::string UnrestDone(Player& Who, const MiniGame& Done, const Nearby& Here, bool bWon, float Quality);
+	void UpdateUnrest();
+	void UpdateCurfew(Player& Who);
+	void SetUnrest(UnrestStage To);
+	void Rile(int Amount);                                   // the town's anger
+	void Announce(const std::string& Text);                  // everybody hears of it
+	void TroopsArrive();
+	void TroopsLeave();
+	void Push();                                             // the troops try to take a post
+	void Detain(PersonId NpcId, int Hours);
+	void SwayKin(PersonId NpcId, int Amount);                // everybody close to them
+	void TakeSide(Player& Who, Side With);
+	void SeenHelping(Player& Who, const Nearby& Here, bool bTown); // whoever is watching has an opinion about it
+
 	void StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const; // TownStreet.cpp
 	std::string DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int Extra);
 	void InsideHouseChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const; // TownHouse.cpp
@@ -373,6 +406,9 @@ private:
 	std::set<int> MovedIn;       // houses players sold. Somebody lives there now
 	std::map<int, int> Gone;     // house -> hour the last person in it died or moved away
 	std::map<int, int> Turnover; // house -> how many households have come and gone
+	Unrest Trouble;
+	std::map<PersonId, int> Sway;     // how far somebody has been talked round, or pushed
+	std::map<PersonId, int> Detained; // taken by the troops -> the hour they come home
 	std::map<PersonId, std::vector<std::string>> Messages; // shown once, not saved
 	int NextId = 1;
 	int NextGigId = 1;

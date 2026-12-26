@@ -84,7 +84,8 @@ int Sim::Wage(PersonId PlayerId) const
 	const Player* Human = FindPlayer(PlayerId);
 	if (!Human || Human->Employer < 0) { return 0; }
 	const int Full = Workplaces()[static_cast<size_t>(Human->Employer)].Pay;
-	return Full + Full * (10 * SkillLevel(PlayerId, Skill::Work) + (Has(PlayerId, Perk::Raise) ? 15 : 0) + 12 * Human->Rank) / 100;
+	const int Earned = Full + Full * (10 * SkillLevel(PlayerId, Skill::Work) + (Has(PlayerId, Perk::Raise) ? 15 : 0) + 12 * Human->Rank) / 100;
+	return Earned - (Earned * WarTax() + 50) / 100;
 }
 
 void Sim::WorkChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const

@@ -8,6 +8,7 @@
 #include "Player/TownPlayer.h"
 #include "TimerManager.h"
 #include "UI/TownHud.h"
+#include "World/TownBarricades.h"
 #include "World/TownGameState.h"
 #include "World/TownInterior.h"
 #include "World/TownLand.h"
@@ -34,6 +35,7 @@ void ATownGameMode::StartPlay()
 	World->SpawnActor<ATownLockup>();
 	Land = World->SpawnActor<ATownLand>();
 	Sites = World->SpawnActor<ATownLots>();
+	Barricades = World->SpawnActor<ATownBarricades>();
 	// The people from the houses around downtown are out and about from the start. Everyone else exists once a player comes close.
 	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 	for (const int32 House : ClosestHouses(FVector::ZeroVector, 14)) { Sim.MeetHousehold(House); }
@@ -190,6 +192,13 @@ void ATownGameMode::SpawnPeople(int32 Count)
 	SyncBodies();
 }
 
+void ATownGameMode::StartUnrest(int32 Stage)
+{
+	GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().SkipToUnrest(static_cast<Town::UnrestStage>(FMath::Clamp(Stage, 0, static_cast<int32>(Town::UnrestStage::Count))));
+	SyncPeople();
+	for (TActorIterator<ATownPlayer> It(GetWorld()); It; ++It) { It->RefreshFromTown(); }
+}
+
 FVector ATownGameMode::SpotFor(const Town::Npc& Person, int32 Number, bool bDowntown) const
 {
 	if (const FVector* Spot = Person.House < 0 && Person.Where == Town::Place::City ? Placed.Find(Person.Id) : nullptr) { return *Spot; }
@@ -203,6 +212,7 @@ FVector ATownGameMode::SpotFor(const Town::Npc& Person, int32 Number, bool bDown
 	{
 		return LockupSpot(Person.Where == Town::Place::Prison) + FVector(-500.0 + 250.0 * (Number % 5), -350.0 + 220.0 * (Number % 3), 0.0);
 	}
+	if (Person.Job == Town::Role::Soldier) { return ATownBarricades::GuardSpot(GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().GuardPost(Person.Id), Number); }
 	if (Person.Where == Town::Place::Motel) { return FVector(112100.0 - 700.0 + 280.0 * (Number % 6), -221400.0 - 3200.0, 110.0); }
 	if (Person.House >= 0) { return FrontOf(Person.House) + FVector(120.0 * (Number % 2), 0.0, 0.0); }
 	// The clerk stands behind the counter; everyone else is spread along both sidewalks.
@@ -291,6 +301,7 @@ void ATownGameMode::SyncPeople()
 	SyncInteriors();
 	if (Land) { Land->Sync(); }
 	if (Sites) { Sites->Sync(); }
+	if (Barricades) { Barricades->Sync(); }
 	SyncBodies();
 }
 
@@ -325,13 +336,13 @@ void ATownGameMode::SyncBodies()
 		else if (Sim.IsHome(Person.Id)) { Room = Person.House; }
 		const bool bIndoors = Room != -1 && Interiors.Contains(Room);
 		const bool bSleeping = Sim.IsSleeping(Person.Id) && !Sim.IsOut(Person.Id); // knocked out people stay where they fell
-		constexpr uint8 AtHome = 100, InBed = 101, Downtown = 102;
+		constexpr uint8 AtHome = 100, InBed = 101, Downtown = 102, OnGuard = 111; // soldiers move when a road changes hands
 		const uint8* PutIn = BodyPlaces.Find(Person.Id);
 		const bool bBody = Body && IsValid(*Body);
 		bool bDowntown = !bIndoors && IsDowntown(Person);
 		// Nobody vanishes from in front of you because it's time for an errand.
 		if (bBody && PutIn && (*PutIn == Downtown || *PutIn == static_cast<uint8>(Town::Place::City)) && Person.Where == Town::Place::City && IsNearPlayer((*Body)->GetActorLocation(), 8000.0)) { bDowntown = *PutIn == Downtown; }
-		const uint8 Wanted = bIndoors ? (bSleeping ? InBed : AtHome) : bDowntown ? Downtown : static_cast<uint8>(Person.Where);
+		const uint8 Wanted = bIndoors ? (bSleeping ? InBed : AtHome) : bDowntown ? Downtown : Person.Job == Town::Role::Soldier && Person.Where == Town::Place::City ? static_cast<uint8>(OnGuard + Sim.GuardPost(Person.Id)) : static_cast<uint8>(Person.Where);
 		const FTransform Spot(bIndoors ? ATownInterior::PersonSpot(Room, Number, bSleeping) : SpotFor(Person, Number, bDowntown));
 		const bool bOut = Person.HeldBy == Town::Nobody && Person.Where != Town::Place::Home && Person.Where != Town::Place::SalesCenter && Person.Where != Town::Place::Away && !Sim.IsHome(Person.Id);
 		// The people the town started with are always there. Everybody else needs a body only while somebody could see it.

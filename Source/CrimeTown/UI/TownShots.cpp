@@ -343,6 +343,30 @@ void StartTownShots(ATownHud* Hud)
 		Steps.Add([Shoot, Room](ATownHud&, ATownPlayer&) { Shoot(Room.Name); });
 	}
 
+	// The unrest: the town's barricade on 5th Avenue, then the same road held by the troops, with soldiers around it.
+	for (const bool bTroops : {false, true})
+	{
+		Steps.Add([bTroops](ATownHud&, ATownPlayer& Me)
+		{
+			ATownGameMode* Mode = Me.GetWorld()->GetAuthGameMode<ATownGameMode>();
+			if (!Mode) { return; }
+			Mode->StartUnrest(static_cast<int32>(bTroops ? Town::UnrestStage::Lost : Town::UnrestStage::RevoltTalk));
+			const FRotator Facing(-4.0, 0.0, 0.0);
+			Me.TeleportTo(FVector(2050.0, -650.0, 110.0), FRotator(0.0, 0.0, 0.0), false, true);
+			if (Me.GetController()) { Me.GetController()->SetControlRotation(Facing); }
+		});
+		for (int32 Wait = 0; Wait < 3; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
+		Steps.Add([Check, bTroops](ATownHud&, ATownPlayer& Me)
+		{
+			const Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+			int32 Soldiers = 0;
+			for (TActorIterator<ATownNpc> It(Me.GetWorld()); It; ++It) { const Town::Npc* Person = Sim.FindNpc(It->GetPersonId()); Soldiers += Person && Person->Job == Town::Role::Soldier; }
+			Check((Soldiers > 0) == bTroops, TEXT("soldiers in town exactly when they should be"));
+			Check(Me.LookAround().Post == 0, TEXT("the barricade on 5th Avenue in reach"));
+		});
+		Steps.Add([Shoot, bTroops](ATownHud&, ATownPlayer&) { Shoot(bTroops ? TEXT("51_checkpoint") : TEXT("50_barricade")); });
+	}
+
 	// With -TownMonkey, somebody who picks anything they can, all over town, at twenty times the speed. It finds crashes, not fun.
 	const int32 Rounds = FParse::Param(FCommandLine::Get(), TEXT("TownMonkey")) ? 120 : 0;
 	const TSharedRef<FRandomStream> Dice = MakeShared<FRandomStream>(20261226);

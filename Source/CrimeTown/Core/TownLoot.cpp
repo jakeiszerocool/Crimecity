@@ -209,7 +209,7 @@ std::string Sim::LiftPocket(Player& Who, const Nearby& Here, bool bWon)
 float Sim::BuyerRate(PersonId PlayerId, PersonId NpcId) const
 {
 	const Npc* Person = FindNpc(NpcId);
-	if (!Person || !Person->Alive || Person->Job == Role::Cop || Person->Job == Role::Guard || !WillDeal(NpcId, PlayerId)) { return 0.f; }
+	if (!Person || !Person->Alive || IsLaw(*Person) || Person->Job == Role::Guard || !WillDeal(NpcId, PlayerId)) { return 0.f; }
 	const float Skilled = 0.02f * static_cast<float>(SkillLevel(PlayerId, Skill::Streetwise));
 	const float Haggles = LeanOf(*Person, Bent::Haggles);
 	if (Person->Job == Role::Gangster) { return (0.5f + Skilled) * Haggles; }
@@ -237,7 +237,7 @@ void Sim::LootChoices(const Player& Who, const Nearby& Here, std::vector<Choice>
 	const Npc* Person = FindNpc(Here.Who);
 	if (Person && Person->Alive && Person->HeldBy == Nobody && !IsSleeping(Here.Who))
 	{
-		if (Person->Job != Role::Cop && Person->Job != Role::Guard && Person->CrewOf != Who.Id && !IsSearched(StashKind::Pocket, Here.Who)) { Offer(Act::PickPocket, 0, "Pick their pocket"); }
+		if (!IsLaw(*Person) && Person->Job != Role::Guard && Person->CrewOf != Who.Id && !IsSearched(StashKind::Pocket, Here.Who)) { Offer(Act::PickPocket, 0, "Pick their pocket"); }
 		int Worth = 0;
 		for (const auto& Held : Who.Bag) { Worth += Held.second.Value * (Held.first == WantedThing() ? 2 : 1); }
 		const int Price = static_cast<int>(static_cast<float>(Worth) * BuyerRate(Who.Id, Here.Who));

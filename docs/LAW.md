@@ -27,6 +27,7 @@ It follows Wisconsin, because the town is modeled on Antigo. It is a game, not l
 | Made somebody pay to be left alone | [Threats to extort](https://codes.findlaw.com/wi/crimes-ch-938-to-951/wi-st-943-30/) | H felony |
 | Took someone | [Kidnapping](https://docs.legis.wisconsin.gov/statutes/statutes/940/ii/31) | C felony if they're let go unharmed, B if not |
 | Had drugs on you | [Possession with intent, by weight](https://law.justia.com/codes/wisconsin/chapter-961/section-961-41) | I to C felony |
+| Got caught standing up to the troops, or breaking curfew while they were looking for you | [Civil disorder](https://uscode.house.gov/view.xhtml?req=granuleid%3AUSC-prelim-title18-section231&num=0&edition=prelim) | Federal felony |
 | Killed someone | First-degree intentional homicide, or second-degree in a plea | A or B felony |
 
 Prison limits per class come from [939.50](https://law.justia.com/codes/wisconsin/chapter-939/section-939-50/) and [973.01](https://law.justia.com/codes/wisconsin/chapter-973/section-973-01/).
@@ -38,4 +39,6 @@ Prison limits per class come from [939.50](https://law.justia.com/codes/wisconsi
 - Life in prison allows release after 20 years. A real judge can also rule it out.
 - What a first offender usually gets, the bail amounts and the odds in court are guesses made for play, not statistics.
 - Battery to an officer (Class H), false imprisonment (Class H) and the two homicide classes were not checked against the statute text.
+- Civil disorder is a federal crime, but the same D.A. and judge handle it, so there is one court to learn. The charge is dropped if the town wins or signs a truce.
+- When the president may send troops into a town is [argued over in real courts](https://www.congress.gov/crs-product/R42659). The game doesn't get into it.
 - The judge, the D.A. and everyone else are made up.

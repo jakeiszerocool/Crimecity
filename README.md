@@ -29,9 +29,10 @@ The code still uses the working title `CrimeTown` for its files and folders.
 - **Love and family:** dating, marriage, pregnancy, adoption, children
 - **Crime as a career:** weigh and bag drugs before you sell them, make people pay to be left alone, follow a target before a contract killing, burglary, robbery, kidnapping for ransom, blackmail, bribes and a crew
 - **The law:** charges, bail, plea offers, jury trials, jail, prison and supervision, modeled on Wisconsin ([how it works](docs/LAW.md))
+- **A town that has had enough:** months in, another war and a war tax bring marches, talk of revolution, and federal troops. Defend the town, work for the troops, talk both sides into a truce, or keep your head down ([how it works](docs/DESIGN.md#the-unrest))
 - News that spreads only when someone who knows it meets someone else
 - **Things to find:** trash cans, dumpsters, mailboxes, parked cars, lost wallets and pockets, all where they stand in town. What you find goes in a bag with limited room. Eat it, use it, or sell it to somebody who buys that sort of thing
-- **Mini-games** for 71 tasks, from picking a lock to milking a cow. Skills make them easier, and you can always let your character's skill decide instead
+- **Mini-games** for 78 tasks, from picking a lock to milking a cow. Skills make them easier, and you can always let your character's skill decide instead
 - One store to rob, cops, arrests, and a way out that makes the loot yours
 - Conversations: type anything or pick a suggested line. People answer from what they saw, heard and feel, won't tell a stranger everything, and remember your name and what you told them. An AI can put it in better words, but none is needed
 - A simple rule-based game master: revenge, police crackdowns, job offers

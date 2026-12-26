@@ -44,7 +44,8 @@ const CrimeFacts& Facts(Crime What)
 		{"possession with intent to deliver", "Class E felony", true, false, 120, 60, 42, 1500},
 		{"possession with intent to deliver", "Class D felony", true, false, 180, 120, 60, 2500},
 		{"possession with intent to deliver", "Class C felony", true, false, 300, 180, 96, 4000},
-		{"extortion", "Class H felony", true, true, 36, 36, 14, 500}};
+		{"extortion", "Class H felony", true, true, 36, 36, 14, 500},
+		{"civil disorder", "federal felony", true, true, 60, 36, 14, 800}};
 	static_assert(sizeof(List) / sizeof(List[0]) == static_cast<size_t>(Crime::Count), "one row for every crime");
 	return List[static_cast<int>(What)];
 }
@@ -119,7 +120,7 @@ Crime Sim::Classify(const TruthEvent& Fact) const
 	if (Fact.What == Deed::Hurt)
 	{
 		const Npc* Victim = FindNpc(Fact.Target);
-		return Victim && Victim->Job == Role::Cop ? Crime::BatteryToOfficer : Crime::Battery;
+		return Victim && IsLaw(*Victim) ? Crime::BatteryToOfficer : Crime::Battery;
 	}
 	if (Fact.What == Deed::Dealing) { return Crime::DrugsI; }
 	if (Fact.What == Deed::Extortion) { return Crime::Extortion; }
@@ -150,7 +151,7 @@ float Sim::CaseStrength(PersonId PlayerId, const Charge& Of) const
 		const Opinion View = OpinionOf(Person.Id, PlayerId);
 		const auto Tie = Human ? Human->Bonds.find(Person.Id) : std::map<PersonId, Bond>::const_iterator();
 		const bool bLoves = Human && Tie != Human->Bonds.end() && Tie->second.Stage != static_cast<int>(Romance::None);
-		const bool bCop = Person.Job == Role::Cop;
+		const bool bCop = IsLaw(Person);
 		if (!bCop && (bLoves || View.Trust >= 50.f || View.Fear >= 65.f + 30.f * Person.Personality.Bravery)) { continue; }
 		for (const Memory& Known : Person.Memories)
 		{
@@ -173,7 +174,7 @@ int Sim::Arrest(PersonId PlayerId)
 	std::set<int> Leads;
 	for (const Npc& Person : People)
 	{
-		if (!Person.Alive || Person.Job != Role::Cop) { continue; }
+		if (!Person.Alive || !IsLaw(Person)) { continue; }
 		for (const Memory& Known : Person.Memories) { if (IsHotLead(Known, PlayerId)) { Leads.insert(Known.EventId); } }
 	}
 	for (const TruthEvent& Fact : Log)
@@ -187,6 +188,13 @@ int Sim::Arrest(PersonId PlayerId)
 		Skipped.What = AnyFelony(Human->Charges) ? Crime::FelonyBailJumping : Crime::BailJumping;
 		Human->Charges.push_back(Skipped);
 		Human->Warrant = 0;
+	}
+	if (Clock < Human->Part.Marked) // the troops want them for what they did in the unrest
+	{
+		Charge Rebel;
+		Rebel.What = Crime::CivilDisorder;
+		Human->Charges.push_back(Rebel);
+		Human->Part.Marked = 0;
 	}
 	for (int Id : Leads)
 	{

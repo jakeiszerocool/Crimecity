@@ -48,7 +48,7 @@ std::vector<Quirk> Sim::NoticedIn(PersonId PlayerId, PersonId NpcId) const
 void Sim::MakeWish(Npc& Person, int Salt) const
 {
 	Person.Wants = Wish();
-	if (!IsFree(Person) || Person.Job == Role::Inmate || Person.Job == Role::Guard) { return; }
+	if (!IsFree(Person) || Person.Job == Role::Inmate || Person.Job == Role::Guard || Person.Job == Role::Soldier) { return; }
 	const auto Dice = [&](unsigned More) { return static_cast<int>(Luck::Scramble(Person.Id * 31 + Salt, Clock / 24, 600u + More) % 1000u); };
 	if (Dice(0) >= 450) { return; } // most days people get by on their own
 
@@ -419,6 +419,7 @@ std::set<PersonId> Sim::Remembered() const
 		Out.insert(Human.Game.Who);
 	}
 	for (const TruthEvent& Fact : Log) { Out.insert(Fact.Actor); Out.insert(Fact.Target); }
+	for (const auto& Next : Detained) { Out.insert(Next.first); }
 	for (const Gig& Open : OpenGigs) { Out.insert(Open.Giver); Out.insert(Open.Target); }
 	std::vector<PersonId> Friends;
 	for (const Npc& Person : People)
@@ -438,6 +439,7 @@ void Sim::ForgetHousehold(int House)
 	std::set<PersonId> Lost;
 	for (const Npc& Person : People) { if (Person.House == House) { Lost.insert(Person.Id); } }
 	People.erase(std::remove_if(People.begin(), People.end(), [&](const Npc& Person) { return Lost.count(Person.Id) > 0; }), People.end());
+	for (PersonId Id : Lost) { Sway.erase(Id); }
 	for (Npc& Person : People)
 	{
 		for (PersonId Id : Lost) { Person.Ties.erase(Id); Person.Opinions.erase(Id); }

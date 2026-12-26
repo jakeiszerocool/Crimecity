@@ -33,6 +33,7 @@ FTaskLook LookOf(Town::Task What)
 	case Town::Task::LiftWallet: return {TEXT("Their attention"), Sign(), White()};
 	case Town::Task::FollowThem: return {TEXT("Where they're looking"), Sign(), White()};
 	case Town::Task::Strike: return {TEXT("The street"), Sign(), White()};
+	case Town::Task::HoldLine: return {TEXT("The other side of the street"), Sign(), White()};
 	case Town::Task::MovePatient: return {TEXT("The bed"), Sign(), White()};
 	case Town::Task::ChestCompressions: return {TEXT("The beat"), Sign(), White()};
 	case Town::Task::HoldHose: return {TEXT("Your aim"), Sign(), White()};
@@ -49,6 +50,7 @@ FTaskLook LookOf(Town::Task What)
 	case Town::Task::MilkCows: return {TEXT(""), Hex(232, 230, 218), Hex(250, 250, 244)};
 	case Town::Task::FillTruck: return {TEXT(""), Hex(150, 112, 62), Hex(178, 140, 88)};
 	case Town::Task::LoadLogs: return {TEXT(""), Hex(122, 82, 46), Hex(150, 106, 64)};
+	case Town::Task::FillSandbags: return {TEXT(""), Hex(196, 172, 118), Hex(222, 202, 150)};
 	case Town::Task::Cook: return {TEXT(""), Hex(170, 92, 44), Hex(210, 140, 80)};
 	case Town::Task::FixPipes: return {TEXT(""), Water, Hex(140, 200, 220)};
 	case Town::Task::PourSlab: return {TEXT(""), Hex(140, 142, 138), Hex(176, 178, 172)};
