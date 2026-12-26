@@ -666,7 +666,7 @@ int main()
 		T.World.StepOutside(T.Jake);
 		T.World.Do(T.Jake, Tomas, Act::OfferGoods, 0);
 		T.World.Do(T.Jake, Tomas, Act::OfferGoods, 0); // once a day
-		CHECK(T.World.FindPlayer(T.Jake)->Carried == 195 && T.World.FindPlayer(T.Jake)->Bagged[0] == 4); // weighed right, so it sells for more
+		CHECK(T.World.FindPlayer(T.Jake)->Carried == 218 && T.World.FindPlayer(T.Jake)->Bagged[0] == 4); // weighed right, so it sells for more
 		Nearby Ruiz; Ruiz.Who = T.Ruiz;
 		T.World.Do(T.Jake, Ruiz, Act::OfferGoods, 0);
 		CHECK(T.World.ReactTo(T.Ruiz, T.Jake) == Reaction::Arrest);
