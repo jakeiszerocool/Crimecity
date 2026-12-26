@@ -566,7 +566,7 @@ struct Mind
 			// They know the hours people keep, not where everybody is this minute.
 			const Plan Theirs = World.PlanOf(Who), Mine = World.PlanOf(Me.Id);
 			const Duty* Job = Other->Duty >= 0 ? &Duties()[static_cast<size_t>(Other->Duty)] : nullptr;
-			if (Theirs.At == Site::Elsewhere) { return Name + " is at work, until " + HourWord(Theirs.Until) + "."; }
+			if (Theirs.At == Site::Elsewhere || (Theirs.What == Doing::Working && Theirs.At == Site::Block)) { return Name + " is at work, until " + HourWord(Theirs.Until) + "."; }
 			if (Theirs.What == Doing::Working) { return Name + " is working, " + (Theirs.At == Site::Street ? std::string("somewhere along 5th Avenue") : std::string("over at ") + FactsOf(Theirs.At).Name) + ", until " + HourWord(Theirs.Until) + "."; }
 			if (Theirs.At == Mine.At && Theirs.At != Site::Home && Theirs.At != Site::Street) { return "Right here. Turn around."; }
 			if (World.IsHome(Who)) { return World.IsSleeping(Who) ? "In bed, if " + Name + " has any sense." : "Probably at home, this time of day."; }

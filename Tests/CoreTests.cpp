@@ -2163,7 +2163,7 @@ T.World.FindPlayer(T.Jake)->Asleep = 0; // three days without a bed
 		while (T.World.FillStreets(Far, 140) > 0) {}
 		const size_t People = T.World.Npcs().size();
 		std::map<PersonId, int> Worked, Slept, Stranded;
-		int Out[24] = {};
+		int Out[24] = {}, Weekday[24] = {};
 		for (int Hour = 0; Hour < 24 * 14; ++Hour)
 		{
 			T.World.AdvanceHour();
@@ -2176,7 +2176,9 @@ T.World.FindPlayer(T.Jake)->Asleep = 0; // three days without a bed
 				Slept[Person.Id] += T.World.IsSleeping(Person.Id);
 				Stranded[Person.Id] = T.World.IsHome(Person.Id) ? 0 : Stranded[Person.Id] + 1;
 				CHECK(Stranded[Person.Id] <= 30);
-				Out[T.World.Hour() % 24] += Now.At == Site::Block || (HasBody(Now) && !FactsOf(Now.At).Far);
+				const bool bSeen = Now.At == Site::Block || (HasBody(Now) && !FactsOf(Now.At).Far);
+				Out[T.World.Hour() % 24] += bSeen;
+				Weekday[T.World.Hour() % 24] += bSeen && DayOfWeek(T.World.Hour()) < 5;
 				CHECK(!HasBody(Now) || !T.World.IsHome(Person.Id));
 			}
 		}
@@ -2190,6 +2192,11 @@ T.World.FindPlayer(T.Jake)->Asleep = 0; // three days without a bed
 			CHECK(Work == Site::Home ? Worked[Person.Id] == 0 : Worked[Person.Id] >= 14);
 			CHECK(Slept[Person.Id] >= 14 * 4);
 		}
+		for (int HourOfDay = 9; HourOfDay < 18; ++HourOfDay) { CHECK(Weekday[HourOfDay] / 10 >= 15); } // jobs must not empty the streets
+		CHECK(Weekday[3] / 10 <= 3);
+		std::printf("weekdays, by the hour:");
+		for (int HourOfDay = 6; HourOfDay < 23; ++HourOfDay) { std::printf(" %d", Weekday[HourOfDay] / 10); }
+		std::printf("\n");
 		std::printf("40 houses across town: %d people, %d with work. Out and about: %d at 8:00, %d at noon, %d at 17:00, %d at 20:00, %d at 3 in the morning\n", static_cast<int>(Slept.size()), Workers, Out[8] / 14, Out[12] / 14, Out[17] / 14, Out[20] / 14, Out[3] / 14);
 		const PersonId Bernadette = Id(T.World, "Bernadette Kowalczyk");
 		for (int Street = 0; Street < 20; ++Street) { std::vector<int> Next; for (int Door = 0; Door < 30; ++Door) { Next.push_back(2200 + Street * 40 + Door); } while (T.World.FillStreets(Next, 60) > 0) {} }

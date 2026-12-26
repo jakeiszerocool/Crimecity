@@ -269,9 +269,10 @@ Plan PoolPlan(const Npc& Person, int Hour, bool bCold)
 	const unsigned Days = FactsOf(Work).Days;
 	const int Today = DayOf(Hour), HourOfDay = Hour - Today * 24, Day = DayOf(Hour + 18), Awake = Hour + 18 - Day * 24; // a day runs from six to six
 	const bool bNights = Trade.Leaves > Trade.Returns;
-	const bool bDayOff = !bNights && Work != Site::Home && (!Falls(Days, Today) || (Days != Weekdays && (static_cast<unsigned>(Today + 7) + Whim(Person.Id, 0, 20)) % 7 < 2));
-	const int Leaves = bDayOff ? 10 : Trade.Leaves, Returns = bDayOff ? 16 : Trade.Returns;
-	const bool bShift = bNights ? HourOfDay >= Leaves || HourOfDay < Returns : HourOfDay >= Leaves && HourOfDay < Returns;
+	const bool bDayOff = !bNights && Work != Site::Home && (!Falls(Days, Today) || (static_cast<unsigned>(Today + 7) + Whim(Person.Id, 0, 20)) % 7 < (Days == Weekdays ? 1u : 2u));
+	const int Leaves = bDayOff ? 9 : Trade.Leaves, Returns = bDayOff ? 18 : Trade.Returns;
+	const bool bErrands = Work == Site::Home && HourOfDay >= 14 && HourOfDay < 18 && Whim(Person.Id, Hour / 2, 23) % 100 < 60; // nobody is waiting for them, so they get out in the afternoon too
+	const bool bShift = bErrands || (bNights ? HourOfDay >= Leaves || HourOfDay < Returns : HourOfDay >= Leaves && HourOfDay < Returns);
 	const float Roams = LeanOf(Person, Bent::Roams);
 	const bool bEvening = !bNights && static_cast<float>(Whim(Person.Id, Day, 21) % 1000u) < 350.f * Roams && (Roams > 1.f ? Awake >= 13 && Awake < 19 : Awake >= 11 && Awake < 14); // seven until one, or a walk around supper
 	Plan Out;
@@ -289,6 +290,14 @@ Plan PoolPlan(const Npc& Person, int Hour, bool bCold)
 	{
 		// The first hour they are on their way there, and the last hour on their way home.
 		const bool bOnTheWay = HourOfDay == Leaves || HourOfDay == (Returns + 23) % 24;
+		// Plumbers and mail carriers work where people live. Everybody else gets out for lunch, some at twelve and some at one.
+		if (!bOnTheWay && Work == Site::Block) { Out.What = Doing::Working; Out.At = bLocal ? Site::Street : Site::Block; Out.Until = Returns; return Out; }
+		if (!bNights && HourOfDay == 12 + static_cast<int>(Whim(Person.Id, 0, 24) % 2) && Whim(Person.Id, Today, 25) % 100 < 70)
+		{
+			Out.What = Doing::Strolling;
+			Out.At = bLocal ? Site::Street : Site::Block;
+			return Out;
+		}
 		Out.What = bOnTheWay ? Doing::Commuting : Work == Site::College ? Doing::Studying : Doing::Working;
 		Out.At = !bOnTheWay ? Work : bLocal ? Site::Street : Site::Block;
 		Out.Until = Returns;
@@ -307,9 +316,9 @@ Plan PoolPlan(const Npc& Person, int Hour, bool bCold)
 Site WorkplaceOf(int Trade)
 {
 	// In the order of Trades() in TownPool.cpp.
-	static const Site List[] = {Site::Plant, Site::Plant, Site::Hospital, Site::Hospital, Site::Elsewhere, Site::School, Site::Elsewhere, Site::Diner, Site::Elsewhere, Site::Bank, Site::Bank, Site::Courthouse, Site::Elsewhere,
-		Site::LoggingCamp, Site::LumberMill, Site::DairyFarm, Site::PotatoFarm, Site::Elsewhere, Site::Elsewhere, Site::Elsewhere, Site::Elsewhere, Site::Salon, Site::PostOffice, Site::Elsewhere, Site::Dentist, Site::Hospital,
-		Site::Elsewhere, Site::Elsewhere, Site::Elsewhere, Site::Home, Site::Elsewhere, Site::School, Site::Bar, Site::Elsewhere, Site::College, Site::Home, Site::Home, Site::Home, Site::Home, Site::Home, Site::Home, Site::Elsewhere};
+	static const Site List[] = {Site::Plant, Site::Plant, Site::Hospital, Site::Hospital, Site::Block, Site::School, Site::Elsewhere, Site::Diner, Site::Elsewhere, Site::Bank, Site::Bank, Site::Courthouse, Site::Elsewhere, Site::LoggingCamp,
+		Site::LumberMill, Site::DairyFarm, Site::PotatoFarm, Site::Block, Site::Block, Site::Block, Site::Elsewhere, Site::Salon, Site::Block, Site::Elsewhere, Site::Dentist, Site::Hospital, Site::Elsewhere, Site::Block,
+		Site::Block, Site::Home, Site::Block, Site::School, Site::Bar, Site::Elsewhere, Site::College, Site::Home, Site::Home, Site::Home, Site::Home, Site::Home, Site::Home, Site::Elsewhere};
 	if (Trade < 0) { return Site::Home; }
 	return static_cast<size_t>(Trade) < sizeof(List) / sizeof(List[0]) ? List[Trade] : Site::Elsewhere; // a new trade works out of sight until it gets a place here
 }
@@ -456,6 +465,7 @@ std::string Sim::PlanText(PersonId NpcId) const
 	if (Now.What == Doing::Sleeping || Now.What == Doing::AtHome || Now.What == Doing::Held || Now.What == Doing::Commuting) { return Verb; }
 	if (Now.What == Doing::Working && Now.At == Site::Street) { return "working, out on 5th Avenue"; }
 	if (Now.At == Site::Elsewhere) { return "at work"; }
+	if (Now.What == Doing::Working && Now.At == Site::Block) { return "working, a few doors from home"; }
 	if (Now.At == Site::Block) { return "out for a walk around the block"; }
 	return Verb + " " + FactsOf(Now.At).Name;
 }
