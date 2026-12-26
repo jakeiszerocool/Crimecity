@@ -100,8 +100,8 @@ int32 STownBody::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeomet
 
 		if (Marks[Part] & FTownSheet::Held)
 		{
-			DrawAt(2, Box.X + 5.f, Top, 5.f, Long, Hex(206, 178, 130));
-			DrawAt(2, Box.X + Box.Wide - 10.f, Top, 5.f, Long, Hex(206, 178, 130));
+			DrawAt(2, Box.X + 5.f, Top, 5.f, Long, Hex(112, 74, 40));
+			DrawAt(2, Box.X + Box.Wide - 10.f, Top, 5.f, Long, Hex(112, 74, 40));
 		}
 		if (Marks[Part] & FTownSheet::Dressed) { DrawAt(3, Box.X, Box.Y + Box.Tall * 0.36f, Box.Wide, FMath::Min(22.f, Box.Tall * 0.36f), White()); }
 		if (Marks[Part] & FTownSheet::Bleeds) { DrawAt(4, Middle - 7.f, Box.Y + Box.Tall * 0.56f, 14.f, 14.f, FLinearColor::White, Plate(Hex(176, 24, 24), White(), 7.f, 1.5f)); }

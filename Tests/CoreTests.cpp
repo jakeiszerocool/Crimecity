@@ -1556,6 +1556,7 @@ int main()
 		const float Held = Days(Splinted, 1.f, bDied, &After), Set = Days(Cast, 1.f, bDied), InBed = Days(Cast, 3.f, bDied);
 		CHECK(StiffnessOf(After) == 0 && Handiness(After) == 1.f && Held < Alone && Set < Held && InBed < 0.4f * Set);
 		CHECK(PainOf(Cast, 100) < PainOf(Arm, 100) && Handiness(Cast) > Handiness(Arm));
+		CHECK(PartStage(Arm, BodyPart::LeftArm) == 3 && PartStage(Cast, BodyPart::LeftArm) == 2); // the screens point at what still needs doing
 		std::printf("broken arm: %.1f days left alone, %.1f splinted, %.1f in a cast, %.1f in a hospital bed\n", Alone, Held, Set, InBed);
 
 		Body Cut;
@@ -1568,7 +1569,9 @@ int main()
 		CleanWound(Wound, true);
 		const float Bandaged = Days(Cut, 1.f, bDied);
 		CHECK(!bDied);
+		CHECK(Has(PartText(Cut, BodyPart::RightLeg), "A deep cut, bandaged") && PartStage(Cut, BodyPart::RightLeg) == 3);
 		SewWound(Wound, 1.f);
+		CHECK(PartStage(Cut, BodyPart::RightLeg) == 2);
 		const float Sewn = Days(Cut, 1.f, bDied, &After);
 		CHECK(!bDied && Sewn < 0.5f * Bandaged && StiffnessOf(After) == 0);
 		Body Bad;

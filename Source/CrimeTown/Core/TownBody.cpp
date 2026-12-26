@@ -546,7 +546,8 @@ std::string PartText(const Body& Of, BodyPart Where)
 	if (Part.Skin > 0)
 	{
 		static const char* const Kinds[] = {"split skin", "a cut", "a stab wound", "a bullet wound", "a bite", "broken skin", "broken skin"};
-		Say(std::string(Part.Skin >= Gaping ? "deep: " : "") + Kinds[Part.Last] + (Part.Stitched ? ", stitched" : "") + (Part.Dressed > BandageHours ? ", under a dirty bandage" : Part.Dressed ? ", bandaged" : Part.Dirt > SafeDirt ? ", not clean" : ""));
+		static const char* const Deep[] = {"skin split wide open", "a deep cut", "a deep stab wound", "a big bullet wound", "a deep bite", "a deep wound", "a deep wound"};
+		Say(std::string(Part.Skin >= Gaping ? Deep[Part.Last] : Kinds[Part.Last]) + (Part.Stitched ? ", stitched" : "") + (Part.Dressed > BandageHours ? ", under a dirty bandage" : Part.Dressed ? ", bandaged" : Part.Dirt > SafeDirt ? ", and it's dirty" : ""));
 	}
 	if (Part.Burn > 0) { Say(std::string(Part.Burn >= Broken ? "badly " : "") + (Part.Last == static_cast<int>(HitKind::Frost) ? "frostbitten" : "burned")); }
 	if (Part.Germs >= Infected) { Say("infected"); } else if (Part.Germs >= Infected / 2) { Say("red and sore"); }
@@ -565,8 +566,9 @@ std::string PartText(const Body& Of, BodyPart Where)
 int PartStage(const Body& Of, BodyPart Where)
 {
 	const PartState& Part = Of.At(Where);
-	const int Worst = std::max(std::max(std::max(Part.Skin, Part.Bone), std::max(Part.Burn, Part.Muscle / 2)), std::max(InnerOf(Of, Where), Part.Germs >= Infected / 2 ? Part.Germs : 0));
+	const int Bone = Part.Cast || Part.Splint ? std::min(Part.Bone, Broken - 1) : Part.Bone; // looked after already
+	const int Worst = std::max(std::max(std::max(Part.Skin, Bone), std::max(Part.Burn, Part.Muscle / 2)), std::max(InnerOf(Of, Where), Part.Germs >= Infected / 2 ? Part.Germs : 0));
 	const int Stage = Worst >= 7500 ? 4 : Worst >= Broken ? 3 : Worst >= 2000 ? 2 : Worst >= 500 ? 1 : 0;
-	return Part.Bleeding >= 400 || Part.Lodged ? std::max(3, Stage) : Part.Bleeding > 0 ? std::max(2, Stage) : Stage;
+	return Part.Bleeding >= 400 || Part.Lodged || NeedsStitches(Part) ? std::max(3, Stage) : Part.Bleeding > 0 ? std::max(2, Stage) : Stage;
 }
 }
