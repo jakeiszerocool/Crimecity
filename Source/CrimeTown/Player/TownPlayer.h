@@ -80,6 +80,7 @@ private:
 	void RefreshSheet();
 	void GoThroughDoors();
 	void TakeRide(double X, double Y, double Reach);
+	bool WakeInside(double X, double Y); // puts you on the floor of the room there, if the building has one
 	void GoWhereTheLawSays();
 	void Punch();
 	void Grab();

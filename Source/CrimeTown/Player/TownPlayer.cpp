@@ -1,9 +1,11 @@
 #include "Player/TownPlayer.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Core/TownSim.h"
 #include "CrimeTown.h"
 #include "Engine/GameInstance.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -516,7 +518,7 @@ void ATownPlayer::RefreshFromTown()
 	{
 		Focus = nullptr;
 		const Town::Workplace& Hospital = Town::Workplaces()[Town::HospitalWork];
-		TakeRide(Hospital.X, Hospital.Y, 6000.0);
+		if (!WakeInside(Hospital.X, Hospital.Y)) { TakeRide(Hospital.X, Hospital.Y, 6000.0); }
 		if (ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SetClockSpeed(); }
 		GetGameInstance()->GetSubsystem<UTownSubsystem>()->SaveTown();
 	}
@@ -563,6 +565,21 @@ void ATownPlayer::TakeRide(double X, double Y, double Reach)
 			return;
 		}
 	}
+}
+
+bool ATownPlayer::WakeInside(double X, double Y)
+{
+	FCollisionQueryParams Query;
+	Query.AddIgnoredActor(this);
+	FHitResult Hit; // from below the ceiling
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(X, Y, 250.0), FVector(X, Y, -100.0), ECC_Visibility, Query) || Hit.bStartPenetrating || Hit.ImpactPoint.Z > 60.0) { return false; }
+	// Before the rooms were built there was only grass in there, with no way out.
+	const UStaticMeshComponent* Floor = Cast<UStaticMeshComponent>(Hit.GetComponent());
+	if (!Floor || !Floor->GetStaticMesh() || Floor->GetStaticMesh()->GetName().StartsWith(TEXT("SM_Ground"))) { return false; }
+	const FRotator Facing(0.0, 90.0, 0.0);
+	if (!TeleportTo(FVector(X, Y, Hit.ImpactPoint.Z + 110.0), Facing)) { return false; }
+	if (GetController()) { GetController()->SetControlRotation(Facing); }
+	return true;
 }
 
 void ATownPlayer::GoWhereTheLawSays()

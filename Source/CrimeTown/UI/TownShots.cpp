@@ -342,6 +342,15 @@ void StartTownShots(ATownHud* Hud)
 		for (int32 Wait = 0; Wait < 3; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
 		Steps.Add([Shoot, Room](ATownHud&, ATownPlayer&) { Shoot(Room.Name); });
 	}
+	// The ambulance takes you to the hospital, and you wake up in the ward.
+	Steps.Add([SelfOf](ATownHud&, ATownPlayer& Me) { SelfOf(Me).Rescued = 1; Me.RefreshFromTown(); });
+	for (int32 Wait = 0; Wait < 3; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
+	Steps.Add([Shoot, Check](ATownHud&, ATownPlayer& Me)
+	{
+		const Town::Workplace& Hospital = Town::Workplaces()[Town::HospitalWork];
+		Check(FVector::Dist2D(Me.GetActorLocation(), FVector(Hospital.X, Hospital.Y, 0.0)) < 300.0, TEXT("waking up inside the hospital"));
+		Shoot(TEXT("50_ward"));
+	});
 
 	// With -TownMonkey, somebody who picks anything they can, all over town, at twenty times the speed. It finds crashes, not fun.
 	const int32 Rounds = FParse::Param(FCommandLine::Get(), TEXT("TownMonkey")) ? 120 : 0;
