@@ -24,6 +24,8 @@ REAL = {"fire": (-210.4, 224.1, 180.0), "police": (-114.6, 436.3, 0.0), "college
 FARMS = {"dairy": (-1650.0, 1330.0, 0.0), "cattle": (-495.0, 2130.0, -90.0), "potatoes": (-1885.0, 975.0, 90.0)}
 SAW = (-190.0, 1712.0, -90.0)
 YARDS = (box(-236, 160, -186, 200), box(-242, 1660, -152, 1748))  # trucks turn here, so no parking stalls
+# Empty lots where players build houses: middle x, y and turn. The same nine as Town::Lots() in TownProperty.cpp
+LOTS = ((-57.5, 144.2, 90), (239.2, -133.3, -90), (-116.7, 298.2, 91), (336.9, -17.1, 90), (-95.7, -326.7, 90), (182.8, -326.4, 91), (-365.2, -95.1, 90), (-397.6, -213.9, -90), (351.1, 299.4, 90))
 WORK = {}  # spots where someone stands to work: name -> x, y in meters. Written to the console for whoever writes the jobs
 
 
@@ -1068,5 +1070,7 @@ def build(Part, put):
     pieces(Part)
     for make in (fire_station, police_station, college, dairy_farm, cattle_farm, potato_farm, saw_yard):
         make(Site, put)
+    for x, y, turn in LOTS:
+        civic.clear(x, y, turn, -8, 8, -8, 8)
     for name, (x, y) in WORK.items():
         print(f"work spot, Unreal units: {name}: X={x * 100:.0f} Y={-y * 100:.0f}")

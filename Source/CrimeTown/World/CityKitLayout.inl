@@ -99286,8 +99286,6 @@
 {TEXT("SM_CarSilverSedan"), 16575.5f, 32143.5f, 12.0f, -271.7f, 1.0f, 1.0f, 1.0f},
 {TEXT("SM_CarWhiteSuv"), 17125.4f, 38892.7f, 12.0f, -271.5f, 1.0f, 1.0f, 1.0f},
 {TEXT("SM_CarBlackTruck"), 18281.8f, 36461.0f, 12.0f, -90.6f, 1.0f, 1.0f, 1.0f},
-{TEXT("SM_CarWhiteSuv"), 18816.7f, 32950.2f, 12.0f, -268.8f, 1.0f, 1.0f, 1.0f},
-{TEXT("SM_CarWhiteTruck"), 18815.9f, 32410.2f, 12.0f, -90.8f, 1.0f, 1.0f, 1.0f},
 {TEXT("SM_CarRedSedan"), 22231.2f, 42935.2f, 12.0f, -269.9f, 1.0f, 1.0f, 1.0f},
 {TEXT("SM_CarSilverSuv"), 25095.2f, 45631.1f, 12.0f, -91.1f, 1.0f, 1.0f, 1.0f},
 {TEXT("SM_CarTanSedan"), 28495.9f, 46166.1f, 12.0f, -270.1f, 1.0f, 1.0f, 1.0f},
