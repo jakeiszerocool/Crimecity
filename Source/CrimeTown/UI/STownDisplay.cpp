@@ -188,7 +188,8 @@ void STownDisplay::Look()
 	else if (Count == 0) { Place.Empty(); }
 	PromptE = Near ? TEXT("Talk to ") + Near->GetPersonName() : Place;
 	PromptQ = Near ? Place : FString();
-	PromptF = Mine->FindLoot() ? TEXT("Grab the cash") : TEXT("");
+	const ATownLoot* Cash = Mine->FindLoot();
+	PromptF = Cash ? FString::Printf(TEXT("Grab the $%d"), Cash->GetValue()) : FString();
 
 	// What the closest talking person says, as a subtitle.
 	Speech.Empty();

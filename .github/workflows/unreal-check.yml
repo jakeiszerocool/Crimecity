@@ -134,20 +134,6 @@ jobs:
           set -o pipefail
           docker exec ue "$UE/Build/BatchFiles/Linux/Build.sh" CrimeTownEditor Linux Development -Project=/project/CrimeTown.uproject -NoUBA -WaitMutex 2>&1 | tee logs/compile-editor.log
 
-      # Slow, because the graphics are worked out without a graphics card. Put [shots] in the commit message to ask for it.
-      - name: Take pictures of the screens
-        if: contains(github.event.head_commit.message, '[shots]')
-        continue-on-error: true
-        timeout-minutes: 90
-        run: |
-          docker exec -u root ue bash -c "apt-get update -qq && apt-get install -y -qq software-properties-common > /dev/null && add-apt-repository -y ppa:kisak/turtle > /dev/null && apt-get install -y -qq mesa-vulkan-drivers vulkan-tools > /dev/null; vulkaninfo --summary 2> /dev/null | tail -n 14"
-          docker exec ue bash -c "strings -el -n 8 '$UE/Binaries/Linux/libUnrealEditor-VulkanRHI.so' | grep -i 'profile' | head" || true
-          docker exec ue "$UE/Binaries/Linux/UnrealEditor" /project/CrimeTown.uproject -game -TownShots -vulkan -SkipVulkanProfileCheck -RenderOffscreen -ResX=1920 -ResY=1080 -ForceRes -windowed \
-            -unattended -nosplash -nosound -stdout -FullStdOutLogOutput \
-            -dpcvars=r.DynamicGlobalIlluminationMethod=0,r.ReflectionMethod=0,r.Shadow.Virtual.Enable=0,r.ShadowQuality=0,r.VolumetricFog=0,r.AntiAliasingMethod=1,r.ScreenPercentage=50 2>&1 > logs/shots.log || true
-          grep -vE 'InternalLoadLibrary|LogConfig' logs/shots.log | tail -n 150
-          ls -la Saved/TownShots && cp -r Saved/TownShots logs/shots
-
       - name: Import the city
         id: import
         timeout-minutes: 90
@@ -182,6 +168,6 @@ jobs:
         if: always()
         with:
           name: unreal-logs
-          path: logs
+          path: logs/*.log
           if-no-files-found: ignore
           retention-days: 7

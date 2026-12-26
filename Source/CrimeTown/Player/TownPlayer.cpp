@@ -362,7 +362,7 @@ void ATownPlayer::ServerChoose_Implementation(int32 What, int32 Extra)
 	RefreshFromTown();
 	if (!Line.empty()) { ClientNotice(ToUnreal(Line)); }
 	if (ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SyncPeople(); Mode->SetClockSpeed(); }
-	RefreshMenu();
+	RefreshMenu(); // people may have moved
 }
 
 void ATownPlayer::RefreshFromTown()
@@ -380,6 +380,7 @@ void ATownPlayer::RefreshFromTown()
 	GoWhereTheLawSays();
 	if (const int32 Harm = Sim.TakeHarm(PersonId)) { TakeHit(Harm); }
 	RefreshSheet();
+	RefreshMenu(); // Tick stops while the game is paused, and the start screen and pause menu need these too
 }
 
 void ATownPlayer::GoThroughDoors()

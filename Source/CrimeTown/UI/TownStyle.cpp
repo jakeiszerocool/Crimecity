@@ -81,7 +81,9 @@ TSharedRef<SWidget> Key(const FString& Name)
 
 void PaintBox(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where, const FVector2f& At, const FVector2f& Size, const FLinearColor& Color, const FSlateBrush* Brush)
 {
-	FSlateDrawElement::MakeBox(Out, Layer, Where.ToPaintGeometry(Size, FSlateLayoutTransform(At)), Brush ? Brush : Fill(), ESlateDrawEffect::None, Color);
+	const FSlateBrush* Look = Brush ? Brush : Fill();
+	// A widget would mix in the brush's own color. Drawing by hand has to do it here, or plates come out white.
+	FSlateDrawElement::MakeBox(Out, Layer, Where.ToPaintGeometry(Size, FSlateLayoutTransform(At)), Look, ESlateDrawEffect::None, Color * Look->GetTint(FWidgetStyle()));
 }
 
 void PaintText(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Where, const FVector2f& At, const FString& Text, const FSlateFontInfo& Face, const FLinearColor& Color)

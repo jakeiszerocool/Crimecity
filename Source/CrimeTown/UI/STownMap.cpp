@@ -43,6 +43,10 @@ int32 STownMap::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometr
 	const ATownHud* Mine = Hud.Get();
 	if (!Mine) { return LayerId + 1; }
 
+	// Names go right of their pin, or left, below or above it when another name is already there. In a crowd some wait for a closer zoom.
+	TArray<FBox2f> Taken;
+	const TArray<FTownPlace> Known = Mine->Places();
+	for (const FTownPlace& Place : Known) { const FVector2f At(ToScreen(Place.At, Size)); Taken.Add(FBox2f(At - FVector2f(10.f, 10.f), At + FVector2f(10.f, 10.f))); }
 	const auto Pin = [&](const FTownPlace& Place, const FLinearColor& Color, float Radius, int32 Layer, bool bNamed)
 	{
 		const FVector2f At(ToScreen(Place.At, Size));
@@ -51,11 +55,19 @@ int32 STownMap::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometr
 		PaintText(OutDrawElements, Layer + 1, AllottedGeometry, At - FVector2f(TextWidth(Place.Letter, Face) * 0.5f, 8.f), Place.Letter, Face, Ink());
 		if (!bNamed) { return; }
 		const FSlateFontInfo Small12 = Font(EFace::Bold, 12);
-		const float Wide = TextWidth(Place.Name, Small12);
-		PaintBox(OutDrawElements, Layer, AllottedGeometry, At + FVector2f(Radius + 5.f, -11.f), FVector2f(Wide + 14.f, 22.f), FLinearColor::White, Plate(Ink(0.85f), Edge(), 4.f, 1.f));
-		PaintText(OutDrawElements, Layer + 1, AllottedGeometry, At + FVector2f(Radius + 12.f, -8.f), Place.Name, Small12, White());
+		const FVector2f Plaque(TextWidth(Place.Name, Small12) + 14.f, 22.f);
+		const FVector2f Spots[] = {{Radius + 5.f, -11.f}, {-Radius - 5.f - Plaque.X, -11.f}, {-Plaque.X * 0.5f, Radius + 4.f}, {-Plaque.X * 0.5f, -Radius - 26.f}};
+		for (const FVector2f& Spot : Spots)
+		{
+			const FBox2f Room(At + Spot, At + Spot + Plaque);
+			if (Taken.ContainsByPredicate([&Room](const FBox2f& Other) { return Other.Intersect(Room); })) { continue; }
+			Taken.Add(Room);
+			PaintBox(OutDrawElements, Layer, AllottedGeometry, Room.Min, Plaque, FLinearColor::White, Plate(Ink(0.85f), Edge(), 4.f, 1.f));
+			PaintText(OutDrawElements, Layer + 1, AllottedGeometry, Room.Min + FVector2f(7.f, 3.f), Place.Name, Small12, White());
+			break;
+		}
 	};
-	for (const FTownPlace& Place : Mine->Places()) { Pin(Place, Place.bYours ? Bright() : White(), Place.bYours ? 14.f : 12.f, LayerId + 2, Zoom > 0.0035); }
+	for (const FTownPlace& Place : Known) { Pin(Place, Place.bYours ? Bright() : White(), Place.bYours ? 14.f : 12.f, LayerId + 2, Zoom > 0.0035); }
 	if (Mine->Waypoint.IsSet()) { Pin(Mine->Waypoint.GetValue(), Yellow(), 14.f, LayerId + 4, false); }
 
 	// You: an arrow that points where you face.
