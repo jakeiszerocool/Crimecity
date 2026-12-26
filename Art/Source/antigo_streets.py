@@ -48,9 +48,10 @@ def plan(roads, pave, prints, central, limits, spots):
     for (x, y), arms in corners(roads).items():
         if core.contains(Point(x, y)) or not limits.buffer(-20).contains(Point(x, y)):
             continue
-        wide = max(a[1] for a in arms)
-        if wide < 8:
+        arms = [a for a in arms if a[1] >= 8]  # alleys get no signs or crosswalks
+        if len(arms) < 3:
             continue
+        wide = max(a[1] for a in arms)
         lights = len(arms) > 3 and sum(big(a[2]) for a in arms) >= 2
         downtown = central.contains(Point(x, y))
         main = sorted(arms, key=lambda a: (big(a[2]), a[1]), reverse=True)

@@ -15,8 +15,10 @@ Read `docs/DESIGN.md` for what the game is meant to be. Read this for how the co
 
 ## Rules to keep
 
-- **Real town, invented people.** The streets are Antigo's, but businesses, signs, residents and crimes are made up. Never name a real business or person.
-- `CityKitLayout.inl` and `CityKitSolid.inl` are generated. Change `Art/Source`, not them.
+- **Real town, invented people.** The streets, buildings, roofs and trees copy Antigo's, but residents and crimes are made up. Never name a real business or person.
+- **Signs stay blank.** Copy a business's colors and design, but put no name on it, real or made up, until the project owner decides on the text.
+- Measure only from the sources in `Art/README.md`. Google's terms don't allow copying from Street View or its aerial photos.
+- `CityKitLayout.inl`, `CityKitHouses.inl` and `CityKitSolid.inl` are generated. Change `Art/Source`, not them.
 - **Children are never NPCs.** They live in `Player::Children`, out of reach of every crime and romance action. Everyone in `Sim::Npcs()` is an adult.
 - **NPCs only know their own memories.** `Sim::Truth()` is for the game master. Never put it in an NPC prompt.
 - **The game decides outcomes.** AI text never changes money, damage or deaths. The AI returns words and one of four tones; anything else is ignored.

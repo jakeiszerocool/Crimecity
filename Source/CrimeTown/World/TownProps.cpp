@@ -75,25 +75,34 @@ namespace
 {
 struct FHousePlace
 {
-	int32 Index;
-	FVector Where;
-	float Yaw;
+	int32 Number; // made from the house's position, so it stays the same when the town is rebuilt
+	float X, Y;   // its middle
+	float FrontX, FrontY; // a few steps out from the front door
 };
+const FHousePlace HouseList[] = {
+#include "World/CityKitHouses.inl"
+};
+
 const TArray<FHousePlace>& AllHouses()
 {
 	static const TArray<FHousePlace> Houses = []()
 	{
 		TArray<FHousePlace> Out;
-		for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(KitPieces)); ++Index)
+		for (const FHousePlace& House : HouseList)
 		{
-			const FKitPiece& Piece = KitPieces[Index];
 			bool bTaken = false; // your parents live in one of them
-			for (const Town::Spot& Known : Town::Spots()) { bTaken = bTaken || FVector::DistSquared2D(FVector(Known.X, Known.Y, 0.0), FVector(Piece.X, Piece.Y, 0.0)) < 90000.0; }
-			if (!bTaken && FCString::Strncmp(Piece.Mesh, TEXT("SM_House"), 8) == 0) { Out.Add({Index, FVector(Piece.X, Piece.Y, Piece.Z), Piece.Yaw}); }
+			for (const Town::Spot& Known : Town::Spots()) { bTaken = bTaken || FVector::DistSquared2D(FVector(Known.X, Known.Y, 0.0), FVector(House.X, House.Y, 0.0)) < 90000.0; }
+			if (!bTaken) { Out.Add(House); }
 		}
 		return Out;
 	}();
 	return Houses;
+}
+
+// Real houses come in all sizes, so stand near the middle or near the front door.
+double HouseDistance(const FHousePlace& House, const FVector& From)
+{
+	return FMath::Min(FVector::DistSquared2D(FVector(House.X, House.Y, 0.0), From), FVector::DistSquared2D(FVector(House.FrontX, House.FrontY, 0.0), From));
 }
 }
 
@@ -103,27 +112,27 @@ int32 FindHouse(const FVector& Near, double Reach)
 	double Closest = Reach * Reach;
 	for (const FHousePlace& House : AllHouses())
 	{
-		const double Distance = FVector::DistSquared2D(House.Where, Near);
-		if (Distance < Closest) { Closest = Distance; Best = House.Index; }
+		const double Distance = HouseDistance(House, Near);
+		if (Distance < Closest) { Closest = Distance; Best = House.Number; }
 	}
 	return Best;
 }
 
-int32 HouseRank(int32 House) { return AllHouses().IndexOfByPredicate([House](const FHousePlace& Known) { return Known.Index == House; }); }
+int32 HouseRank(int32 House) { return AllHouses().IndexOfByPredicate([House](const FHousePlace& Known) { return Known.Number == House; }); }
 
 FVector HouseFront(int32 House)
 {
-	if (House < 0 || House >= static_cast<int32>(UE_ARRAY_COUNT(KitPieces))) { return FVector(0.0, -1200.0, 110.0); }
-	const FKitPiece& Piece = KitPieces[House];
-	return FVector(Piece.X, Piece.Y, 110.0) + FRotator(0.0, Piece.Yaw, 0.0).RotateVector(FVector(0.0, -950.0, 0.0));
+	const int32 Rank = HouseRank(House);
+	if (Rank == INDEX_NONE) { return FVector(0.0, -1200.0, 110.0); }
+	return FVector(AllHouses()[Rank].FrontX, AllHouses()[Rank].FrontY, 110.0);
 }
 
 TArray<int32> ClosestHouses(const FVector& To, int32 Count)
 {
 	TArray<FHousePlace> Sorted = AllHouses();
-	Sorted.Sort([&To](const FHousePlace& A, const FHousePlace& B) { return FVector::DistSquared2D(A.Where, To) < FVector::DistSquared2D(B.Where, To); });
+	Sorted.Sort([&To](const FHousePlace& A, const FHousePlace& B) { return HouseDistance(A, To) < HouseDistance(B, To); });
 	TArray<int32> Out;
-	for (int32 Index = 0; Index < FMath::Min(Count, Sorted.Num()); ++Index) { Out.Add(Sorted[Index].Index); }
+	for (int32 Index = 0; Index < FMath::Min(Count, Sorted.Num()); ++Index) { Out.Add(Sorted[Index].Number); }
 	return Out;
 }
 
@@ -275,7 +284,7 @@ void ATownTestBlock::BeginPlay()
 		Art->SetStaticMesh(Mesh);
 		// Downtown has its own collision boxes. Lawns, houses and the wider town use their real shape.
 		const bool bSolid = Name.StartsWith(TEXT("SM_Ground")) || Name.StartsWith(TEXT("SM_Blocks")) || Name.StartsWith(TEXT("SM_House"))
-			|| Name.StartsWith(TEXT("SM_Garage")) || Name.StartsWith(TEXT("SM_Car")) || Name.StartsWith(TEXT("SM_PowerPole")) || Name == TEXT("SM_UtilityPole") || Name == TEXT("SM_WaterTower") || Name == TEXT("SM_FarmStore");
+			|| Name.StartsWith(TEXT("SM_Car")) || Name.StartsWith(TEXT("SM_PowerPole")) || Name == TEXT("SM_UtilityPole") || Name == TEXT("SM_WaterTower") || Name == TEXT("SM_PoolRound") || Name == TEXT("SM_FarmStore");
 		Art->SetCollisionEnabled(bSolid ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 		// Small things vanish first, trees last.
 		const bool bPlant = Name.StartsWith(TEXT("SM_Tree")) || Name.EndsWith(TEXT("Pine"));
