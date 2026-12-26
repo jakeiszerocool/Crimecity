@@ -12,13 +12,13 @@ Single-player first, built as a one-person LAN match so co-op and 3v3 can come l
 4. **It stays.** The house you painted, the tree you cut, the hole you dug and the people who remember you are still there after a save.
 5. **That opens the next thing.** Tuition, a farm lease, a lot to build on, a customer who trusts you.
 
-Losing sets you back and never ends the game: hunger puts you in the hospital, arrest takes what is in your pockets, a missed mortgage takes the house. The town goes on.
+Losing sets you back and never ends the game: starve and you lose what you carry, get arrested and the police keep what is in your pockets, miss five mortgage payments and the bank takes the house. The town goes on.
 
 ## Needs, mood and wants
 
 The Sims and Project Zomboid do this best, in opposite ways. The Sims makes needs a rhythm and puts the fun in what a Sim *wants*. Zomboid shows how you feel in words that get stronger, and lets small problems feed each other. This takes both.
 
-**Feelings:** hunger, tiredness, loneliness, boredom, dirt, stress and cold. Each stays off the screen until it matters, then gets a word, and a stronger one as it grows: *Peckish, Hungry, Very hungry, Starving*. Only hunger and cold can put you in the hospital.
+**Feelings:** hunger, tiredness, loneliness, boredom, dirt, stress and cold. Each stays off the screen until it matters, then gets a word, and a stronger one as it grows: *Peckish, Hungry, Very hungry, Starving*. Only hunger and cold take your health.
 
 **Mood** is one number from 0 to 100, and the pause menu lists every reason behind it with its size: *A good meal +6, Lost your job -15*. It has one effect: you learn at 70, 85, 100, 110 or 125% speed.
 
