@@ -36,8 +36,9 @@ The code still uses the working title `CrimeTown` for its files and folders.
 - A simple rule-based game master: revenge, police crackdowns, job offers
 - A city modeled on Antigo, Wisconsin: two hand-built blocks of 5th Avenue, hand-built public buildings, and the rest of town from map data ([see it](Art/README.md)). People are still plain cylinders
 - **Houses you can go inside:** sneak in, force the door or get invited. People sleep, wake up, catch you and call the police, and you can only carry so much out
+- **Shops you can walk into:** 21 on 5th Avenue, such as the diner, bank, jewelry store, bar and movie theater
 
-Not built yet: interiors for shops and public buildings, bending ground (holes and mounds are flat patches and blocks for now), driving, co-op testing, 3v3, character models, and an AI-driven game master. See [the design](docs/DESIGN.md).
+Not built yet: interiors for public buildings, bending ground (holes and mounds are flat patches and blocks for now), driving, co-op testing, 3v3, character models, and an AI-driven game master. See [the design](docs/DESIGN.md).
 
 ## Run it (Windows)
 

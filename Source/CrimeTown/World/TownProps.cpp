@@ -37,6 +37,7 @@ const FKitPiece KitPieces[] = {
 struct FSolidBox
 {
 	float X, Y, Z, SizeX, SizeY, SizeZ;
+	bool bSeeThrough;
 };
 const FSolidBox SolidBoxes[] = {
 #include "World/CityKitSolid.inl"
@@ -188,6 +189,19 @@ void ATownLockup::AddWall(const TCHAR* Name, const FVector& Center, const FVecto
 	Wall->SetStaticMesh(CubeMesh());
 	Wall->SetRelativeLocation(Center);
 	Wall->SetRelativeScale3D(Size / 100.0);
+	Walls.Add(Wall);
+}
+
+void ATownLockup::BeginPlay()
+{
+	Super::BeginPlay();
+	// The kit's jail and prison stand in the same place and are solid themselves.
+	if (!FindKitMesh(TEXT("SM_JailCounty")) || !FindKitMesh(TEXT("SM_JailWall"))) { return; }
+	for (UStaticMeshComponent* Wall : Walls)
+	{
+		Wall->SetVisibility(false);
+		Wall->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
 }
 
 ATownTestBlock::ATownTestBlock()
@@ -201,7 +215,7 @@ ATownTestBlock::ATownTestBlock()
 	int32 Number = 0;
 	for (const FSolidBox& Solid : SolidBoxes)
 	{
-		AddBox(*FString::Printf(TEXT("Solid%d"), Number++), FVector(Solid.X, Solid.Y, Solid.Z), FVector(Solid.SizeX, Solid.SizeY, Solid.SizeZ));
+		AddBox(*FString::Printf(TEXT("Solid%d"), Number++), FVector(Solid.X, Solid.Y, Solid.Z), FVector(Solid.SizeX, Solid.SizeY, Solid.SizeZ), Solid.bSeeThrough);
 	}
 	// Store, facing the street. The windows can be seen through, so people outside can be witnesses.
 	for (const float Side : {-1.f, 1.f})
@@ -287,13 +301,16 @@ void ATownTestBlock::BeginPlay()
 		Art->SetStaticMesh(Mesh);
 		// Downtown has its own collision boxes. Lawns, houses and the wider town use their real shape.
 		const bool bSolid = Name.StartsWith(TEXT("SM_Ground")) || Name.StartsWith(TEXT("SM_Blocks")) || Name.StartsWith(TEXT("SM_House"))
-			|| Name.StartsWith(TEXT("SM_Car")) || Name.StartsWith(TEXT("SM_PowerPole")) || Name == TEXT("SM_UtilityPole") || Name == TEXT("SM_WaterTower") || Name == TEXT("SM_PoolRound") || Name == TEXT("SM_FarmStore");
+			|| Name.StartsWith(TEXT("SM_Car")) || Name.StartsWith(TEXT("SM_PowerPole")) || Name == TEXT("SM_UtilityPole") || Name == TEXT("SM_WaterTower") || Name == TEXT("SM_PoolRound") || Name == TEXT("SM_FarmStore")
+			|| Name.StartsWith(TEXT("SM_Jail")) || (Name.StartsWith(TEXT("SM_Shop")) && Name != TEXT("SM_ShopTube") && Name != TEXT("SM_ShopPendant"));
 		Art->SetCollisionEnabled(bSolid ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 		// Small things vanish first, trees last.
 		const bool bPlant = Name.StartsWith(TEXT("SM_Tree")) || Name.EndsWith(TEXT("Pine"));
 		const bool bSmall = Name == TEXT("SM_Shrub") || Name == TEXT("SM_Mailbox") || Name == TEXT("SM_TrashCart") || Name == TEXT("SM_Hydrant");
 		if (bPlant) { Art->SetCullDistances(150000, 220000); }
 		if (bSmall) { Art->SetCullDistances(9000, 14000); }
+		if (Name.StartsWith(TEXT("SM_ShopRoom"))) { Art->SetCullDistances(16000, 20000); }
+		else if (Name.StartsWith(TEXT("SM_Shop"))) { Art->SetCullDistances(5000, 7000); } // only seen through a shop window from further away
 		if (Name.StartsWith(TEXT("SM_Wires"))) { Art->SetCastShadow(false); }
 		Art->SetupAttachment(RootComponent);
 		Art->RegisterComponent();

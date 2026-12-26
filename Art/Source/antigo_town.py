@@ -22,6 +22,8 @@ from shapely.strtree import STRtree
 import antigo
 import antigo_civic
 import antigo_homes
+import antigo_jail
+import antigo_jobs
 import antigo_parks
 import antigo_stores
 import antigo_streets
@@ -698,6 +700,8 @@ def countryside(limits, KIT, MATS, put):
             x, y = start + i * k, start + j * k
             if x + k > x0 - 20 and x < x1 + 20 and y + k > y0 - 20 and y < y1 + 20:
                 wood[j, i] = False
+            if any(math.dist((x + k / 2, y + k / 2), q) < antigo_jail.CLEARING for q in (antigo_jail.JAIL, antigo_jail.PRISON)):
+                wood[j, i] = False
     own = np.random.default_rng(8)
     high = 10 + 5 * own.random((n + 1, n + 1))
     bend = own.uniform(-13, 13, (n + 1, n + 1, 2))  # so that the edges of the woods aren't straight
@@ -755,11 +759,12 @@ def town(Part, KIT, MATS, put):
         paved.setdefault({"lot": "Lot", "blacktop": "Blacktop", "concrete": "Concrete", "gravel": "Gravel"}[kind], []).append(Polygon(outer, holes).buffer(0))
     busy = unary_union([b.shape.buffer(30) for b in real if b.shape.area > 180 and b.trade != "works" and (b.trade or b.kind not in ("", "res", "bare", "farm", "ind", "works", "power"))] + [g.buffer(45) for g, _ in built])
     stalls = parking([g for k in ("Lot", "Blacktop", "Concrete") for q in paved[k] for g in getattr(q, "geoms", [q]) if g.area > 900 and g.intersects(busy)], prints, pave)
+    stalls = [q for q in stalls if not any(g.contains(Point(q[0], q[1])) for g in antigo_jobs.YARDS)]
     place_homes(real, roads, [g for v in paved.values() for g in v] + [l.buffer(w / 2) for l, w, _ in roads], KIT, MATS, put, limits)
     sx, sy = M["marks"]["courthouse"]  # the walk up to the courthouse steps
     DRIVES["Concrete"] += [strip((sx + 14, sy), (sx + 75, sy), 2.2), strip((sx + 40, sy), (sx + 75, sy + 34), 1.8), strip((sx + 40, sy), (sx + 75, sy - 34), 1.8)]
     DRIVES["Lot"] += [box(x - 15, y - 12, x + 15, y + 12) for x, y in M["gas"]]
-    for k, g in antigo_civic.walks() + antigo_works.walks() + antigo_parks.walks():
+    for k, g in antigo_civic.walks() + antigo_works.walks() + antigo_parks.walks() + antigo_jobs.walks():
         DRIVES[k].append(g)
     drives = {k: simple(unary_union(v).difference(pave).difference(CORE)) for k, v in DRIVES.items()}  # laid by hand or by rule
     grounds = unary_union([g.buffer(3) for g, _ in built])  # the hand-built places paint their own
@@ -983,7 +988,7 @@ class Building:
 def real_buildings(prints, M, land):
     """Splits the town into the outlines that are hand-built elsewhere, and every other measured building."""
     marks = [Point(M["marks"][k]) for k in ("courthouse", "museum", "farm_store")]
-    built = [(g, k) for g, k in prints if antigo_works.claims(g) or antigo_stores.claims(g) or antigo_parks.claims(g) or antigo_civic.replaces(g) or any(p.distance(g) < 14 for p in marks)]
+    built = [(g, k) for g, k in prints if antigo_works.claims(g) or antigo_stores.claims(g) or antigo_parks.claims(g) or antigo_jobs.claims(g) or antigo_civic.replaces(g) or any(p.distance(g) < 14 for p in marks)]
     hand = [g for g, _ in built] + [box(EDGE_W, -48, EDGE_E, 58)]
     hands, olds, gas = STRtree(hand), STRtree([g for g, _ in prints]), [Point(q) for q in M["gas"]]
     zones = {k: prep(land[k]) for k in ("shop", "works", "farm") if k in land}
@@ -992,7 +997,7 @@ def real_buildings(prints, M, land):
     out, taken = [], set()
     for record in SURVEY["buildings"]:
         g = Polygon(record[0]).buffer(0)
-        if g.geom_type != "Polygon" or g.area < 6 or any(hand[i].intersection(g).area > 0.2 * min(g.area, hand[i].area) for i in hands.query(g)) or antigo_civic.replaces(g):
+        if g.geom_type != "Polygon" or g.area < 6 or any(hand[i].intersection(g).area > 0.2 * min(g.area, hand[i].area) for i in hands.query(g)) or antigo_civic.replaces(g) or antigo_jobs.claims(g):
             continue
         roof = [q for q in record[2] if q[5] > 3.4]
         canopy = next((i for i, p in enumerate(gas) if i not in taken and g.buffer(3).contains(p) and g.area < 420), None)

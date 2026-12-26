@@ -265,6 +265,22 @@ void StartTownShots(ATownHud* Hud)
 			Steps.Add([Shoot, Place, Time](ATownHud&, ATownPlayer&) { Shoot(*FString::Printf(TEXT("%d_%s"), 30 + Place, Time.Key)); });
 		}
 	}
+	// Inside a few shops, the jail and the prison.
+	struct FRoomView { const TCHAR* Name; FVector From; double Yaw; };
+	static const FRoomView Rooms[] = {{TEXT("40_diner"), FVector(6514.0, -1960.0, 120.0), -70.0}, {TEXT("41_bank"), FVector(3027.0, -1990.0, 120.0), -60.0}, {TEXT("42_jewelry"), FVector(-10301.0, 1040.0, 120.0), 90.0},
+		{TEXT("43_cinema"), FVector(-11450.0, 2060.0, 120.0), 90.0}, {TEXT("44_jail"), FVector(330200.0, 299250.0, 110.0), 110.0}, {TEXT("45_prison_yard"), FVector(329100.0, 327900.0, 110.0), 70.0}, {TEXT("46_prison_cells"), FVector(328100.0, 330800.0, 110.0), 30.0}};
+	Steps.Add([](ATownHud&, ATownPlayer&) { if (IConsoleVariable* Sky = IConsoleManager::Get().FindConsoleVariable(TEXT("town.Hour"))) { Sky->Set(13.f); } });
+	for (const FRoomView& Room : Rooms)
+	{
+		Steps.Add([Room](ATownHud&, ATownPlayer& Me)
+		{
+			const FRotator Facing(0.0, Room.Yaw, 0.0);
+			Me.TeleportTo(Room.From, Facing, false, true);
+			if (Me.GetController()) { Me.GetController()->SetControlRotation(Facing); }
+		});
+		for (int32 Wait = 0; Wait < 3; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
+		Steps.Add([Shoot, Room](ATownHud&, ATownPlayer&) { Shoot(Room.Name); });
+	}
 
 	// With -TownMonkey, somebody who picks anything they can, all over town, at twenty times the speed. It finds crashes, not fun.
 	const int32 Rounds = FParse::Param(FCommandLine::Get(), TEXT("TownMonkey")) ? 120 : 0;
