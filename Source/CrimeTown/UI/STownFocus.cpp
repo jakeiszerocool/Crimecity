@@ -116,14 +116,27 @@ TSharedRef<SWidget> STownFocus::PersonSide()
 			[
 				SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(Options().About); }).Font(Font(EFace::Regular, 14)).ColorAndOpacity(FSlateColor(Dim())).AutoWrapText(true)
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 18.f)
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 8.f)
 			[
 				SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(Mood); }).Font(Font(EFace::Regular, 14)).ColorAndOpacity(FSlateColor(Yellow())).AutoWrapText(true)
 			]
+			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Looks, Dim(), 8.f) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Traits, White(), 4.f) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Dream, Bright(), 4.f) ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f) [ Fact(&FTownOptions::Wants, Yellow(), 0.f) ]
 			+ SVerticalBox::Slot().AutoHeight() [ Feeling(TEXT("Trust"), &FTownOptions::Trust, Bright(), true) ]
 			+ SVerticalBox::Slot().AutoHeight() [ Feeling(TEXT("Respect"), &FTownOptions::Respect, Bright(), true) ]
 			+ SVerticalBox::Slot().AutoHeight() [ Feeling(TEXT("Fear"), &FTownOptions::Fear, Red(), false) ]
 			+ SVerticalBox::Slot().AutoHeight() [ Feeling(TEXT("Love"), &FTownOptions::Love, Rose(), false) ]
+		];
+}
+
+TSharedRef<SWidget> STownFocus::Fact(FString FTownOptions::* Value, const FLinearColor& Color, float Below)
+{
+	return SNew(SBox).Padding(FMargin(0.f, 0.f, 0.f, Below))
+		.Visibility_Lambda([this, Value]() { return (Options().*Value).IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+		[
+			SNew(STextBlock).Text_Lambda([this, Value]() { return FText::FromString(Options().*Value); }).Font(Font(EFace::Regular, 13)).ColorAndOpacity(FSlateColor(Color)).AutoWrapText(true)
 		];
 }
 

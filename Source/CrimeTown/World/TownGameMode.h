@@ -27,27 +27,37 @@ public:
 	bool IsCrackdown() const;
 	int32 GetGrudgeAgainst(int32 NpcId) const;
 	void SyncPeople();   // people come and go as the town moves them between maps, homes and cells
+	void SyncBodies();   // only the people: a body for everybody who is out and close to a player
+	UFUNCTION(Exec) void SpawnPeople(int32 Count = 8); // for the console: strangers around you, made up on the spot
 	void SetClockSpeed(); // hours fly by while everyone is asleep or doing time
 	static FTransform PlayerSpawn();
 
 	UPROPERTY(EditDefaultsOnly, Category = "Town") float SecondsPerHour = 45.f;
 	UPROPERTY(EditDefaultsOnly, Category = "Town") float SecondsPerSkippedHour = 1.5f;
+	UPROPERTY(EditDefaultsOnly, Category = "Town") int32 HousesAround = 40;  // how many houses around each player have people in them
+	UPROPERTY(EditDefaultsOnly, Category = "Town") int32 MostStrangers = 140; // people nobody has met, all over town
 
 private:
 	void PassHour();
 	void SyncDrops(); // today's lost wallets
 	void SyncInteriors(); // rooms exist only while a player is in them
-	FVector SpotFor(const Town::Npc& Person, int32 Number) const;
+	void FillStreets(); // makes up the people around each player, a few houses at a time
+	bool IsDowntown(const Town::Npc& Person) const; // out on an errand on 5th Avenue
+	bool IsNearPlayer(const FVector& Spot, double Reach) const;
+	FVector SpotFor(const Town::Npc& Person, int32 Number, bool bDowntown) const;
 
 	UPROPERTY() TMap<int32, TObjectPtr<ATownNpc>> Bodies;
 	UPROPERTY() TMap<int32, TObjectPtr<ATownInterior>> Interiors;
 	UPROPERTY() TObjectPtr<ATownLand> Land;
 	UPROPERTY() TObjectPtr<ATownLots> Sites;
 	TMap<int32, uint8> BodyPlaces; // which place each body was put in
+	TMap<int32, FVector> Eyes;     // where each player was last seen outdoors
+	TMap<int32, FVector> Placed;   // people from SpawnPeople, who have no house to stand in front of
 	UPROPERTY() TArray<TObjectPtr<ATownDrop>> Drops;
 	int32 DropDay = -1;
 	TMap<int32, int32> Grudges;
 	float ClockSpeed = 0.f;
 	int32 CrackdownUntil = 0;
 	FTimerHandle Clock;
+	FTimerHandle Spawner;
 };

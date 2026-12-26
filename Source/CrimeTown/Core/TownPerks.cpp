@@ -16,6 +16,11 @@ std::string Capital(std::string Text)
 	if (!Text.empty() && Text[0] >= 'a' && Text[0] <= 'z') { Text[0] = static_cast<char>(Text[0] - 'a' + 'A'); }
 	return Text;
 }
+std::string Small(std::string Text)
+{
+	if (!Text.empty() && Text[0] >= 'A' && Text[0] <= 'Z') { Text[0] = static_cast<char>(Text[0] - 'A' + 'a'); }
+	return Text;
+}
 void Join(std::string& List, const std::string& Next) { List += (List.empty() ? "" : "\n") + Next; }
 }
 
@@ -107,7 +112,7 @@ ChoiceGroup GroupOf(Act What)
 	case Act::ChooseBody: case Act::AddPoint: case Act::StartOver: case Act::FinishSetup: return ChoiceGroup::Setup;
 	case Act::Business: case Act::GetToKnow: case Act::Pressure: case Act::Recruit: case Act::Flirt: case Act::AskOut: case Act::GoOnDate: case Act::SpendNight:
 	case Act::TryForBaby: case Act::Propose: case Act::BreakUp: case Act::BuySome: case Act::BuyBulk: case Act::OfferGoods: case Act::Kidnap: case Act::WakeThem: case Act::AskGuard:
-	case Act::PickPocket: case Act::SellThings: case Act::DemandMoney: case Act::CollectMoney: case Act::FollowTarget: case Act::StrikeTarget: case Act::HelpHurt:
+	case Act::PickPocket: case Act::SellThings: case Act::DemandMoney: case Act::CollectMoney: case Act::FollowTarget: case Act::StrikeTarget: case Act::HelpHurt: case Act::GrantWish:
 		return ChoiceGroup::Person;
 	case Act::DropWant: return ChoiceGroup::Wants;
 	case Act::Bandage: case Act::CleanWound: case Act::StitchWound: case Act::TakeOutBullet: case Act::SplintBone: case Act::TakePills: return ChoiceGroup::Body;
@@ -161,9 +166,20 @@ PersonCard Sim::CardOf(PersonId PlayerId, PersonId NpcId) const
 	const Npc* Person = FindNpc(NpcId);
 	const Player* Human = FindPlayer(PlayerId);
 	if (!Person || !Human) { return Out; }
+	Out.Looks = LooksText(*Person);
+	if (Person->Alive && HasMet(PlayerId, NpcId))
+	{
+		const std::vector<Quirk> Noticed = NoticedIn(PlayerId, NpcId);
+		for (const Quirk Next : Noticed) { Out.Traits += (Out.Traits.empty() ? "" : ", ") + std::string(Out.Traits.empty() ? FactsOf(Next).Name : Small(FactsOf(Next).Name)); }
+		if (!Noticed.empty() && Noticed.size() < Person->Quirks.size()) { Out.Traits += ". There's more to them"; }
+		const std::string Wanted = WishText(*Person);
+		if (!Wanted.empty()) { Out.Wants = "Wants " + Wanted; }
+		if (!Person->Goal.empty() && Noticed.size() >= 2) { Out.Dream = "Hopes to " + Person->Goal + (Person->GoalProgress >= 0.75f ? ", and is nearly there" : Person->GoalProgress >= 0.4f ? ", and is about halfway" : ""); }
+	}
 	static const char* const Roles[] = {"Townsperson", "Store clerk", "Police officer", "Gangster", "Inmate", "Guard"};
 	Out.Name = Person->Name;
-	Out.About = Roles[static_cast<int>(Person->Job)];
+	Out.About = Person->Job == Role::Civilian && Person->Trade >= 0 && HasMet(PlayerId, NpcId) ? TradeText(*Person) : Roles[static_cast<int>(Person->Job)];
+	if (Person->Where == Place::Away) { Out.About += ", moved away"; }
 	if (Person->HeldBy == PlayerId) { Out.About += ", held by you"; }
 	else if (IsOut(NpcId)) { Out.About += ", out cold"; }
 	else if (IsSleeping(NpcId)) { Out.About += ", asleep"; }

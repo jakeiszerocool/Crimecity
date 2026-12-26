@@ -76,6 +76,10 @@ struct FTownOptions
 	UPROPERTY() FString Place;
 	UPROPERTY() FString Name;  // the person in focus
 	UPROPERTY() FString About;
+	UPROPERTY() FString Looks;
+	UPROPERTY() FString Traits; // the ones you have noticed
+	UPROPERTY() FString Wants;  // empty when they don't want anything, or you don't know them
+	UPROPERTY() FString Dream;
 	UPROPERTY() int32 PersonId = -1;
 	UPROPERTY() int32 Trust = 0;
 	UPROPERTY() int32 Fear = 0;

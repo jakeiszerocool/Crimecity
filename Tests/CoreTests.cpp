@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <functional>
+#include <map>
 #include <set>
 
 using namespace Town;
@@ -81,6 +82,8 @@ static TalkResult Ask(Sim& World, PersonId Who, PersonId Me, const std::string& 
 	return HearLine(World, Who, Me, State, Line);
 }
 static bool Has(const std::string& Text, const std::string& Part) { return Text.find(Part) != std::string::npos; }
+// Walks up, says hello and has a chat.
+static void Chat(Sim& World, PersonId Who, PersonId Me) { TalkState State; OpenTalk(World, Who, Me, State); World.HadTalk(Me, Who); }
 
 int main()
 {
@@ -320,8 +323,10 @@ int main()
 		const std::string Secret = T.World.FindNpc(T.Walt)->Secret, Past = T.World.FindNpc(T.Walt)->Backstory;
 		CHECK(T.World.GetToKnow(T.Jake, T.Walt).find(Past) == std::string::npos);
 		T.World.FindNpc(T.Walt)->Opinions[T.Jake].Trust = 20.f;
+		CHECK(T.World.GetToKnow(T.Jake, T.Walt).find(Past) == std::string::npos); // enough for most people, but Walt keeps things to himself
+		T.World.FindNpc(T.Walt)->Opinions[T.Jake].Trust = 28.f;
 		CHECK(T.World.GetToKnow(T.Jake, T.Walt).find(Past) != std::string::npos);
-		T.World.FindNpc(T.Walt)->Opinions[T.Jake].Trust = 45.f;
+		T.World.FindNpc(T.Walt)->Opinions[T.Jake].Trust = 70.f;
 		CHECK(BuildNpcPrompt(T.World, T.Walt, T.Jake).find(Secret) == std::string::npos);
 		CHECK(T.World.GetToKnow(T.Jake, T.Walt).find(Secret) != std::string::npos);
 		CHECK(BuildNpcPrompt(T.World, T.Walt, T.Jake).find(Secret) != std::string::npos);
@@ -331,7 +336,7 @@ int main()
 		// Blackmail pays once and costs the friendship.
 		T.World.Pressure(T.Jake, T.Walt);
 		CHECK(T.World.FindPlayer(T.Jake)->Carried == T.World.FindNpc(T.Walt)->SecretWorth);
-		CHECK(T.World.OpinionOf(T.Walt, T.Jake).Trust < 25.f);
+		CHECK(T.World.OpinionOf(T.Walt, T.Jake).Trust < 50.f);
 		T.World.Pressure(T.Jake, T.Walt);
 		CHECK(T.World.FindPlayer(T.Jake)->Carried == T.World.FindNpc(T.Walt)->SecretWorth);
 	}
@@ -1903,6 +1908,9 @@ int main()
 					if (Officer.Job == Role::Cop && !World.InCustody(Me) && World.ReactTo(Officer.Id, Me) == Reaction::Arrest && !Next(30)) { World.Arrest(Me); break; }
 				}
 				World.LearnPerk(Me, static_cast<Perk>(Next(static_cast<unsigned>(Perk::Count))));
+				std::vector<int> Street; // a slow walk across town, with strangers coming and going
+				for (int Door = 0; Door < 20; ++Door) { Street.push_back(World.Hour() / 100 * 7 + Door); }
+				if (Seed <= 3) { World.FillStreets(Street, 40); }
 				World.AdvanceHour();
 				WorldEvent Event;
 				World.Direct(Event);
@@ -2008,6 +2016,265 @@ int main()
 		CHECK(T.World.PlaceName(T.Jake, Here) == "The library, a parked car");
 		Here.Stash = -1;
 		CHECK(Reads(T.World, T.Jake).find("Home: Living with your parents") != std::string::npos);
+	}
+	{ // The pool. Every trait does something, and the lists only name things that exist.
+		std::set<std::string> Names;
+		for (int Index = 0; Index < static_cast<int>(Quirk::Count); ++Index)
+		{
+			const QuirkFacts& Facts = FactsOf(static_cast<Quirk>(Index));
+			const bool bPushes = Facts.Push.Bravery != 0.f || Facts.Push.Temper != 0.f || Facts.Push.Loyalty != 0.f || Facts.Push.Honesty != 0.f;
+			CHECK((bPushes || !Facts.Bends.empty()) && Facts.Common > 0 && Names.insert(Facts.Name).second);
+			CHECK(!std::string(Facts.Text).empty() && !std::string(Facts.Hello).empty() && !std::string(Facts.Feeling).empty());
+			for (const auto& Bend : Facts.Bends) { CHECK(Bend.second != 1.f); }
+		}
+		CHECK(Names.size() >= 40 && Interests().size() >= 60 && Trades().size() >= 35 && Aims().size() >= 25);
+		CHECK(Clash(Quirk::Hothead, Quirk::Easygoing) && Clash(Quirk::Fearless, Quirk::Timid) && !Clash(Quirk::Hothead, Quirk::BigEater));
+		for (const InterestFacts& Next : Interests()) { CHECK(!Next.Wants || ThingCalled(Next.Wants) >= 0); }
+		for (const TradeFacts& Next : Trades()) { CHECK(Next.Youngest >= 21 && Next.Youngest < Next.Oldest && Next.Poorest >= 1 && Next.Poorest <= Next.Richest && Next.Richest <= 5); }
+	}
+	{ // Rolling people: the same dice give the same person, and nobody comes out impossible.
+		std::set<std::string> Looks, Kinds;
+		int Women = 0, Tall = 0;
+		for (int Index = 0; Index < 3000; ++Index)
+		{
+			Mold From;
+			From.Seed = static_cast<unsigned>(Index) * 2654435761u + 11u;
+			From.Wealth = 1 + Index % 5;
+			From.bCouple = Index % 3 == 0;
+			From.Job = Index % 40 == 7 ? Role::Cop : Index % 40 == 8 ? Role::Gangster : Role::Civilian;
+			const Npc One = RollPerson(From), Two = RollPerson(From);
+			CHECK(One.Name == Two.Name && One.Quirks == Two.Quirks && One.Interests == Two.Interests && One.Aim == Two.Aim && One.Trade == Two.Trade && LooksText(One) == LooksText(Two));
+			CHECK(One.Age >= 21 && One.Quirks.size() >= 2 && One.Quirks.size() <= 4 && One.Interests.size() >= 2 && One.Interests.size() <= 3);
+			for (size_t A = 0; A < One.Quirks.size(); ++A) { for (size_t B = A + 1; B < One.Quirks.size(); ++B) { CHECK(!Clash(static_cast<Quirk>(One.Quirks[A]), static_cast<Quirk>(One.Quirks[B]))); } }
+			CHECK(!One.Name.empty() && !One.Likes.empty() && !One.Dislikes.empty() && !One.Goal.empty() && !One.Backstory.empty() && !One.Secret.empty() && !One.Voice.empty());
+			CHECK(One.Looks.Height >= 145 && One.Looks.Height <= 210 && One.Looks.Muscle >= 0 && One.Looks.Muscle <= 100 && One.Looks.Fat >= 0 && One.Looks.Fat <= 100);
+			for (float Part : {One.Personality.Bravery, One.Personality.Temper, One.Personality.Loyalty, One.Personality.Honesty}) { CHECK(Part >= 0.f && Part <= 1.f); }
+			if (One.Job == Role::Civilian)
+			{
+				const TradeFacts& Works = Trades()[static_cast<size_t>(One.Trade)];
+				CHECK(One.Age >= Works.Youngest && One.Age <= Works.Oldest && From.Wealth >= Works.Poorest && From.Wealth <= Works.Richest && Works.Common > 0);
+			}
+			else { CHECK(One.Trade == -1); }
+			if (One.Aim >= 0)
+			{
+				const AimFacts& Hopes = Aims()[static_cast<size_t>(One.Aim)];
+				CHECK(One.Goal == Hopes.Text && One.GoalProgress < 1.f && One.Age >= Hopes.Youngest && One.Age <= Hopes.Oldest);
+				CHECK(!(Hopes.For == GoalFor::Singles && From.bCouple) && !(Hopes.For == GoalFor::Couples && !From.bCouple) && !(Hopes.For == GoalFor::Users && One.Uses < 0));
+			}
+			Women += One.Woman; Tall += One.Looks.Height >= 185;
+			Looks.insert(LooksText(One)); Kinds.insert(std::to_string(One.Quirks[0]) + "," + std::to_string(One.Quirks[1]) + "," + std::to_string(One.Interests[0]) + "," + std::to_string(One.Interests[1]));
+		}
+		Npc Quick, Slow;
+		Quick.Age = 25; Quick.Looks.Muscle = 70; Quick.Looks.Fat = 15; Slow.Age = 80; Slow.Looks.Muscle = 20; Slow.Looks.Fat = 80;
+		CHECK(PaceOf(Quick) > 1.05f && PaceOf(Slow) < 0.8f && PaceOf(Npc()) > 0.98f && PaceOf(Npc()) < 1.08f);
+		CHECK(Women > 1300 && Women < 1700 && Tall > 50 && Tall < 900);
+		CHECK(Looks.size() > 1500 && Kinds.size() > 2900); // hardly ever the same person twice
+	}
+	{ // A quirk shows in what they do. Take two people who differ in only one thing.
+		const auto With = [](Quirk What, const std::function<float(Setup&, PersonId)>& Measure)
+		{
+			Setup T;
+			T.World.FindNpc(T.Priya)->Quirks = {static_cast<int>(What)};
+			return Measure(T, T.Priya);
+		};
+		const auto Trusts = [](Setup& T, PersonId Who) { for (int Day = 0; Day < 3; ++Day) { T.World.HadTalk(T.Jake, Who); T.Wait(24); } return T.World.OpinionOf(Who, T.Jake).Trust; };
+		CHECK(With(Quirk::Outgoing, Trusts) > With(Quirk::Shy, Trusts) + 0.5f);
+		const auto Hurts = [](Setup& T, PersonId Who) { ApplyTone(T.World, Who, T.Jake, "insult", {}); return T.World.OpinionOf(Who, T.Jake).Trust; };
+		CHECK(With(Quirk::Hothead, Hurts) < With(Quirk::Easygoing, Hurts));
+		const auto Fears = [](Setup& T, PersonId Who) { ApplyTone(T.World, Who, T.Jake, "threat", {}); return T.World.OpinionOf(Who, T.Jake).Fear; };
+		CHECK(With(Quirk::Timid, Fears) > With(Quirk::Fearless, Fears));
+		const auto Spreads = [](Setup& T, PersonId Who)
+		{
+			T.World.Commit(Deed::Robbery, T.Jake, T.Marcus, Place::City, {Who});
+			T.Wait(48);
+			int Heard = 0;
+			for (const Npc& Person : T.World.Npcs()) { for (const Memory& Known : Person.Memories) { Heard += Known.ToldBy == Who; } }
+			return static_cast<float>(Heard);
+		};
+		CHECK(With(Quirk::TightLipped, Spreads) == 0.f);
+	}
+	{ // What they say follows from who they are.
+		Setup T;
+		const PersonId Who = T.World.MeetHousehold(40)[0];
+		Npc& Person = *T.World.FindNpc(Who);
+		Person.Quirks = {static_cast<int>(Quirk::Gloomy)};
+		TalkState State;
+		CHECK(OpenTalk(T.World, Who, T.Jake, State) == FactsOf(Quirk::Gloomy).Hello);
+		CHECK(Has(HearLine(T.World, Who, T.Jake, State, "How are you?").Say, FactsOf(Quirk::Gloomy).Feeling));
+		CHECK(Has(Ask(T.World, Who, T.Jake, "What do you do for a living?").Say, Trades()[static_cast<size_t>(Person.Trade)].Line));
+		CHECK(Has(Ask(T.World, Who, T.Jake, "What do you want out of life?").Say, Person.Goal));
+		bool bLikes = false;
+		const std::string Fun = Ask(T.World, Who, T.Jake, "What do you do for fun?").Say;
+		for (int Love : Person.Interests) { bLikes |= Has(Fun, Interests()[static_cast<size_t>(Love)].Line); }
+		CHECK(bLikes);
+		T.World.Commit(Deed::Robbery, T.Sal, T.Marcus, Place::City, {Who});
+		CHECK(Has(Ask(T.World, Who, T.Jake, "Heard any news?").Say, "Marcus"));
+		Person.Quirks = {static_cast<int>(Quirk::TightLipped)};
+		CHECK(!Has(Ask(T.World, Who, T.Jake, "Heard any news?").Say, "Marcus"));
+		Person.Wants = Wish();
+		CHECK(Has(Ask(T.World, Who, T.Jake, "Can I help you with anything?").Say, "ask") || Has(Ask(T.World, Who, T.Jake, "Can I help you with anything?").Say, "Ask me tomorrow"));
+		Person.Wants.Kind = static_cast<int>(WishKind::Thing); Person.Wants.What = ThingCalled("a fishing rod"); Person.Wants.Pay = 55; Person.Wants.Until = T.World.Hour() + 40;
+		CHECK(Has(Ask(T.World, Who, T.Jake, "Do you need anything?").Say, "a fishing rod") && Has(Ask(T.World, Who, T.Jake, "Do you need anything?").Say, "55"));
+		const std::string Prompt = BuildNpcPrompt(T.World, Who, T.Jake);
+		CHECK(Has(Prompt, FactsOf(Quirk::TightLipped).Text) && Has(Prompt, "a fishing rod") && Has(Prompt, Interests()[static_cast<size_t>(Person.Interests[0])].Name));
+	}
+	{ // What the card shows grows with how well you know them.
+		Setup T;
+		const PersonId Who = T.World.MeetHousehold(40)[0];
+		Npc& Person = *T.World.FindNpc(Who);
+		Person.Quirks = {static_cast<int>(Quirk::Hothead), static_cast<int>(Quirk::HardWorker), static_cast<int>(Quirk::Romantic)};
+		CHECK(T.World.CardOf(T.Jake, Who).Traits.empty() && !T.World.CardOf(T.Jake, Who).Looks.empty()); // you can see how they're built, not what they're like
+		Chat(T.World, Who, T.Jake);
+		CHECK(T.World.NoticedIn(T.Jake, Who).size() == 1);
+		Person.Opinions[T.Jake].Trust = 10.f;
+		CHECK(T.World.NoticedIn(T.Jake, Who).size() == 2);
+		Person.Opinions[T.Jake].Trust = 50.f;
+		const PersonCard Card = T.World.CardOf(T.Jake, Who);
+		CHECK(Has(Card.Traits, "Hothead") && Has(Card.Traits, "hard worker") && Has(Card.Traits, "romantic") && Has(Card.Dream, Person.Goal));
+	}
+	{ // Doing people a favor.
+		Setup T;
+		T.Begin();
+		Nearby Here;
+		Here.Who = T.World.MeetHousehold(40)[0];
+		const auto Person = [&]() -> Npc& { return *T.World.FindNpc(Here.Who); };
+		const auto Wants = [&](WishKind Kind, int What, int Pay) { Person().Wants.Kind = static_cast<int>(Kind); Person().Wants.What = What; Person().Wants.Pay = Pay; Person().Wants.Until = T.World.Hour() + 48; };
+		Person().Quirks = {static_cast<int>(Quirk::Loyal)};
+		Wants(WishKind::Lunch, 0, 0);
+		CHECK(!T.Can(Here, Act::GrantWish)); // you don't know they're hungry until you talk
+		Chat(T.World, Here.Who, T.Jake);
+		CHECK(T.Can(Here, Act::GrantWish));
+		T.Me().Carried = 5;
+		T.Go(Here, Act::GrantWish);
+		CHECK(T.Me().Carried == 5 && Person().Wants.Kind == static_cast<int>(WishKind::Lunch));
+		T.Me().Carried = 100; T.Me().Hunger = 60;
+		const float Before = Person().Opinions[T.Jake].Trust;
+		CHECK(Has(T.Go(Here, Act::GrantWish), "sandwiches") && T.Me().Carried == 88 && T.Me().Hunger < 60 && Person().Opinions[T.Jake].Trust > Before + 4.f);
+		CHECK(!T.Can(Here, Act::GrantWish));
+
+		const int Rod = ThingCalled("a fishing rod");
+		Wants(WishKind::Thing, Rod, 55);
+		CHECK(!T.Can(Here, Act::GrantWish)); // you don't have one
+		T.Me().Bag[Rod].Count = 2; T.Me().Bag[Rod].Value = 100;
+		T.Go(Here, Act::GrantWish);
+		CHECK(T.Me().Carried == 143 && T.Me().Bag[Rod].Count == 1 && T.Me().Bag[Rod].Value == 50 && Person().Wants.Kind == 0);
+
+		Wants(WishKind::Loan, 0, 100);
+		Person().Personality.Honesty = 1.f;
+		T.Go(Here, Act::GrantWish);
+		CHECK(T.Me().Carried == 43 && Person().Owes == 115 && Person().OwesTo == T.Jake);
+		{ Sim Loaded; CHECK(Loaded.Load(T.World.Save()) && Loaded.FindNpc(Here.Who)->Owes == 115 && Loaded.Save() == T.World.Save()); }
+		const int Broke = T.Me().Carried + T.Me().Stashed;
+		for (int Day = 0; Day < 14 && Person().Owes > 0; ++Day) { T.Wait(24); }
+		CHECK(Person().Owes == 0 && Person().OwesTo == Nobody && T.Me().Carried + T.Me().Stashed > Broke);
+
+		for (int Chore = 0; Chore < static_cast<int>(Chores().size()); ++Chore)
+		{
+			Person().Where = Place::City;
+			Wants(WishKind::Help, Chore, 40);
+			const int Had = T.Me().Carried;
+			const std::string Text = T.DoAndPlay(Here, Act::GrantWish);
+			CHECK(!T.World.GameOf(T.Jake) && T.Me().Carried == Had + 40 && Has(Text, "$40") && Person().Wants.Kind == 0);
+		}
+		Wants(WishKind::Help, 0, 40);
+		CHECK(Has(Ask(T.World, Here.Who, T.Jake, "Got any work for me?").Say, Chores()[0].Doing));
+	}
+	{ // Goals come true, and change somebody's life.
+		Setup T;
+		T.Begin();
+		const auto AimAt = [&](PersonId Who, GoalEnd End)
+		{
+			Npc& Person = *T.World.FindNpc(Who);
+			for (int Index = 0; Index < static_cast<int>(Aims().size()); ++Index) { if (Aims()[static_cast<size_t>(Index)].End == End) { Person.Aim = Index; Person.Goal = Aims()[static_cast<size_t>(Index)].Text; } }
+			Person.GoalProgress = 1.f;
+			Chat(T.World, Who, T.Jake); // so it's news
+		};
+		const auto Single = [&](int From) { for (int House = From;; ++House) { const std::vector<PersonId> Family = T.World.MeetHousehold(House); if (Family.size() == 1) { return Family[0]; } } };
+		WorldEvent News;
+
+		const PersonId Bride = Single(200);
+		T.World.FindNpc(Bride)->Quirks = {static_cast<int>(Quirk::Romantic)};
+		AimAt(Bride, GoalEnd::Marries);
+		CHECK(T.World.Direct(News) && Has(News.Text, "got married"));
+		const Npc* Wed = T.World.FindNpc(Bride);
+		int Spouses = 0;
+		for (const auto& Tie : Wed->Ties) { if (Tie.second == "wife" || Tie.second == "husband") { ++Spouses; CHECK(T.World.FindNpc(Tie.first)->House == Wed->House && T.World.FindNpc(Tie.first)->Age >= 21); } }
+		CHECK(Spouses == 1 && Wed->GoalDone && Wed->GoalProgress == 0.f && Wed->Goal != "find somebody to marry");
+
+		const PersonId Recruit = Single(300);
+		AimAt(Recruit, GoalEnd::JoinsPolice);
+		CHECK(T.World.Direct(News) && T.World.FindNpc(Recruit)->Job == Role::Cop && Has(T.World.NameOf(Recruit), "Officer "));
+
+		const PersonId Quits = Single(400);
+		T.World.FindNpc(Quits)->Uses = 0;
+		AimAt(Quits, GoalEnd::GetsClean);
+		CHECK(T.World.Direct(News) && T.World.FindNpc(Quits)->Uses == -1);
+
+		const PersonId Leaves = Single(500);
+		const int House = T.World.FindNpc(Leaves)->House;
+		AimAt(Leaves, GoalEnd::Leaves);
+		T.World.FindNpc(Leaves)->CrewOf = T.Jake;
+		CHECK(T.World.Direct(News) && T.World.FindNpc(Leaves)->Where == Place::City); // not while they work for you
+		T.World.FindNpc(Leaves)->CrewOf = Nobody;
+		AimAt(Leaves, GoalEnd::Leaves);
+		const std::string Mover = T.World.NameOf(Leaves);
+		CHECK(T.World.Direct(News) && T.World.FindNpc(Leaves)->Where == Place::Away && !IsAround(*T.World.FindNpc(Leaves)));
+		CHECK(T.World.IsVacant(House) && T.World.MeetHousehold(House).empty()); // for sale
+		Nearby Here;
+		Here.Who = Leaves;
+		CHECK(!T.Can(Here, Act::Kidnap) && !T.Can(Here, Act::GetToKnow));
+		{ Sim Loaded; CHECK(Loaded.Load(T.World.Save()) && Loaded.IsVacant(House) && Loaded.Save() == T.World.Save()); }
+		T.Wait(9 * 24);
+		CHECK(!T.World.IsVacant(House));
+		const std::vector<PersonId> Next = T.World.MeetHousehold(House);
+		CHECK(!Next.empty() && T.World.NameOf(Next[0]) != Mover); // somebody else lives there now
+	}
+	{ // Filling the streets. The town never holds too many people, and the ones you know are always there.
+		Sim World(3);
+		BuildStarterTown(World);
+		const PersonId Me = World.AddPlayer("Player One");
+		std::vector<int> East, West;
+		for (int Index = 0; Index < 60; ++Index) { East.push_back(100 + Index); West.push_back(2000 + Index); }
+		for (int Turn = 0; Turn < 200; ++Turn) { World.FillStreets(East, 60); }
+		const size_t Full = World.Npcs().size();
+		CHECK(Full > 50 && Full < 85);
+		const PersonId Friend = World.MeetHousehold(100)[0];
+		const std::string FriendName = World.NameOf(Friend);
+		Chat(World, Friend, Me);
+		std::map<int, std::string> Before;
+		std::set<std::string> Names;
+		for (const Npc& Person : World.Npcs()) { CHECK(Names.insert(Person.Name).second); if (Person.House >= 100 && Person.House < 160) { Before[Person.House] += Person.Name + ", " + LooksText(Person) + ". "; } }
+		for (int Turn = 0; Turn < 200; ++Turn) { World.FillStreets(West, 60); }
+		CHECK(World.Npcs().size() < 95);
+		CHECK(World.FindNpc(Friend) && World.NameOf(Friend) == FriendName);
+		for (const Npc& Person : World.Npcs()) { for (const auto& Tie : Person.Ties) { CHECK(World.FindNpc(Tie.first)); } }
+		int There = 0, Stayed = 0;
+		for (const Npc& Person : World.Npcs()) { There += Person.House >= 2000 && Person.House < 2060; Stayed += Person.House >= 100 && Person.House < 160; }
+		CHECK(There >= 40 && Stayed > 0 && Stayed < 20);
+		for (int Turn = 0; Turn < 200; ++Turn) { World.FillStreets(East, 60); }
+		std::map<int, std::string> After;
+		for (const Npc& Person : World.Npcs()) { if (Before.count(Person.House)) { After[Person.House] += Person.Name + ", " + LooksText(Person) + ". "; } }
+		CHECK(After == Before); // they were there all along
+		Sim Loaded;
+		CHECK(Loaded.Load(World.Save()) && Loaded.Save() == World.Save());
+		for (int Hour = 0; Hour < 24 * 20; ++Hour) { World.AdvanceHour(); WorldEvent News; World.Direct(News); World.FillStreets(East, 60); }
+		CHECK(Loaded.Load(World.Save()) && Loaded.Save() == World.Save());
+		for (const Npc& Person : World.Npcs()) { CHECK(Person.Age >= 21); }
+		size_t Biggest = 0; // three months of walking from one end of town to the other, talking to nobody
+		for (int Hour = 0; Hour < 24 * 90; ++Hour)
+		{
+			std::vector<int> Street;
+			for (int Door = 0; Door < 20; ++Door) { Street.push_back(3000 + Hour / 12 * 7 + Door); }
+			for (int Door = 0; Door < 4; ++Door) { World.FillStreets(Street, 60); }
+			World.AdvanceHour();
+			WorldEvent News;
+			World.Direct(News);
+			Biggest = std::max(Biggest, World.Npcs().size());
+		}
+		CHECK(Biggest < 140);
+		std::printf("three months of strangers: never more than %d people in memory\n", static_cast<int>(Biggest));
+		const PersonId Fresh = World.Arrive(Role::Civilian), Officer = World.Arrive(Role::Cop);
+		CHECK(World.FindNpc(Fresh)->House == -1 && World.FindNpc(Fresh)->Trade >= 0 && World.NameOf(Fresh) != World.NameOf(World.Arrive(Role::Civilian)) && World.FindNpc(Officer)->Job == Role::Cop);
 	}
 	{ // Saving and loading brings back the exact same town, and the same future.
 		Setup T;

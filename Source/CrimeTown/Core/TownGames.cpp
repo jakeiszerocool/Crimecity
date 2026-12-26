@@ -65,6 +65,7 @@ GameStyle StyleOf(Task What)
 
 bool IsCrimeTask(Task What) { return FactsOf(What).Sort == TaskSort::Crime; }
 bool IsAboutPerson(Task What) { return What == Task::LiftWallet || What == Task::ShakeDown || What == Task::FollowThem || What == Task::Strike || What == Task::FirstAid; }
+bool IsAboutPerson(const MiniGame& Game) { return IsAboutPerson(Game.What) || Game.Subject >= FavorSubject; }
 
 // Where the moving bar stands, 0..1. A pour only rises. Everything else wanders back and forth.
 float MeterAt(const MiniGame& Game, float Seconds)
@@ -146,6 +147,9 @@ void Sim::BeginGame(Player& Who, Task What, const Nearby& Here, int Subject, int
 	case Task::StitchUp: case Task::SetBone: case Task::DigOut: case Task::FirstAid: Fresh.Skill = MedicSkill(Who); break;
 	default: Fresh.Skill = Level(Skill::Work); break;
 	}
+	// Some people have eyes in the back of their head. Others wouldn't notice a parade.
+	const Npc* Mark = What == Task::LiftWallet || What == Task::FollowThem ? FindNpc(Here.Who) : nullptr;
+	if (Mark) { Fresh.Skill = std::max(0, Fresh.Skill - static_cast<int>(4.f * (LeanOf(*Mark, Bent::Notices) - 1.f))); }
 	// It's hard to keep your hands steady when you're sick or overwhelmed.
 	// Pain, a broken hand and a knock on the head don't help either.
 	const int Hurts = PainOf(Who.Flesh, Clock) / 25 + static_cast<int>(5.f * (1.f - Handiness(Who.Flesh))) + static_cast<int>(6.f * (1.f - Clearness(Who.Flesh)));
@@ -217,7 +221,7 @@ std::string Sim::EndGame(Player& Who, const Nearby& Here, bool bWon, float Quali
 	Who.Game.Won = bWon;
 	const MiniGame Done = Who.Game; // a copy: what follows can start the next one
 	// Somebody pushed you away, or you were moved, before you were done. Only your own wounds go where you go.
-	const bool bCrime = IsCrimeTask(Done.What), bPerson = IsAboutPerson(Done.What);
+	const bool bCrime = IsCrimeTask(Done.What), bPerson = IsAboutPerson(Done);
 	const bool bOwnWound = Done.What == Task::StitchUp || Done.What == Task::SetBone || Done.What == Task::DigOut;
 	const Npc* Mark = bPerson && Done.Who == Here.Who ? FindNpc(Here.Who) : nullptr;
 	const bool bSamePlace = bCrime ? Done.House == Here.House && Done.Stash == Here.Stash && Done.Item == Here.Item
@@ -251,6 +255,7 @@ std::string Sim::EndGame(Player& Who, const Nearby& Here, bool bWon, float Quali
 	default: break;
 	}
 	// The same task can be paid work, your own farm, your own house or a tree in the woods. Subject says which.
+	if (Done.Subject >= FavorSubject) { return Hurting(Favored(Who, Done.Who, Done.Subject - FavorSubject, Quality)); }
 	if (Done.Subject >= FarmSubject && Done.Subject < FarmSubject + 100) { return Hurting(FarmWorked(Who, Done.Subject - FarmSubject, Quality)); }
 	if (Done.Subject >= HouseSubject) { return Hurting(Repaired(Who, Done.House, Done.Subject - HouseSubject, Quality)); }
 	if (Done.Subject == TreeSubject) { return Hurting(Felled(Who, Here, Done.Tree, Quality)); }

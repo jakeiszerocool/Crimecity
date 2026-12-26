@@ -154,10 +154,12 @@ FVector HouseFront(int32 House)
 
 TArray<int32> ClosestHouses(const FVector& To, int32 Count)
 {
-	TArray<FHousePlace> Sorted = AllHouses();
-	Sorted.Sort([&To](const FHousePlace& A, const FHousePlace& B) { return HouseDistance(A, To) < HouseDistance(B, To); });
+	TArray<TPair<double, int32>> Sorted;
+	Sorted.Reserve(AllHouses().Num());
+	for (const FHousePlace& House : AllHouses()) { Sorted.Emplace(HouseDistance(House, To), House.Number); }
+	Sorted.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
 	TArray<int32> Out;
-	for (int32 Index = 0; Index < FMath::Min(Count, Sorted.Num()); ++Index) { Out.Add(Sorted[Index].Number); }
+	for (int32 Index = 0; Index < FMath::Min(Count, Sorted.Num()); ++Index) { Out.Add(Sorted[Index].Value); }
 	return Out;
 }
 

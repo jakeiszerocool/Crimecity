@@ -19,23 +19,25 @@ struct Prisoner
 	const char* Secret;
 	const char* Voice;
 	int Sells, Uses;
+	std::vector<Quirk> Quirks;
+	Physique Body;
 };
 const Prisoner JailPeople[] = {
 	{"Boone Tackett", "Bonnie Tackett", 44, {0.5f, 0.4f, 0.6f, 0.7f}, "card games", "early lights-out", "get home in time for deer season", "Boone is in on a third drunk driving charge and knows every deputy by first name.",
-		"The truck in that crash belonged to a county board member, who asked for it to stay out of the report.", "cheerful, talks in card terms, never stops", -1, 0},
+		"The truck in that crash belonged to a county board member, who asked for it to stay out of the report.", "cheerful, talks in card terms, never stops", -1, 0, {Quirk::Outgoing, Quirk::BigEater}, {181, 40, 74, 0, 2, 0, 0, MarkCalled("a full beard")}},
 	{"Curtis Vane", "Corinne Vane", 37, {0.5f, 0.3f, 0.5f, 0.3f}, "quiet neighborhoods", "dogs", "do one last job and stop", "Vane has been in over two hundred houses and says the trick is always patience.",
-		"A coffee can full of rings is still buried behind the old ball field.", "soft-spoken, notices everything, gives advice about windows", -1, -1},
+		"A coffee can full of rings is still buried behind the old ball field.", "soft-spoken, notices everything, gives advice about windows", -1, -1, {Quirk::TightLipped, Quirk::Sharp}, {172, 34, 20, 1, 1, 3, 0, -1}},
 	{"Theo Marsh", "Thea Marsh", 22, {0.2f, 0.4f, 0.8f, 0.8f}, "drawing", "loud voices", "keep a scholarship", "Marsh got into one fight outside a bar and can't make a four hundred dollar bail.",
-		"Somebody else threw that punch. Marsh is covering for a friend.", "scared, polite, asks a lot of questions", -1, -1}};
+		"Somebody else threw that punch. Marsh is covering for a friend.", "scared, polite, asks a lot of questions", -1, -1, {Quirk::Loyal, Quirk::Timid}, {179, 28, 14, 0, 4, 5, 0, MarkCalled("freckles all over")}}};
 const Prisoner PrisonPeople[] = {
 	{"Big Ray Dawkins", "Rae Dawkins", 52, {0.9f, 0.4f, 0.9f, 0.6f}, "respect", "people who beg", "see a grandchild outside these walls", "Dawkins has done nineteen years and nobody sits down at that table without asking.",
-		"Dawkins is sick, and only the nurse knows.", "slow, heavy, few words", -1, -1},
+		"Dawkins is sick, and only the nurse knows.", "slow, heavy, few words", -1, -1, {Quirk::Fearless, Quirk::Loyal, Quirk::Tough}, {193, 90, 60, 5, 5, 4, 0, MarkCalled("hands like shovels")}},
 	{"Silas Crowe", "Sylvia Crowe", 41, {0.6f, 0.3f, 0.3f, 0.2f}, "a fair trade", "owing favors", "run the whole block's supply", "Crowe ran a pharmacy counter until the pill counts stopped matching.",
-		"Crowe reports to the warden once a month, and trades names for privileges.", "smooth, like a salesman, always counting", 2, -1},
+		"Crowe reports to the warden once a month, and trades names for privileges.", "smooth, like a salesman, always counting", 2, -1, {Quirk::Liar, Quirk::SelfFirst, Quirk::Sharp}, {176, 30, 26, 1, 0, 0, 0, MarkCalled("a gold tooth")}},
 	{"Jesse Pardo", "Jessie Pardo", 26, {0.8f, 0.9f, 0.5f, 0.4f}, "lifting weights", "being stared at", "get through one month without a write-up", "Pardo drove for a stickup crew at nineteen and was the only one who got caught.",
-		"Pardo can't read well and has been hiding letters from home.", "restless, jokes that turn sharp", -1, 0},
+		"Pardo can't read well and has been hiding letters from home.", "restless, jokes that turn sharp", -1, 0, {Quirk::Hothead, Quirk::Joker}, {177, 74, 16, 2, 0, 4, 0, MarkCalled("a prison tattoo on one hand")}},
 	{"Otis Lamb", "Odessa Lamb", 63, {0.3f, 0.1f, 0.7f, 0.9f}, "library books", "shouting", "finish law school by mail", "Lamb has written eleven appeals for other people and won four.",
-		"Lamb really did it, and has never told a single client.", "gentle, precise, quotes case law", -1, -1}};
+		"Lamb really did it, and has never told a single client.", "gentle, precise, quotes case law", -1, -1, {Quirk::Honest, Quirk::SoftHeart}, {174, 22, 30, 4, 5, 0, 0, MarkCalled("reading glasses on a cord")}}};
 
 int Within(int Value) { return std::max(0, std::min(100, Value)); }
 constexpr int VisitLove = 60;
@@ -46,7 +48,7 @@ Place Sim::LockupOf(const Player& Who) const { return Who.JailHours > 0 && Who.I
 bool Sim::CanMeet(const Player& Who, const Npc& Person) const
 {
 	const bool bNpcInside = Person.Where == Place::Jail || Person.Where == Place::Prison;
-	return InCustody(Who.Id) ? Person.Where == LockupOf(Who) : !bNpcInside;
+	return InCustody(Who.Id) ? Person.Where == LockupOf(Who) : !bNpcInside && Person.Where != Place::Away;
 }
 
 // Men and women are held apart, as they are in Wisconsin. The people inside are made up the first time you get there, and then they stay.
@@ -76,6 +78,9 @@ void Sim::MeetInmates(const Player& Who)
 		Person.Likes = One.Likes; Person.Dislikes = One.Dislikes; Person.Goal = One.Goal;
 		Person.Backstory = One.Backstory; Person.Secret = One.Secret; Person.SecretWorth = 80; Person.Voice = One.Voice;
 		Person.Sells = One.Sells; Person.Uses = One.Uses;
+		for (const Quirk Next : One.Quirks) { Person.Quirks.push_back(static_cast<int>(Next)); }
+		Person.Looks = One.Body;
+		if (bWoman) { Person.Looks.Height -= 12; if (One.Body.Mark == MarkCalled("a full beard")) { Person.Looks.Mark = -1; } }
 		// The people you meet inside know people outside.
 		for (const Npc& Other : People) { if (Other.Sells >= 0 && Other.Where != Where) { Person.Tips.push_back(Other.Id); } }
 		AddNpc(Person);
@@ -112,6 +117,8 @@ void Sim::MeetInmates(const Player& Who)
 			Guard.Voice = bPrison ? "clipped, all rules" : "friendly, a bit too casual";
 		}
 		Guard.SecretWorth = 150;
+		Guard.Quirks = {static_cast<int>(bFemale ? (bPrison ? Quirk::SelfFirst : Quirk::Easygoing) : bPrison ? Quirk::ByTheBook : Quirk::ThrillSeeker), static_cast<int>(bFemale == bPrison ? Quirk::NightOwl : Quirk::Tough)};
+		Guard.Looks = bFemale ? Physique{170, 48, 30, 1, 2, 3, 0, -1} : Physique{186, 62, 48, 0, bPrison ? 5 : 2, 0, 0, bPrison ? MarkCalled("a mustache") : -1};
 		AddNpc(Guard);
 	}
 }
