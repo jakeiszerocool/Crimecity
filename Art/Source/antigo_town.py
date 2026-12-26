@@ -22,6 +22,7 @@ from shapely.strtree import STRtree
 import antigo
 import antigo_civic
 import antigo_homes
+import antigo_jail
 import antigo_parks
 import antigo_stores
 import antigo_streets
@@ -697,6 +698,8 @@ def countryside(limits, KIT, MATS, put):
         for i in range(n):
             x, y = start + i * k, start + j * k
             if x + k > x0 - 20 and x < x1 + 20 and y + k > y0 - 20 and y < y1 + 20:
+                wood[j, i] = False
+            if any(math.dist((x + k / 2, y + k / 2), q) < antigo_jail.CLEARING for q in (antigo_jail.JAIL, antigo_jail.PRISON)):
                 wood[j, i] = False
     own = np.random.default_rng(8)
     high = 10 + 5 * own.random((n + 1, n + 1))

@@ -19,7 +19,9 @@ from mathutils import Matrix, Vector, noise
 import antigo
 import antigo_civic
 import antigo_homes
+import antigo_jail
 import antigo_parks
+import antigo_shops
 import antigo_stores
 import antigo_town
 import antigo_works
@@ -603,6 +605,8 @@ def kit_file(name):
         return "CityKitBlocks"  # ordinary shops, offices and works, by map square
     if name.startswith("Blocks"):
         return "CityKitLandmarks"
+    if name.startswith(("Shop", "Jail")):
+        return "CityKitInside"
     return "CityKit"  # houses, trees, cars, signs, props and downtown
 
 
@@ -636,8 +640,9 @@ def export():
     with open(os.path.join(ROOT, "Source", "CrimeTown", "World", "CityKitLayout.inl"), "w") as f:
         f.write("\n".join(lines) + "\n")
     # Solid boxes: center and size, in Unreal units.
-    solid = ["// Made by Art/Source/build_kit.py. Do not edit by hand.", "// center X, Y, Z, size X, Y, Z"]
-    solid += [f"{{{(a + b) * 50:.0f}.f, {-(c + d) * 50 + 0.0:.0f}.f, {(e + g) * 50:.0f}.f, {(b - a) * 100:.0f}.f, {(d - c) * 100:.0f}.f, {(g - e) * 100:.0f}.f}}," for a, b, c, d, e, g in antigo.SOLID]
+    solid = ["// Made by Art/Source/build_kit.py. Do not edit by hand.", "// center X, Y, Z, size X, Y, Z, and whether you can see through it"]
+    solid += [f"{{{(a + b) * 50:.0f}.f, {-(c + d) * 50 + 0.0:.0f}.f, {(e + g) * 50:.0f}.f, {(b - a) * 100:.0f}.f, {(d - c) * 100:.0f}.f, {(g - e) * 100:.0f}.f, {'true' if clear else 'false'}}},"
+              for boxes, clear in ((antigo.SOLID, False), (antigo.GLASS, True)) for a, b, c, d, e, g in boxes]
     with open(os.path.join(ROOT, "Source", "CrimeTown", "World", "CityKitSolid.inl"), "w") as f:
         f.write("\n".join(solid) + "\n")
     # Houses people live in. The number comes from the position, so saved games still find the house after the town is rebuilt.
@@ -701,6 +706,13 @@ VIEWS = {  # camera position, look-at, lens, exposure
     "shop_row": ((-10, 2270, 5), (18, 2296, 2), 22, 0.0),
     "stadium": ((-1640, -1110, 40), (-1750, -1000, 0), 22, 0.0),
     "whole_town": ((-900, -3300, 2700), (-100, 560, 0), 25, 0.0),
+    "diner": ((65.0, 18.9, 1.8), (60.5, 28, 1.2), 16, 0.6),
+    "bank_inside": ((44.3, 23, 1.9), (34, 30, 1.2), 16, 0.6),
+    "jewelry_store": ((-101.4, -17.5, 1.9), (-104.5, -9, 1.0), 16, 0.6),
+    "pool_hall": ((-90.5, 20, 1.9), (-93.5, 30, 0.9), 16, 1.2),
+    "jail": ((3302, -2992.5, 1.9), (3297, -3006, 1.4), 16, 0.6),
+    "cell_house": ((3281, -3308, 1.9), (3306, -3319, 2.3), 16, 0.6),
+    "prison": ((3360, -3222, 34), (3300, -3300, 0), 24, 0.0),
     "inside": ((0.25, -8.75, 1.8), (-0.75, -13.2, 1.2), 19, 1.2),
 }
 
@@ -763,6 +775,13 @@ def render(view, width=1600, samples=64):
             a.data.shape, a.data.size, a.data.size_y, a.data.energy, a.data.color = "RECTANGLE", 1.2, 0.3, 45, (1, 0.93, 0.82)
             a.location = (x, y, CURB + 2.88)
             scene.collection.objects.link(a)
+    for name, x, y, z, yaw, _ in LAYOUT:  # the same in the other shops and in the cells
+        if name in ("ShopTube", "ShopPendant") and math.dist((x, y), pos[:2]) < 45:
+            tube = name == "ShopTube"
+            a = bpy.data.objects.new("Fill", bpy.data.lights.new("Fill", "AREA"))
+            a.data.shape, a.data.size, a.data.size_y, a.data.energy, a.data.color = "RECTANGLE", 1.2 if tube else 0.25, 0.3, 70 if tube else 40, (1, 0.93, 0.82)
+            a.location, a.rotation_euler = (x, y, z - (0.12 if tube else 0.88)), (0, 0, math.radians(yaw))
+            scene.collection.objects.link(a)
     scene.render.engine = "CYCLES"
     c = scene.cycles
     c.samples, c.use_adaptive_sampling, c.adaptive_threshold, c.use_denoising = samples, True, 0.03, True
@@ -780,6 +799,8 @@ if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
     make_materials()
     antigo.materials(textured, plain)
+    antigo_shops.materials(textured, plain)
+    antigo_jail.materials(textured, plain)
     antigo_town.materials(textured, plain, leafy, picture)
     antigo_homes.materials(textured, plain)
     antigo_civic.materials(textured, plain)
@@ -790,6 +811,8 @@ if __name__ == "__main__":
     antigo.street(Part)
     layout()
     antigo.buildings(Part, put)
+    antigo_shops.shops(Part, put, KIT)
+    antigo_jail.build(Part, put)
     stars()
     antigo_town.town(Part, KIT, MATS, put)  # first, because downtown uses its trees
     antigo_civic.build(Part, put, KIT, MATS)

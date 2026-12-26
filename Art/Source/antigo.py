@@ -19,6 +19,10 @@ WEST, EAST = -205.0, 172.0
 EDISON, CLERMONT = (-181.5, -171.5), (-27.0, -18.0)
 SUPERIOR = ((124.5, 134.5), (137.5, 146.5))
 SOLID = []                         # collision boxes, exported to C++
+GLASS = []                         # the same for shop windows: solid, but people see through them
+OPEN = {}                          # shops you can walk into, from antigo_shops.py: name -> (which door, how deep, share of the width)
+INSIDE = {}                        # where those rooms are: name -> (x0, x1, ground floor height, x of the door, (X, Y, yaw))
+WAY_IN = 1.0                       # how wide an open door is
 
 S = lambda *a: a  # storefront pieces: ("w", width) window, ("d", width) door, ("p", width) pier
 
@@ -177,18 +181,20 @@ def cornice(p, w, h, kind, mat, wall):
             quad(p, [(s * half * 1.08, 0.55, h - 0.72), (0, 0.55, h + 1.28), (0, -0.25, h + 1.28), (s * half * 1.08, -0.25, h - 0.72)], mat, 0.2)
 
 
-def storefront(p, w, top, pieces, frame, bulk, wall, lit=False):
-    """Shop windows and doors between y = 0 and a dark room behind."""
+def storefront(p, w, top, pieces, frame, bulk, wall, lit=False, open_door=None, room=None):
+    """Shop windows and doors between y = 0 and a dark room behind, or a real room if one is given as (x0, x1). Returns where the open door is and what is solid."""
     a = -w / 2
     total = sum(q[1] for q in pieces)
     left = 1.0
     sill = 0.55
-    for kind, size, *extra in pieces:
+    way, solid, clear = None, [], []
+    for number, (kind, size, *extra) in enumerate(pieces):
         x1 = a + w * left
         left -= size / total
         x0 = a + w * left
         if kind == "p":
             p.box(x0, x1, -0.35, 0, 0, top, extra[0] if extra else wall)
+            solid.append((x0, x1, -0.35, 0, 0, top))
             continue
         head = top - 0.45 if kind != "d" else 2.35
         p.box(x0, x1, -0.3, -0.02, head, top, wall)
@@ -201,6 +207,11 @@ def storefront(p, w, top, pieces, frame, bulk, wall, lit=False):
             for z in (sill, head - 0.07):
                 p.box(x0, x1, -0.16, -0.06, z, z + 0.07, frame)
             p.box(x0, x1, -0.115, -0.105, sill, head, "Glass")
+            solid += [(x0, x1, -0.32, 0.02, 0, sill), (x0, x1, -0.3, -0.02, head, top)]
+            clear.append((x0, x1, -0.2, -0.05, sill, head))
+            if room and x0 < room[1] and x1 > room[0]:
+                p.box(max(x0, room[0]), min(x1, room[1]), -0.62, -0.32, sill - 0.05, sill, "Boards")
+                continue
             p.box(x0, x1, -1.1, -1.05, 0.0, head, "Interior" if not lit else "Shade")
             for i in range(n):  # things in the window
                 c = x0 + (x1 - x0) * (i + 0.5) / n
@@ -208,15 +219,34 @@ def storefront(p, w, top, pieces, frame, bulk, wall, lit=False):
                 p.box(c - 0.28, c + 0.28, -0.75, -0.4, sill, sill + (0.35, 0.8, 0.5, 1.15)[k], ("Wood", "PaintCream", "Cardboard", "PaintTeal")[k])
         else:
             deep = extra[1] if len(extra) > 1 else 0.6
+            solid += [(x0, x0 + 0.05, -deep, 0, 0, top), (x1 - 0.05, x1, -deep, 0, 0, top), (x0, x1, -deep, 0, head, top)]
             p.box(x0, x0 + 0.05, -deep, -0.02, 0, head, wall)
             p.box(x1 - 0.05, x1, -deep, -0.02, 0, head, wall)
             c, d = (x0 + x1) / 2, min(0.95, x1 - x0 - 0.1)
             leaf = extra[0] if extra else frame
+            if number == open_door:
+                way, d = c, min(WAY_IN, x1 - x0 - 0.1)
+                sides = [(x0, c - d / 2, -deep - 0.08, -deep, 0, top - 0.3), (c + d / 2, x1, -deep - 0.08, -deep, 0, top - 0.3), (c - d / 2, c + d / 2, -deep - 0.08, -deep, 2.22, top - 0.3)]
+                for box in sides:
+                    p.box(*box, wall)
+                solid += sides
+                for e, f in ((c - d / 2, c - d / 2 + 0.05), (c + d / 2 - 0.05, c + d / 2)):
+                    p.box(e, f, -deep - 0.1, -deep + 0.03, 0, 2.22, leaf)
+                p.box(c - d / 2, c + d / 2, -deep - 0.1, -deep + 0.03, 2.17, 2.22, leaf)
+                hinge, back = c + d / 2 - 0.05, -deep - 0.1  # propped open, into the shop
+                for e, f, g, h in ((0, 0.12, 0.02, 2.15), (d - 0.22, d - 0.1, 0.02, 2.15), (0.12, d - 0.22, 0.02, 0.35), (0.12, d - 0.22, 2.02, 2.15)):
+                    p.box(hinge - 0.045, hinge, back - f, back - e, g, h, leaf)
+                p.box(hinge - 0.027, hinge - 0.018, back - d + 0.22, back - 0.12, 0.35, 2.02, "Glass")
+                p.tube((hinge - 0.08, back - d + 0.17, 0.9), (hinge - 0.08, back - d + 0.17, 1.25), 0.012, "Chrome", sides=8)
+                p.box(x0, x1, -deep, 0, 0, 0.012, "Concrete")
+                continue
+            solid.append((x0, x1, -deep - 0.06, -deep, 0, top))
             p.box(x0, x1, -deep - 0.06, -deep - 0.01, 0, head, wall)
             for e, f, g, h in ((c - d / 2, c - d / 2 + 0.13, 0.02, 2.2), (c + d / 2 - 0.13, c + d / 2, 0.02, 2.2), (c - d / 2, c + d / 2, 0.02, 0.55), (c - d / 2, c + d / 2, 2.05, 2.2)):
                 p.box(e, f, -deep - 0.01, -deep + 0.04, g, h, leaf)
             p.box(c - d / 2, c + d / 2, -deep - 0.01, -deep + 0.005, 0.5, 2.1, "PaneDark")
             p.tube((c - d / 2 + 0.07, -deep + 0.07, 0.95), (c - d / 2 + 0.07, -deep + 0.07, 1.25), 0.012, "Chrome", sides=8)
+    return way, solid, clear
 
 
 def sign(p, words, z, size, board=None, ink="PaintWhite", u=0.5, w=0.0, y=0.1):
@@ -241,7 +271,12 @@ def building(Part, name, w, h, depth, wall, side=None, ground=3.4, rows=(), top=
     p.box(a, b, -depth, -depth + 0.25, 0, h, side)
     p.box(a + 0.25, b - 0.25, -depth + 0.25, -0.3, h - 0.6, h - 0.5, "Asphalt")
     if front:
-        storefront(p, w, ground, front, frame, bulk or wall, base or wall)
+        opens, deep, share = OPEN.get(name, (None, 0, (0, 1)))
+        room = (max(a + 0.28, b - share[1] * w), min(b - 0.28, b - share[0] * w)) if deep else None
+        way, solid, clear = storefront(p, w, ground, front, frame, bulk or wall, base or wall, open_door=opens, room=room)
+        if deep:
+            solid += [(a, a + 0.25, -depth, 0, 0, h), (b - 0.25, b, -depth, 0, 0, h), (a, b, -depth, -deep - 0.03, 0, h), (a, b, -deep, 0, ground - 0.25, h)]
+            INSIDE[name] = [*room, ground, way, solid, clear]
     cornice(p, w, h, top, trim, wall)
     if extra:
         extra(p, a, b)
@@ -596,6 +631,13 @@ def buildings(Part, put):
     for name, x0, x1, north, h, depth in lots:
         put(name, (x0 + x1) / 2, NORTH if north else SOUTH, CURB, 180 if north else 0)
         if depth:
+            if name in INSIDE:
+                X, Y, s = (x0 + x1) / 2, NORTH if north else SOUTH, -1 if north else 1
+                a, b, ground, way, solid, clear = INSIDE[name]
+                for boxes, out in ((solid, SOLID), (clear, GLASS)):
+                    out += [(*sorted((X + s * c, X + s * d)), *sorted((Y + s * e, Y + s * f)), g + CURB, q + CURB) for c, d, e, f, g, q in boxes]
+                INSIDE[name] = (a, b, ground, way, (X, Y, 180 if north else 0))
+                continue
             y = (NORTH, NORTH + depth) if north else (SOUTH - depth, SOUTH)
             SOLID.append((x0, x1, *y, 0, h + CURB))
 

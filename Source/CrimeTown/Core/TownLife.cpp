@@ -90,7 +90,10 @@ const std::vector<Spot>& Spots()
 		{Spot::Kind::Food, Home::Street, "the corner store", 0.f, 1100.f, 1200.f},
 		{Spot::Kind::Bed, Home::Parents, "your parents' house", 470.f, -14040.f, 1500.f},
 		{Spot::Kind::Bed, Home::Apartment, "the apartment on 5th Avenue", -2600.f, 1000.f, 1200.f},
-		{Spot::Kind::Bed, Home::Motel, "the motel", 112100.f, -221400.f, 6000.f}};
+		{Spot::Kind::Bed, Home::Motel, "the motel", 112100.f, -221400.f, 6000.f},
+		{Spot::Kind::Food, Home::Street, "the diner", 6250.f, -2650.f, 700.f},
+		{Spot::Kind::Food, Home::Street, "the burger place", -13330.f, 1750.f, 700.f},
+		{Spot::Kind::Food, Home::Street, "the ice cream shop", -3775.f, -2450.f, 600.f}};
 	return List;
 }
 

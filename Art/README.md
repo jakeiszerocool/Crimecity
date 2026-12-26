@@ -25,7 +25,8 @@ These are Blender renders. The game will look different until its lighting is tu
 
 | Part | Real | Made up |
 | --- | --- | --- |
-| 5th Avenue, two blocks | Building order, sizes, rough shapes and colors | Mural, interiors |
+| 5th Avenue, two blocks | Building order, sizes, rough shapes and colors | Mural, and everything inside the 21 shops you can walk into |
+| County jail and state prison | Nothing | Everything |
 | Streets, water, parks | Position from OpenStreetMap; street widths, alleys and most sidewalks measured on the aerial photo | Curbs, sidewalks where trees hide them, and which corners have traffic lights or stop signs |
 | Lots, driveways | Lots and driveways: position, shape, and whether they are asphalt, concrete or gravel | Stall lines, patches |
 | About 6,600 houses, garages, shops and other buildings | Outline, height, roof shape and roof color. About 160 newer or tree-covered ones have only a real outline | Siding, windows, doors, porches' posts, chimneys |
@@ -89,14 +90,16 @@ python Art/Source/build_kit.py main_street
 | `antigo_homes.py` | Houses, garages, sheds and small shops, from the survey |
 | `antigo_town.py` | Ground, flat-roofed buildings, trees, poles, signs and the rest of town |
 | `make_map.py` | The in-game town map in `Content/UI`. Run it after changing the map or survey data |
+| `antigo_shops.py` | The rooms and furniture inside the shops on 5th Avenue. `ROOMS` lists which are open |
+| `antigo_jail.py` | The county jail and the state prison |
 | `build_kit.py` | The store and props, then the export and previews. Its `VIEWS` list has the camera names |
 
-`build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes), `CityKitHouses.inl` (the houses people live in, and their front doors) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. On Linux, install the `fonts-liberation-sans-narrow` package first, or every sign comes out in the wrong font. The export is split by `kit_file()`: ground, houses (west and east), other buildings, landmarks, and everything else. The build stops if a file gets too big for GitHub. A mesh whose name starts with `SM_Blocks` or `SM_House` collides with its real shape in the game. Materials whose name starts with `M_Night` are dark by day and lit after dark by `TownSky.cpp`. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.
+`build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes), `CityKitHouses.inl` (the houses people live in, and their front doors) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. On Linux, install the `fonts-liberation-sans-narrow` package first, or every sign comes out in the wrong font. The export is split by `kit_file()`: ground, houses (west and east), other buildings, landmarks, and everything else. The build stops if a file gets too big for GitHub. A mesh whose name starts with `SM_Blocks` or `SM_House` collides with its real shape in the game, and so do `SM_Shop` and `SM_Jail`. Materials whose name starts with `M_Night` are dark by day and lit after dark by `TownSky.cpp`. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.
 
 ## Wanted next
 
 - People: bodies, clothes and animation (the NPCs are still cylinders)
 - A drivable car
 - The sales center, the home plot, and rooms inside the motel
-- Insides for more 5th Avenue buildings
-- Dirt decals, litter, lights inside the 5th Avenue shops at night
+- Insides for the other 5th Avenue buildings and for public buildings
+- Dirt decals, litter

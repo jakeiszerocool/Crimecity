@@ -1,6 +1,7 @@
 #include "World/TownSky.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -29,6 +30,21 @@ constexpr double MoonTilt = -5.0;
 constexpr double SolarNoon = 13.0;     // daylight saving time
 constexpr int32 PoolSize = 36;
 constexpr double LampReach = 16000.0;
+constexpr int32 RoomPoolSize = 12;
+constexpr double RoomReach = 4500.0; // far enough to see into the shop across the street
+
+// The places closest to an eye, nearest first: how far (squared), and which one.
+TArray<TPair<double, int32>> ClosestTo(const TArray<FVector>& Places, const FVector& Eye, double Reach)
+{
+	TArray<TPair<double, int32>> Near;
+	for (int32 Index = 0; Index < Places.Num(); ++Index)
+	{
+		const double Far = FVector::DistSquared2D(Places[Index], Eye);
+		if (Far < Reach * Reach) { Near.Add({Far, Index}); }
+	}
+	Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+	return Near;
+}
 
 // Where something in the sky stands, as a direction from the ground. X is east and Y is south.
 FVector InSky(double Hour, double Tilt)
@@ -104,6 +120,19 @@ ATownSky::ATownSky()
 		Light->SetVisibility(false);
 		Pool.Add(Light);
 	}
+	for (int32 Index = 0; Index < RoomPoolSize; ++Index)
+	{
+		UPointLightComponent* Light = CreateDefaultSubobject<UPointLightComponent>(*FString::Printf(TEXT("Room%d"), Index));
+		Light->SetupAttachment(RootComponent);
+		Light->SetMobility(EComponentMobility::Movable);
+		Light->SetIntensityUnits(ELightUnits::Lumens);
+		Light->SetIntensity(0.f);
+		Light->SetLightColor(FLinearColor(1.f, 0.93f, 0.82f));
+		Light->SetAttenuationRadius(1000.f);
+		Light->SetSourceRadius(12.f);
+		Light->SetVisibility(false); // these do cast shadows, or they would shine through the walls into the shop next door
+		RoomPool.Add(Light);
+	}
 }
 
 void ATownSky::BeginPlay()
@@ -127,6 +156,8 @@ void ATownSky::BeginPlay()
 	{
 		for (const FTransform& Pole : KitSpots(Kind.Key)) { Lamps.Add(Pole.TransformPosition(Kind.Value)); }
 	}
+	for (const FTransform& Tube : KitSpots(TEXT("SM_ShopTube"))) { Fixtures.Add(Tube.TransformPosition(FVector(0.0, 0.0, -25.0))); }
+	for (const FTransform& Pendant : KitSpots(TEXT("SM_ShopPendant"))) { Fixtures.Add(Pendant.TransformPosition(FVector(0.0, 0.0, -95.0))); }
 }
 
 void ATownSky::LightUp(UMeshComponent* Art)
@@ -175,6 +206,7 @@ void ATownSky::Tick(float DeltaSeconds)
 	{
 		SinceStreets = 0.f;
 		LightStreets(FMath::SmoothStep(-0.06, 0.03, -InSky(Hour, SummerTilt).Z)); // on from shortly before sunset
+		LightRooms();
 	}
 	if (Stars->IsVisible())
 	{
@@ -219,13 +251,7 @@ void ATownSky::LightStreets(double Dark)
 	TArray<TPair<double, int32>> Near;
 	if (Dark > 0.0 && Player && Player->PlayerCameraManager)
 	{
-		const FVector Eye = Player->PlayerCameraManager->GetCameraLocation();
-		for (int32 Index = 0; Index < Lamps.Num(); ++Index)
-		{
-			const double Far = FVector::DistSquared2D(Lamps[Index], Eye);
-			if (Far < LampReach * LampReach) { Near.Add({Far, Index}); }
-		}
-		Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+		Near = ClosestTo(Lamps, Player->PlayerCameraManager->GetCameraLocation(), LampReach);
 	}
 	// Lamps fade out towards the first one that has no light left for it, so none pops on or off.
 	const double Edge = Near.Num() > PoolSize ? Near[PoolSize].Key : LampReach * LampReach;
@@ -239,4 +265,42 @@ void ATownSky::LightStreets(double Dark)
 		}
 		if (Pool[Index]->IsVisible() != bLit) { Pool[Index]->SetVisibility(bLit); }
 	}
+}
+
+void ATownSky::LightRooms()
+{
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	if (!Player || !Player->PlayerCameraManager) { return; }
+	const TArray<TPair<double, int32>> Near = ClosestTo(Fixtures, Player->PlayerCameraManager->GetCameraLocation(), RoomReach);
+	const double Edge = Near.Num() > RoomPoolSize ? Near[RoomPoolSize].Key : RoomReach * RoomReach;
+	// A light that is still wanted stays with the fixture it has, so its shadows don't have to be drawn again.
+	TArray<int32> Free;
+	TMap<int32, double> Wanted;
+	for (int32 Index = 0; Index < FMath::Min(Near.Num(), RoomPoolSize); ++Index) { Wanted.Add(Near[Index].Value, Near[Index].Key); }
+	const auto Shine = [&](UPointLightComponent* Light, double Far) { Light->SetIntensity(static_cast<float>(1800.0 * FMath::Clamp(4.0 * (1.0 - Far / Edge), 0.0, 1.0))); };
+	for (int32 Index = 0; Index < RoomPool.Num(); ++Index)
+	{
+		UPointLightComponent* Light = RoomPool[Index];
+		bool bKept = false;
+		if (Light->IsVisible())
+		{
+			for (auto It = Wanted.CreateIterator(); It; ++It)
+			{
+				if (!Fixtures[It->Key].Equals(Light->GetComponentLocation(), 1.0)) { continue; }
+				Shine(Light, It->Value);
+				It.RemoveCurrent();
+				bKept = true;
+				break;
+			}
+		}
+		if (!bKept) { Free.Add(Index); }
+	}
+	for (const TPair<int32, double>& Next : Wanted)
+	{
+		UPointLightComponent* Light = RoomPool[Free.Pop()];
+		Light->SetWorldLocation(Fixtures[Next.Key]);
+		Shine(Light, Next.Value);
+		Light->SetVisibility(true);
+	}
+	for (const int32 Index : Free) { if (RoomPool[Index]->IsVisible()) { RoomPool[Index]->SetVisibility(false); } }
 }

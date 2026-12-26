@@ -23,7 +23,7 @@ int32 HouseRank(int32 House);                    // its place among the houses o
 FVector HouseFront(int32 House);                 // the spot outside the front door
 TArray<int32> ClosestHouses(const FVector& To, int32 Count);
 
-// Where people are held: a cell block with a yard, far outside town. Plain walls until it gets its own art.
+// Where people are held, far outside town: the middle of the jail's dayroom or of the prison yard. antigo_jail.py builds around the same spots.
 FVector LockupSpot(bool bPrison);
 
 // Antigo, with 5th Avenue downtown at its center. Plain cubes do the collision there and stand in for the art until the kit is imported.
@@ -58,15 +58,17 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Box;
 };
 
-// The county jail and the state prison.
+// Plain walls that stand in for the county jail and the state prison until the kit is imported.
 UCLASS()
 class ATownLockup : public AActor
 {
 	GENERATED_BODY()
 public:
 	ATownLockup();
+	virtual void BeginPlay() override;
 private:
 	void AddWall(const TCHAR* Name, const FVector& Center, const FVector& Size);
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Walls;
 };
 
 // The way out of the city. Reaching it is what makes loot yours.
