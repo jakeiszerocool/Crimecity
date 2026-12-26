@@ -243,6 +243,24 @@ int main()
 			for (const char* Line : {"What's your secret?", "Tell me a secret", "are you hiding something", "", "???", "asdf", "you", "I'm", "my name is", "call me "}) { CHECK(!Has(Ask(T.World, Person.Id, T.Jake, Line).Say, Person.Secret)); }
 		}
 	}
+	{ // An AI's wording is only used when it keeps the facts, names nobody new, and leaves the tone alone.
+		Setup T;
+		TalkResult Answer;
+		Answer.Say = "Nix robbed Marcus, 2 days ago.";
+		const auto Reword = [&](const char* Say, const char* Tone, const char* Line = "Heard any news?") { return UseWording(T.World, T.Joy, Answer, Line, Say, Tone); };
+		CHECK(Reword("Honey, Nix held up poor Marcus 2 days back.", "threat").Say == "Honey, Nix held up poor Marcus 2 days back.");
+		CHECK(Reword("Honey, Nix held up poor Marcus 2 days back.", "threat").PlayerTone == "neutral");
+		CHECK(Reword("I heard some rumors about a robbery.", "neutral").Say == Answer.Say);
+		CHECK(Reword("Nix robbed Marcus the other day.", "neutral").Say == Answer.Say);
+		CHECK(Reword("Walt says Nix robbed Marcus 2 days ago.", "neutral").Say == Answer.Say);
+		CHECK(Reword("Yes, Walt, Nix robbed Marcus 2 days ago.", "neutral", "Did Walt tell you?").Say != Answer.Say);
+		CHECK(Reword("  ", "neutral").Say == Answer.Say);
+		Answer.Say = "I couldn't tell you.";
+		Answer.bSure = false;
+		CHECK(Reword("Ghosts? In this town, honey, the living are worse.", "kind").PlayerTone == "kind");
+		CHECK(Reword("Ghosts? Sure.", "explode").PlayerTone == "neutral");
+		CHECK(Reword("Ask Officer Ruiz about ghosts.", "neutral").Say == Answer.Say);
+	}
 	{ // Spending cap counts requests still in flight.
 		SpendGuard Guard;
 		Guard.Configure(0.10, 0.50, 0.001);

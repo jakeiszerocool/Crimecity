@@ -101,6 +101,8 @@ void UTownAiSubsystem::LookForLocalAi()
 		const TArray<TSharedPtr<FJsonValue>>* Models = nullptr;
 		if (Root.IsValid() && Root->TryGetArrayField(TEXT("data"), Models))
 		{
+			// LM Studio also lists small helper models of its own as loaded, so take the one with the most room for a conversation.
+			double Most = 0.0;
 			for (const TSharedPtr<FJsonValue>& Entry : *Models)
 			{
 				const TSharedPtr<FJsonObject>* Item = nullptr;
@@ -108,7 +110,11 @@ void UTownAiSubsystem::LookForLocalAi()
 				if (!Entry.IsValid() || !Entry->TryGetObject(Item) || !(*Item)->TryGetStringField(TEXT("id"), Name)) { continue; }
 				(*Item)->TryGetStringField(TEXT("type"), Kind);
 				(*Item)->TryGetStringField(TEXT("state"), State);
-				if (State == TEXT("loaded") && (Kind == TEXT("llm") || Kind == TEXT("vlm")) && (Wanted.IsEmpty() || Wanted == Name)) { FoundModel = Name; break; }
+				if (State != TEXT("loaded") || (Kind != TEXT("llm") && Kind != TEXT("vlm"))) { continue; }
+				if (Wanted == Name) { FoundModel = Name; break; }
+				double Room = 4096.0;
+				(*Item)->TryGetNumberField(TEXT("loaded_context_length"), Room);
+				if (Wanted.IsEmpty() && Room >= 4096.0 && Room > Most) { FoundModel = Name; Most = Room; }
 			}
 		}
 		if (FoundModel != Before) { UE_LOG(LogCrimeTown, Log, TEXT("Town AI on this PC: %s"), FoundModel.IsEmpty() ? TEXT("gone") : *FoundModel); }
@@ -180,6 +186,7 @@ FString UTownAiSubsystem::BuildBody(const FTownAiRoute& Route, const FString& Sy
 	else
 	{
 		Root->SetNumberField(Route.bLocal ? FString(TEXT("max_tokens")) : Settings->OpenAiTokenField, Settings->MaxOutputTokens);
+		if (Route.bLocal) { Root->SetNumberField(TEXT("temperature"), 0.7); } // small models drift from the facts when it is higher
 		const TSharedRef<FJsonObject> Named = MakeShared<FJsonObject>();
 		Named->SetStringField(TEXT("name"), TEXT("npc_reply"));
 		Named->SetBoolField(TEXT("strict"), true);

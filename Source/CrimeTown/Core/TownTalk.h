@@ -7,6 +7,10 @@ namespace Town
 // What the online or local AI is told. Answer is what the NPC's own reasoning came up with, for the AI to put in its own words.
 std::string BuildNpcPrompt(const Sim& World, PersonId NpcId, PersonId SpeakerId, const TalkResult* Answer = nullptr);
 
+// Puts an AI's wording in place of the NPC's own answer, but only if it kept the facts and named nobody new.
+// How the player's line came across is the AI's call only when the NPC's own reasoning had no idea what was said.
+TalkResult UseWording(const Sim& World, PersonId NpcId, const TalkResult& Answer, const std::string& PlayerLine, const std::string& Say, const std::string& Tone);
+
 // Applies the player's tone to the town. Unknown tones are ignored, so the AI cannot invent effects.
 bool ApplyTone(Sim& World, PersonId NpcId, PersonId SpeakerId, const std::string& Tone, const std::vector<PersonId>& Witnesses);
 
