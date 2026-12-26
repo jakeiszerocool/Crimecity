@@ -15,6 +15,8 @@ UStaticMesh* FindKitMesh(const FString& Name);
 // Everything the kit layout puts in town: mesh name and position.
 void ForEachKitPiece(TFunctionRef<void(const TCHAR* Mesh, const FVector& Where)> Visit);
 
+TArray<FTransform> KitSpots(const TCHAR* Mesh); // every place this one mesh stands, and which way it faces
+
 // Houses are known by a number made from their position. INDEX_NONE when none is that close.
 int32 FindHouse(const FVector& Near, double Reach);
 int32 HouseRank(int32 House);                    // its place among the houses only, INDEX_NONE if it isn't one

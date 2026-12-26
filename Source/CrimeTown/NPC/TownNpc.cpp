@@ -122,8 +122,11 @@ void ATownNpc::Act(float DeltaSeconds)
 	const double Distance = ToPlayer.Size2D();
 	UCharacterMovementComponent* Legs = GetCharacterMovement();
 
-	// In a conversation: stay put and look at them, unless something worse is going on.
-	if (const ATownPlayer* Partner = TalkingTo.Get(); Partner && Mood != Town::Reaction::Arrest && Mood != Town::Reaction::Fight)
+	// In a conversation, or while somebody picks their pocket or bandages them: stay put, unless something worse is going on.
+	const ATownPlayer* Partner = TalkingTo.Get();
+	const Town::MiniGame* Game = Closest ? Sim.GameOf(Closest->GetPersonId()) : nullptr;
+	if (!Partner && Game && Game->Who == PersonId && Town::IsAboutPerson(Game->What)) { Partner = Closest; }
+	if (Partner && Mood != Town::Reaction::Arrest && Mood != Town::Reaction::Fight)
 	{
 		const FRotator Facing(0.0, (Partner->GetActorLocation() - GetActorLocation()).Rotation().Yaw, 0.0);
 		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Facing, DeltaSeconds, 6.f));

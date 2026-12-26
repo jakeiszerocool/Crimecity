@@ -91,7 +91,7 @@ python Art/Source/build_kit.py main_street
 | `make_map.py` | The in-game town map in `Content/UI`. Run it after changing the map or survey data |
 | `build_kit.py` | The store and props, then the export and previews. Its `VIEWS` list has the camera names |
 
-`build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes), `CityKitHouses.inl` (the houses people live in, and their front doors) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. On Linux, install the `fonts-liberation-sans-narrow` package first, or every sign comes out in the wrong font. The export is split by `kit_file()`: ground, houses (west and east), other buildings, landmarks, and everything else. The build stops if a file gets too big for GitHub. A mesh whose name starts with `SM_Blocks` or `SM_House` collides with its real shape in the game. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.
+`build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes), `CityKitHouses.inl` (the houses people live in, and their front doors) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. On Linux, install the `fonts-liberation-sans-narrow` package first, or every sign comes out in the wrong font. The export is split by `kit_file()`: ground, houses (west and east), other buildings, landmarks, and everything else. The build stops if a file gets too big for GitHub. A mesh whose name starts with `SM_Blocks` or `SM_House` collides with its real shape in the game. Materials whose name starts with `M_Night` are dark by day and lit after dark by `TownSky.cpp`. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.
 
 ## Wanted next
 
@@ -99,4 +99,4 @@ python Art/Source/build_kit.py main_street
 - A drivable car
 - The sales center, the home plot, and rooms inside the motel
 - Insides for more 5th Avenue buildings
-- Dirt decals, litter, night lighting
+- Dirt decals, litter, lights inside the 5th Avenue shops at night

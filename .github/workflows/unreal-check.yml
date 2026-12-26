@@ -172,6 +172,11 @@ jobs:
             echo "::error::The game broke while playing itself. See play.log."
             exit 1
           fi
+          if grep -q "Town shots: broken" logs/play.log; then
+            grep "Town shots: broken" logs/play.log | cut -c1-300
+            echo "::error::Something the game tried on its own tour did not work. See play.log."
+            exit 1
+          fi
           if ! grep -q "Town shots: all done" logs/play.log; then
             echo "::error::The game did not get through its own tour. See play.log."
             exit 1

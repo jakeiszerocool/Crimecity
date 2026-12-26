@@ -174,7 +174,7 @@ TSharedRef<SWidget> STownMenu::YouPage()
 	Middle->AddSlot().AutoHeight() [ Section(TEXT("Your mood")) ];
 	Middle->AddSlot().AutoHeight() [ Fact(FString(UTF8_TO_TCHAR(Town::ToText(static_cast<Town::MoodBand>(Band)))) + TEXT(".  ") + Learning[Band], FString::FromInt(Sheet.Mood), BandColor) ];
 	Middle->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f) [ SNew(STownBar).Width(380.f).Height(10.f).Value(static_cast<float>(Sheet.Mood) / 100.f).Color(BandColor) ];
-	for (int32 Index = 0; Index < FMath::Min3(Sheet.MoodCauses.Num(), Sheet.MoodChanges.Num(), 8); ++Index)
+	for (int32 Index = 0; Index < FMath::Min(Sheet.MoodCauses.Num(), Sheet.MoodChanges.Num()); ++Index)
 	{
 		const int32 Change = Sheet.MoodChanges[Index];
 		Middle->AddSlot().AutoHeight() [ Fact(Sheet.MoodCauses[Index], FString::Printf(TEXT("%s%d"), Change > 0 ? TEXT("+") : TEXT(""), Change), Change > 0 ? Bright() : Red()) ];
@@ -280,7 +280,13 @@ TSharedRef<SWidget> STownMenu::BodyPage()
 	}
 	const auto Offer = [this](const FString& Name, int32 Act, int32 Extra)
 	{
-		return SNew(STownOption).Label(Name).OnPick_Lambda([this, Act, Extra]() { Pick(static_cast<Town::Act>(Act), Extra); });
+		return SNew(STownOption).Label(Name).OnPick_Lambda([this, Act, Extra]()
+		{
+			const Town::Act What = static_cast<Town::Act>(Act);
+			Pick(What, Extra);
+			// These start a mini-game, which can't open while this page keeps the town paused.
+			if (What == Town::Act::StitchWound || What == Town::Act::TakeOutBullet || What == Town::Act::SplintBone) { Close(); }
+		});
 	};
 	const auto Words = [](const FString& Text, int32 Size, const FLinearColor& Color)
 	{

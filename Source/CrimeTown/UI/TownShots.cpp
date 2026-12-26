@@ -5,6 +5,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/WorldSettings.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
 #include "Math/RandomStream.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -25,16 +27,25 @@ void StartTownShots(ATownHud* Hud)
 	if (!FParse::Param(FCommandLine::Get(), TEXT("TownShots"))) { return; }
 	const TWeakObjectPtr<ATownHud> Screen(Hud);
 	const auto Shoot = [](const TCHAR* Name) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("TownShots") / FString(Name) + TEXT(".png"), true, false); };
-	const auto Pick = [](ATownPlayer* Me, Town::Act What, int32 Extra)
+	using FStep = TFunction<void(ATownHud&, ATownPlayer&)>;
+	TArray<FStep> Steps;
+	// The host takes one choice every tenth of a second, so choices wait here for their turn, and so does whatever comes after them.
+	const TSharedRef<TArray<FStep>> Queue = MakeShared<TArray<FStep>>();
+	const auto Pick = [Queue](Town::Act What, int32 Extra)
 	{
-		const FTownOptions Now = Me->GetOptions();
-		for (int32 Index = 0; Index < Now.Acts.Num(); ++Index) { if (Now.Acts[Index] == static_cast<int32>(What) && Now.Extras[Index] == Extra) { Me->Choose(Index); return; } }
+		Queue->Add([What, Extra](ATownHud&, ATownPlayer& Me)
+		{
+			const FTownOptions Now = Me.GetOptions();
+			for (int32 Index = 0; Index < Now.Acts.Num(); ++Index) { if (Now.Acts[Index] == static_cast<int32>(What) && Now.Extras[Index] == Extra) { Me.Choose(Index); return; } }
+		});
 	};
-	TArray<TFunction<void(ATownHud&, ATownPlayer&)>> Steps;
+	// The online check looks for these words.
+	const auto Check = [](bool bWorked, const TCHAR* What) { if (!bWorked) { UE_LOG(LogCrimeTown, Error, TEXT("Town shots: broken: %s"), What); } };
+	const auto SelfOf = [](const ATownPlayer& Me) -> Town::Player& { return *Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().FindPlayer(Me.GetPersonId()); };
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("1_start")); });
-	for (int32 Point = 0; Point < 10; ++Point) { Steps.Add([Pick, Point](ATownHud&, ATownPlayer& Me) { Pick(&Me, Town::Act::AddPoint, Point % 4); }); }
+	for (int32 Point = 0; Point < 10; ++Point) { Steps.Add([Pick, Point](ATownHud&, ATownPlayer&) { Pick(Town::Act::AddPoint, Point % 4); }); }
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("2_start_done")); });
-	Steps.Add([Pick](ATownHud&, ATownPlayer& Me) { Pick(&Me, Town::Act::FinishSetup, 0); });
+	Steps.Add([Pick](ATownHud&, ATownPlayer&) { Pick(Town::Act::FinishSetup, 0); });
 	Steps.Add([](ATownHud&, ATownPlayer& Me)
 	{
 		// Some life experience, so the bars and the tree have something to show.
@@ -72,9 +83,29 @@ void StartTownShots(ATownHud* Hud)
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("3_walking")); });
 	Steps.Add([](ATownHud& Hud2, ATownPlayer& Me) { Hud2.OpenPerson(Me.FindNpc()); });
 	Steps.Add([](ATownHud&, ATownPlayer& Me) { Me.GetTalk()->SayLine(TEXT("Hey. Anything going on in town?")); });
-	Steps.Add([Pick](ATownHud&, ATownPlayer& Me) { Pick(&Me, Town::Act::GetToKnow, 0); });
+	Steps.Add([Pick](ATownHud&, ATownPlayer&) { Pick(Town::Act::GetToKnow, 0); });
 	Steps.Add([](ATownHud&, ATownPlayer&) {});
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("4_talking")); });
+	// They cut themselves, and you help. The mini-game takes the place of the talk, and still has to know who it's about.
+	Steps.Add([Pick](ATownHud&, ATownPlayer& Me)
+	{
+		Town::Hit Slip;
+		Slip.Kind = Town::HitKind::Cut;
+		Slip.Force = 60.f;
+		if (const ATownNpc* Them = Me.GetFocus()) { Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Injure(Them->GetPersonId(), Slip); }
+		Me.RefreshFromTown();
+		Pick(Town::Act::HelpHurt, 0);
+	});
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("18_first_aid")); });
+	Steps.Add([Pick, Queue, Check, SelfOf](ATownHud&, ATownPlayer&)
+	{
+		Pick(Town::Act::LetSkillDecide, 0);
+		Queue->Add([Check, SelfOf](ATownHud&, ATownPlayer& Me)
+		{
+			Check(SelfOf(Me).Feats[static_cast<int32>(Town::Feat::Patched)] > 0, TEXT("first aid on the person you were talking to"));
+			SelfOf(Me).Bag[Town::ThingCalled("a bandage")].Count = 1;
+		});
+	});
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); Hud2.OpenPlace(); });
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("5_place")); });
 	static const TCHAR* const Pages[] = {TEXT("6_you"), TEXT("38_body"), TEXT("7_skill_tree"), TEXT("8_map"), TEXT("9_journal"), TEXT("10_game")};
@@ -168,19 +199,28 @@ void StartTownShots(ATownHud* Hud)
 		UE_LOG(LogCrimeTown, Display, TEXT("Town shots: tree %d"), Tree);
 	});
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("14_tree")); });
-	Steps.Add([Pick](ATownHud&, ATownPlayer& Me) { Pick(&Me, Town::Act::ChopTree, 0); Pick(&Me, Town::Act::LetSkillDecide, 0); });
+	Steps.Add([Pick, Queue, Check, SelfOf](ATownHud&, ATownPlayer&)
+	{
+		Pick(Town::Act::ChopTree, 0);
+		Pick(Town::Act::LetSkillDecide, 0);
+		Queue->Add([Check, SelfOf](ATownHud&, ATownPlayer& Me) { Check(SelfOf(Me).Logs > 0, TEXT("cutting down a tree")); });
+	});
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("15_stump")); });
-	Steps.Add([Pick](ATownHud&, ATownPlayer& Me)
+	Steps.Add([Pick, Queue, SelfOf](ATownHud&, ATownPlayer&)
 	{
-		for (int32 Load = 0; Load < 4; ++Load) { Pick(&Me, Town::Act::DigGround, 0); }
-		Me.TeleportTo(Me.GetActorLocation() - Me.GetActorForwardVector() * 420.0, Me.GetActorRotation(), false, true);
+		for (int32 Load = 0; Load < 4; ++Load) { Pick(Town::Act::DigGround, 0); }
+		Queue->Add([SelfOf](ATownHud&, ATownPlayer& Me)
+		{
+			UE_LOG(LogCrimeTown, Display, TEXT("Town shots: dug %d loads"), SelfOf(Me).Earth);
+			Me.TeleportTo(Me.GetActorLocation() - Me.GetActorForwardVector() * 420.0, Me.GetActorRotation(), false, true);
+		});
 	});
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("16_hole")); });
-	Steps.Add([Pick](ATownHud&, ATownPlayer& Me)
+	Steps.Add([Pick, Queue](ATownHud&, ATownPlayer&)
 	{
-		for (int32 Load = 0; Load < 3; ++Load) { Pick(&Me, Town::Act::RaiseGround, 0); }
-		Me.TeleportTo(Me.GetActorLocation() - Me.GetActorForwardVector() * 420.0 + FVector(0.0, 0.0, 60.0), Me.GetActorRotation(), false, true);
+		for (int32 Load = 0; Load < 3; ++Load) { Pick(Town::Act::RaiseGround, 0); }
+		Queue->Add([](ATownHud&, ATownPlayer& Me) { Me.TeleportTo(Me.GetActorLocation() - Me.GetActorForwardVector() * 420.0 + FVector(0.0, 0.0, 60.0), Me.GetActorRotation(), false, true); });
 	});
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("17_mound")); });
 	const struct { Town::Task What; const TCHAR* Name; } Games[] = {{Town::Task::PickLock, TEXT("20_lock")}, {Town::Task::CrackSafe, TEXT("21_safe")}, {Town::Task::CutAlarm, TEXT("22_wires")}, {Town::Task::LiftWallet, TEXT("23_pocket")},
@@ -208,13 +248,30 @@ void StartTownShots(ATownHud* Hud)
 		Steps.Add([Shoot, Name](ATownHud&, ATownPlayer&) { Shoot(Name); });
 	}
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
+	// The same two streets around the clock.
+	static const TPair<const TCHAR*, float> Times[] = {{TEXT("dawn"), 5.7f}, {TEXT("noon"), 13.f}, {TEXT("evening"), 19.7f}, {TEXT("dusk"), 20.9f}, {TEXT("night"), 22.f}, {TEXT("late"), 2.f}};
+	for (int32 Place = 0; Place < 2; ++Place)
+	{
+		Steps.Add([Place](ATownHud&, ATownPlayer& Me)
+		{
+			const FRotator Facing(0.0, Place == 0 ? 180.0 : 90.0, 0.0);
+			Me.TeleportTo(Place == 0 ? FVector(6000.0, 0.0, 120.0) : FVector(-48000.0, -40000.0, 120.0), Facing, false, true);
+			if (Me.GetController()) { Me.GetController()->SetControlRotation(FRotator(4.0, Facing.Yaw, 0.0)); }
+		});
+		for (const TPair<const TCHAR*, float>& Time : Times)
+		{
+			Steps.Add([Time](ATownHud&, ATownPlayer&) { if (IConsoleVariable* Sky = IConsoleManager::Get().FindConsoleVariable(TEXT("town.Hour"))) { Sky->Set(Time.Value); } });
+			for (int32 Wait = 0; Wait < 3; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); } // eyes need a moment to adjust
+			Steps.Add([Shoot, Place, Time](ATownHud&, ATownPlayer&) { Shoot(*FString::Printf(TEXT("%d_%s"), 30 + Place, Time.Key)); });
+		}
+	}
 
 	// With -TownMonkey, somebody who picks anything they can, all over town, at twenty times the speed. It finds crashes, not fun.
 	const int32 Rounds = FParse::Param(FCommandLine::Get(), TEXT("TownMonkey")) ? 120 : 0;
 	const TSharedRef<FRandomStream> Dice = MakeShared<FRandomStream>(20261226);
 	for (int32 Round = 0; Round < Rounds; ++Round)
 	{
-		Steps.Add([Dice, Round](ATownHud& Hud2, ATownPlayer& Me)
+		Steps.Add([Dice, Round, Queue](ATownHud& Hud2, ATownPlayer& Me)
 		{
 			Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 			Town::Player& Who = *Sim.FindPlayer(Me.GetPersonId());
@@ -231,36 +288,66 @@ void StartTownShots(ATownHud* Hud)
 					: FVector2D(Town::Lots()[static_cast<size_t>(To - Spots - Works)].X, Town::Lots()[static_cast<size_t>(To - Spots - Works)].Y);
 				Me.TeleportTo(FVector(At.X, At.Y, 110.0), FRotator(0.0, 90.0 * (Round % 4), 0.0), false, true);
 			}
+			if (Round % 3 == 1 && Who.Inside == -1) // time for somebody else
+			{
+				TArray<ATownNpc*> Around;
+				for (TActorIterator<ATownNpc> It(Me.GetWorld()); It; ++It) { if (!It->IsDown()) { Around.Add(*It); } }
+				if (Around.Num() > 0)
+				{
+					const FVector Them = Around[Dice->RandRange(0, Around.Num() - 1)]->GetActorLocation();
+					Hud2.CloseScreen();
+					Me.TeleportTo(Them + FVector(0.0, -150.0, 0.0), FRotator(0.0, 90.0, 0.0), false, true);
+					if (Me.GetController()) { Me.GetController()->SetControlRotation(FRotator(-5.0, 90.0, 0.0)); }
+					Hud2.OpenPerson(Me.FindNpc());
+				}
+			}
 			Me.RefreshFromTown();
 			for (int32 Time = 0; Time < 12; ++Time)
 			{
-				const FTownOptions Now = Me.GetOptions();
-				if (Now.Acts.Num() == 0) { break; }
-				// There is always a ride and a want to drop, so those come up less often.
-				int32 Index = 0;
-				for (int32 Try = 0; Try < 12; ++Try)
+				Queue->Add([Dice](ATownHud&, ATownPlayer& Self)
 				{
-					Index = Dice->RandRange(0, Now.Acts.Num() - 1);
-					if (Now.Acts[Index] != static_cast<int32>(Town::Act::Ride) && Now.Acts[Index] != static_cast<int32>(Town::Act::DropWant)) { break; }
-				}
-				UE_LOG(LogCrimeTown, Display, TEXT("Town monkey: %s"), *Now.Labels[Index]);
-				Me.Choose(Index);
+					const FTownOptions Now = Self.GetOptions();
+					if (Now.Acts.Num() == 0) { return; }
+					// There is always a ride and a want to drop, so those come up less often.
+					int32 Index = 0;
+					for (int32 Try = 0; Try < 12; ++Try)
+					{
+						Index = Dice->RandRange(0, Now.Acts.Num() - 1);
+						if (Now.Acts[Index] != static_cast<int32>(Town::Act::Ride) && Now.Acts[Index] != static_cast<int32>(Town::Act::DropWant)) { break; }
+					}
+					UE_LOG(LogCrimeTown, Display, TEXT("Town monkey: %s"), *Now.Labels[Index]);
+					Self.Choose(Index);
+				});
 			}
-			if (Round % 5 == 0) { Hud2.CloseScreen(); Hud2.OpenMenu(Round / 5 % ETownPage::Count); }
-			else if (Round % 5 == 2) { Hud2.CloseScreen(); Hud2.OpenPlace(); }
+			Queue->Add([Round](ATownHud& After, ATownPlayer&)
+			{
+				if (Round % 5 == 0) { After.CloseScreen(); After.OpenMenu(Round / 5 % ETownPage::Count); }
+				else if (Round % 5 == 2) { After.CloseScreen(); After.OpenPlace(); }
+			});
 		});
 	}
 
-	// One step every second and a half, once the player's sheet is there. Pausing the game doesn't stop this clock.
-	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Screen, Steps, Next = 0](float) mutable
+	// One step every second and a half, once the player's sheet is there and nothing is waiting. Pausing the game doesn't stop this clock.
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Screen, Steps, Queue, Rounds, Next = 0, NextAt = 0.0](float) mutable
 	{
 		ATownHud* Now = Screen.Get();
 		ATownPlayer* Me = Now ? Now->GetTownPlayer() : nullptr;
 		if (!Now) { return false; }
 		if (!Me || Me->GetSheet().Version == 0) { return true; }
+		const double Time = FPlatformTime::Seconds(), Rest = Next > Steps.Num() - Rounds ? 0.4 : 1.5;
+		if (Queue->Num() > 0)
+		{
+			const FStep First = (*Queue)[0]; // a copy, because it may add more
+			Queue->RemoveAt(0);
+			First(*Now, *Me);
+			NextAt = Time + Rest;
+			return true;
+		}
+		if (Time < NextAt) { return true; }
+		NextAt = Time + Rest;
 		if (Steps.IsValidIndex(Next)) { UE_LOG(LogCrimeTown, Display, TEXT("Town shots: step %d"), Next); Steps[Next](*Now, *Me); }
 		else if (Next > Steps.Num() + 2) { UE_LOG(LogCrimeTown, Display, TEXT("Town shots: all done")); FPlatformMisc::RequestExit(false); return false; }
 		++Next;
 		return true;
-	}), 1.5f);
+	}), 0.15f);
 }

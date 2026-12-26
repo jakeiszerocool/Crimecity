@@ -293,6 +293,11 @@ Town::Nearby ATownPlayer::LookAround() const
 	if (Focus.IsValid() && IsNear(Focus.Get()) && !Focus->IsDown()) { Here.Who = Focus->GetPersonId(); }
 	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 	const Town::Player* Self = Sim.FindPlayer(PersonId);
+	// A mini-game takes the place of the screen where you turned to them, but it's still about them.
+	if (Self && Self->Game.Active && Town::IsAboutPerson(Self->Game.What))
+	{
+		for (TActorIterator<ATownNpc> It(GetWorld()); It; ++It) { if (It->GetPersonId() == Self->Game.Who && IsNear(*It) && !It->IsDown()) { Here.Who = Self->Game.Who; } }
+	}
 	if (Self && Self->Inside != -1)
 	{
 		Here.At = ATownInterior::CornerAt(Self->Inside, Me);
