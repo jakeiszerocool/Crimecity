@@ -72,7 +72,7 @@ HouseFacts Sim::LookUpHouse(int House)
 {
 	HouseFacts Out;
 	const unsigned Number = Mix(House, 1) % 100;
-	Out.Wealth = Number < 25 ? 1 : Number < 55 ? 2 : Number < 80 ? 3 : Number < 94 ? 4 : 5;
+	Out.Wealth = House >= FirstLot ? std::max(1, std::min(5, House % 10)) : Number < 25 ? 1 : Number < 55 ? 2 : Number < 80 ? 3 : Number < 94 ? 4 : 5; // built by a player: they chose how nice it is
 	Out.Alarm = Mix(House, 2) % 100 < static_cast<unsigned>(Out.Wealth * Out.Wealth * 3);
 	Out.Dog = Mix(House, 3) % 100 < 30;
 	return Out;
@@ -81,7 +81,7 @@ HouseFacts Sim::LookUpHouse(int House)
 std::vector<PersonId> Sim::MeetHousehold(int House)
 {
 	std::vector<PersonId> Out;
-	if (House < 0) { return Out; }
+	if (House < 0 || IsVacant(House)) { return Out; }
 	bool bMet = false;
 	for (const Npc& Person : People) { if (Person.House == House) { bMet = true; if (Person.Alive) { Out.push_back(Person.Id); } } }
 	if (bMet) { return Out; }
@@ -157,17 +157,23 @@ void Sim::StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choic
 		}
 		for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index)
 		{
-			if (Who.Goods[Index] >= About(Index).Sale && Person->Sells != Index) { Offer(Act::OfferGoods, Index, std::string("Offer them ") + ToText(static_cast<Drug>(Index))); }
+			// Outside, nobody buys it loose. Inside, nobody has bags.
+			const bool bReady = InCustody(Who.Id) ? Who.Goods[Index] >= About(Index).Sale : Who.Bagged[Index] > 0;
+			if (bReady && Person->Sells != Index) { Offer(Act::OfferGoods, Index, std::string("Offer them ") + ToText(static_cast<Drug>(Index))); }
 		}
 	}
 	if (Person && Person->Alive && Person->HeldBy == Nobody && Person->Job != Role::Cop && Person->Where == Place::City) { Offer(Act::Kidnap, 0, "Kidnap them"); }
 	if (bSleeping) { Offer(Act::WakeThem, 0, "Wake them up"); }
 	if (Here.House >= 0 && Who.Inside == -1)
 	{
-		Offer(Act::LookInside, 0, "Look in the windows");
-		Offer(Act::Knock, 0, "Knock on the door");
-		Offer(Act::Burgle, 0, "Sneak in");
-		Offer(Act::RobHouse, 0, "Force your way in");
+		const bool bStanding = Here.House < FirstLot || Here.House % 10 > 0;
+		if (bStanding && !EstateOf(Who.Id, Here.House)) { Offer(Act::LookInside, 0, "Look in the windows"); }
+		if (!IsVacant(Here.House))
+		{
+			Offer(Act::Knock, 0, "Knock on the door");
+			Offer(Act::Burgle, 0, "Sneak in");
+			Offer(Act::RobHouse, 0, "Force your way in");
+		}
 	}
 	if (!Person || Person->HeldBy == Who.Id)
 	{
@@ -225,17 +231,22 @@ std::string Sim::DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int E
 		}
 		if (Clock - Buyer.LastBought < 24) { return Buyer.Name + " is good for today."; }
 		Buyer.LastBought = Clock;
-		Who.Goods[Extra] -= Goods.Sale;
-		Who.Carried += Goods.SalePrice;
-		Shift(Buyer, PlayerId, 3.f, 0.f, 0.f);
+		// Well-weighed bags bring people back. Light ones are the last thing they buy from you for a while.
+		const bool bLoose = InCustody(PlayerId);
+		const int Grade = bLoose ? 67 : Who.BagGrade[Extra], Price = Goods.SalePrice * (70 + 45 * Grade / 100) / 100;
+		if (bLoose) { Who.Goods[Extra] -= Goods.Sale; } else { --Who.Bagged[Extra]; ++Who.Feats[static_cast<int>(Feat::BagsSold)]; Did(Who, WantKind::SellBags); }
+		if (Grade < 40) { Buyer.LastBought = Clock + 24; }
+		Earn(Who, Price, false);
+		Shift(Buyer, PlayerId, Grade >= 40 ? 3.f : -4.f, 0.f, 0.f);
 		std::vector<PersonId> Seen = Here.Witnesses;
 		Seen.erase(std::remove(Seen.begin(), Seen.end(), Buyer.Id), Seen.end());
 		const std::string Name = Buyer.Name;
 		Commit(Deed::Dealing, PlayerId, Nobody, FindNpc(Here.Who)->Where, Seen);
-		return Name + " buys " + Amount(Goods.Sale, Extra) + " for " + Bucks(Goods.SalePrice) + ".";
+		return Name + " buys " + Amount(Goods.Sale, Extra) + " for " + Bucks(Price) + (Grade < 40 ? ", and weighs it in one hand with a frown." : ".");
 	}
 	case Act::LookInside:
 	{
+		if (IsVacant(Here.House)) { return IsRunDown(Here.House) ? "Bare floors, stained walls and wires hanging from the ceiling. Nobody lives here." : "Empty rooms, clean and quiet. Nobody lives here."; }
 		const HouseFacts Facts = LookUpHouse(Here.House);
 		static const char* const Looks[] = {"Not much in here", "An ordinary living room", "Nice furniture and a big TV", "Expensive art and a full liquor cabinet", "Jewelry on the dresser and a safe in the study"};
 		std::string Text = Looks[Facts.Wealth - 1];
@@ -275,7 +286,7 @@ std::string Sim::DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int E
 std::string Sim::Grab(Player& Who, PersonId Victim, const Nearby& Here)
 {
 	Npc& Person = *FindNpc(Victim);
-	if (Who.Lives != static_cast<int>(Home::Motel) && Who.Lives != static_cast<int>(Home::Apartment)) { return "You have nowhere to keep anybody. You need a room of your own first."; }
+	if (Who.Lives != static_cast<int>(Home::Motel) && Who.Lives != static_cast<int>(Home::Apartment) && Who.Lives != static_cast<int>(Home::House)) { return "You have nowhere to keep anybody. You need a room of your own first."; }
 	const std::string Name = Person.Name;
 	const float Chance = 0.35f + 0.07f * static_cast<float>(Who.Traits[static_cast<int>(Base::Strength)]) + 0.04f * static_cast<float>(SkillLevel(Who.Id, Skill::Fighting))
 		+ 0.1f * static_cast<float>(CrewSize(Who.Id)) - 0.35f * Person.Personality.Bravery;
@@ -341,7 +352,7 @@ void Sim::UpdateHostages()
 			continue;
 		}
 		const int Ransom = Victim.House >= 0 ? 700 * LookUpHouse(Victim.House).Wealth : 900;
-		FindPlayer(Taker)->Carried += Ransom;
+		Earn(*FindPlayer(Taker), Ransom, false);
 		Tell(Taker, Family->Name + " paid " + Bucks(Ransom) + ". " + Victim.Name + " is back home, and remembers your face.");
 		SetFree(Victim);
 	}
@@ -350,15 +361,19 @@ void Sim::UpdateHostages()
 // What the police find in your pockets. The amount decides the charge, as it does in Wisconsin.
 void Sim::ChargeForGoods(Player& Who)
 {
-	const int Ounces = Who.Goods[static_cast<int>(Drug::Weed)], Grams = Who.Goods[static_cast<int>(Drug::Cocaine)], Pills = Who.Goods[static_cast<int>(Drug::Pills)];
+	const auto Held = [&Who](Drug What) { return Who.Goods[static_cast<int>(What)] + Who.Bagged[static_cast<int>(What)] * About(static_cast<int>(What)).Sale; };
+	const int Ounces = Held(Drug::Weed), Grams = Held(Drug::Cocaine), Pills = Held(Drug::Pills);
+	// Small bags, already weighed, are what proves you meant to sell it.
+	const auto Mine = [&Who](Drug What, int Count) { return Who.Bagged[static_cast<int>(What)] == 0 && Count <= About(static_cast<int>(What)).Personal; };
 	const auto File = [&Who](Crime What) { Charge Found; Found.What = What; Who.Charges.push_back(Found); };
 	if (Ounces > 0)
 	{
 		const int Weight = Ounces * 28;
-		File(Ounces <= About(0).Personal ? Crime::Possession : Weight <= 200 ? Crime::DrugsI : Weight <= 1000 ? Crime::DrugsH : Weight <= 2500 ? Crime::DrugsG : Weight <= 10000 ? Crime::DrugsF : Crime::DrugsE);
+		File(Mine(Drug::Weed, Ounces) ? Crime::Possession : Weight <= 200 ? Crime::DrugsI : Weight <= 1000 ? Crime::DrugsH : Weight <= 2500 ? Crime::DrugsG : Weight <= 10000 ? Crime::DrugsF : Crime::DrugsE);
 	}
-	if (Grams > 0) { File(Grams <= About(1).Personal ? Crime::Possession : Grams <= 5 ? Crime::DrugsF : Grams <= 15 ? Crime::DrugsE : Grams <= 40 ? Crime::DrugsD : Crime::DrugsC); }
-	if (Pills > 0) { File(Pills <= About(2).Personal ? Crime::DrugsI : Crime::DrugsE); }
-	for (int& Held : Who.Goods) { Held = 0; }
+	if (Grams > 0) { File(Mine(Drug::Cocaine, Grams) ? Crime::Possession : Grams <= 5 ? Crime::DrugsF : Grams <= 15 ? Crime::DrugsE : Grams <= 40 ? Crime::DrugsD : Crime::DrugsC); }
+	if (Pills > 0) { File(Mine(Drug::Pills, Pills) ? Crime::DrugsI : Crime::DrugsE); }
+	for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Who.Goods[Index] = Who.Bagged[Index] = 0; }
+	Who.SmallBags = 0;
 }
 }

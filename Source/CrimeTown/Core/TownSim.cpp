@@ -12,7 +12,7 @@ constexpr float RetellCertainty = 0.8f;
 constexpr float NameLostBelow = 0.45f;
 
 const char* const PlaceNames[] = {"home", "motel", "city", "sales center", "county jail", "state prison"};
-const char* const DeedNames[] = {"was kind to", "insulted", "threatened", "dealt drugs to", "burglarized", "robbed", "hurt", "kidnapped", "killed"};
+const char* const DeedNames[] = {"was kind to", "insulted", "threatened", "dealt drugs to", "extorted", "burglarized", "robbed", "hurt", "kidnapped", "killed"};
 const char* const RoleNames[] = {"civilian", "store clerk", "cop", "gangster", "inmate", "guard"};
 const char* const NeedNames[] = {"money", "safety", "food", "company"};
 const char* const ReactionNames[] = {"normal", "friendly", "refuses to deal", "flees", "fights", "tries to arrest"};
@@ -23,7 +23,7 @@ const char* const BaseNames[] = {"strength", "toughness", "quickness", "smarts",
 // How a deed feels to the person it was done to: trust, fear, respect.
 const Opinion DeedImpact[] = {
 	{12.f, -4.f, 4.f}, {-15.f, 0.f, -8.f}, {-25.f, 25.f, -5.f},
-	{-8.f, 4.f, -4.f}, {-40.f, 25.f, -12.f}, {-45.f, 35.f, -10.f}, {-60.f, 45.f, -15.f}, {-75.f, 60.f, -20.f}, {-90.f, 70.f, -20.f}};
+	{-8.f, 4.f, -4.f}, {-30.f, 35.f, -8.f}, {-40.f, 25.f, -12.f}, {-45.f, 35.f, -10.f}, {-60.f, 45.f, -15.f}, {-75.f, 60.f, -20.f}, {-90.f, 70.f, -20.f}};
 
 float Clamp(float Value, float Low, float High) { return std::max(Low, std::min(High, Value)); }
 
@@ -65,24 +65,36 @@ std::vector<int*> PlayerNumbers(Player& P)
 		&P.Stage, &P.NextCourt, &P.Bail, &P.OutOnBail, &P.BailPaid, &P.Lawyer, &P.Mistrials, &P.HeldHours, &P.OfferMonths, &P.OfferCrime,
 		&P.Warrant, &P.MissedCourt, &P.Convictions, &P.Felonies, &P.InPrison, &P.SupervisionWaiting, &P.SupervisedUntil, &P.Revoked, &P.LastFamilyTime,
 		&P.Hunger, &P.Tired, &P.Lonely, &P.Lives, &P.RentLate, &P.Asleep, &P.Harm, &P.Skipping, &P.LastDetail, &P.LastWorkOut, &P.Visitor,
-		&P.Inside, &P.Invited, &P.BreakIn, &P.AlarmHour, &P.Taken};
+		&P.Inside, &P.Invited, &P.BreakIn, &P.AlarmHour, &P.Taken, &P.Panel, &P.Dry, &P.LastTask,
+		&P.Rank, &P.Standing, &P.Step, &P.StepSum, &P.WeekBatches, &P.JobBatches,
+		&P.Bored, &P.Grime, &P.Stress, &P.Cold, &P.SickUntil, &P.Coat, &P.Outfit, &P.WarmUntil, &P.Sheltered, &P.WantDay, &P.Dropped, &P.EarnedToday, &P.LastMood,
+		&P.HomeHouse, &P.Furniture, &P.Groceries, &P.Bills, &P.BillsDue, &P.PowerOff, &P.Strikes, &P.LastFun,
+		&P.Degrees, &P.Studying, &P.TermsDone, &P.ClassesDone, &P.Grades, &P.LastClass, &P.Loan, &P.Logs, &P.Boards, &P.Earth, &P.SmallBags};
 	for (int& Value : P.Traits) { Out.push_back(&Value); }
 	for (int& Value : P.Practice) { Out.push_back(&Value); }
 	for (int& Value : P.Goods) { Out.push_back(&Value); }
 	for (int& Value : P.Hidden) { Out.push_back(&Value); }
+	for (int& Value : P.Bagged) { Out.push_back(&Value); }
+	for (int& Value : P.BagsHidden) { Out.push_back(&Value); }
+	for (int& Value : P.BagGrade) { Out.push_back(&Value); }
+	for (int& Value : P.Feats) { Out.push_back(&Value); }
+	for (Want& Next : P.Wants) { for (int* Value : {&Next.Kind, &Next.Count, &Next.Goal, &Next.Until}) { Out.push_back(Value); } }
 	return Out;
 }
+std::vector<int*> FarmNumbers(Farm& Of) { return {&Of.Kind, &Of.Stock, &Of.Weight, &Of.Care, &Of.Days, &Of.Fed, &Of.Milked, &Of.Cleaned, &Of.Late}; }
+std::vector<int*> EstateNumbers(Estate& Of) { return {&Of.House, &Of.Paid, &Of.Owed, &Of.Late, &Of.Fixed, &Of.Quality, &Of.Asking, &Of.Offer, &Of.Rented, &Of.Stage, &Of.Ready, &Of.Payment}; }
+std::string PackAll(const char* Kind, const std::vector<int*>& Numbers) { std::string Out = Kind; for (const int* Value : Numbers) { Out += "\t" + Num(*Value); } return Out + "\n"; }
 
 std::string PackGig(const Gig& J)
 {
-	return Num(J.Id) + "\t" + Num(static_cast<int>(J.Kind)) + "\t" + Num(static_cast<int>(J.State)) + "\t" + Num(J.Giver) + "\t" + Num(J.Target)
+	return Num(J.Studied) + "\t" + Num(J.Id) + "\t" + Num(static_cast<int>(J.Kind)) + "\t" + Num(static_cast<int>(J.State)) + "\t" + Num(J.Giver) + "\t" + Num(J.Target)
 		+ "\t" + Num(J.Taker) + "\t" + Num(J.Pay) + "\t" + Num(J.Due) + "\t" + Clean(J.Text);
 }
 bool UnpackGig(const std::vector<std::string>& F, Gig& J)
 {
-	if (F.size() != 10 || !InRange(Int(F[2]), static_cast<int>(GigKind::Count)) || !InRange(Int(F[3]), static_cast<int>(GigState::Count))) { return false; }
-	J.Id = Int(F[1]); J.Kind = static_cast<GigKind>(Int(F[2])); J.State = static_cast<GigState>(Int(F[3])); J.Giver = Int(F[4]); J.Target = Int(F[5]);
-	J.Taker = Int(F[6]); J.Pay = Int(F[7]); J.Due = Int(F[8]); J.Text = F[9];
+	if (F.size() != 11 || !InRange(Int(F[3]), static_cast<int>(GigKind::Count)) || !InRange(Int(F[4]), static_cast<int>(GigState::Count))) { return false; }
+	J.Studied = Int(F[1]); J.Id = Int(F[2]); J.Kind = static_cast<GigKind>(Int(F[3])); J.State = static_cast<GigState>(Int(F[4])); J.Giver = Int(F[5]); J.Target = Int(F[6]);
+	J.Taker = Int(F[7]); J.Pay = Int(F[8]); J.Due = Int(F[9]); J.Text = F[10];
 	return true;
 }
 }
@@ -190,6 +202,11 @@ int Sim::Commit(Deed What, PersonId Actor, PersonId Target, Place Where, const s
 		if (Witness->Memories.size() != Before || Before == MaxMemories) { ++Fact.Witnesses; }
 	}
 	Log.push_back(Fact);
+	if (Player* Doer = FindPlayer(Actor))
+	{
+		static const int Nerves[] = {0, 1, 2, 2, 5, 5, 5, 6, 10, 16}; // what it costs you, for each Deed
+		if (What >= Deed::Insult) { Strain(*Doer, bPetty ? 2 : Nerves[static_cast<int>(What)]); }
+	}
 	if (bPetty) { return Fact.Id; }
 
 	switch (What)
@@ -267,6 +284,7 @@ bool Sim::Gossip(PersonId Teller, PersonId Listener)
 			[&Story](const Memory& Theirs) { return Theirs.EventId == Story.EventId; });
 		if (Known || Story.Actor == Listener) { continue; }
 		if (Story.Actor != Nobody && Story.Actor == From->CrewOf) { continue; } // crew do not talk about the boss
+		if (Story.What == Deed::Extortion && Story.How == Source::DoneToMe && OpinionOf(Teller, Story.Actor).Fear >= 15.f) { continue; } // too scared to say who
 		if (Story.Certainty * RetellCertainty < 0.2f) { continue; } // too worn out to repeat
 		if (!Best || Story.What > Best->What || (Story.What == Best->What && Story.Hour > Best->Hour)) { Best = &Story; }
 	}
@@ -313,6 +331,8 @@ Reaction Sim::ReactTo(PersonId NpcId, PersonId About) const
 	}
 	const Opinion View = OpinionOf(NpcId, About);
 	if (View.Trust <= -50.f && Person->Personality.Bravery > 0.6f && Person->Personality.Temper > 0.5f) { return Reaction::Fight; }
+	const Player* Collector = FindPlayer(About);
+	if (Collector && Collector->Rackets.count(NpcId)) { return Reaction::Refuse; } // running wouldn't help
 	if (View.Fear >= 30.f) { return Reaction::Flee; }
 	if (View.Trust <= -20.f) { return Reaction::Refuse; }
 	if (View.Trust >= 25.f) { return Reaction::Friendly; }
@@ -386,7 +406,14 @@ void Sim::AdvanceHour()
 		UpdateWork(Human);
 		UpdateFamily(Human);
 		UpdateInside(Human);
+		UpdateSchool(Human);
+		UpdateFarms(Human);
+		UpdateRackets(Human);
+		UpdateEstates(Human);
+		UpdateMood(Human); // last, so it sees everything that happened this hour
 	}
+	UpdateLand();
+	UpdateSupplies();
 	UpdateGigs();
 	UpdateCrew();
 	UpdateHostages();
@@ -499,19 +526,26 @@ int Sim::Extract(PersonId PlayerId)
 	Human->Carried = 0;
 	return Amount;
 }
+int Sim::EmptyPockets(Player& Who)
+{
+	const int Amount = Who.Carried;
+	Who.Carried = 0;
+	Who.Bag.clear();
+	Who.Game.Active = false;
+	return Amount;
+}
 int Sim::LoseCarried(PersonId PlayerId)
 {
 	Player* Human = FindPlayer(PlayerId);
 	if (!Human) { return 0; }
-	const int Amount = Human->Carried;
-	Human->Carried = 0;
-	Human->Bag.clear();
-	Human->Game.Active = false;
-	return Amount;
+	Felt(*Human, Moment::CloseCall);
+	Scare(*Human, Dread::Violence);
+	return EmptyPockets(*Human);
 }
+
 std::string Sim::Save() const
 {
-	std::string Out = "TOWN\t4\t" + Num(NextId) + "\t" + Num(Clock) + "\t" + Num(LastDirectedEvent) + "\t" + Num(LastDirectedHour) + "\t" + std::to_string(RandomState) + "\t" + Num(NextGigId) + "\t" + Num(LastScare) + "\n";
+	std::string Out = "TOWN\t5\t" + Num(NextId) + "\t" + Num(Clock) + "\t" + Num(LastDirectedEvent) + "\t" + Num(LastDirectedHour) + "\t" + std::to_string(RandomState) + "\t" + Num(NextGigId) + "\t" + Num(LastScare) + "\n";
 	for (Player P : Humans) // a copy, because PlayerNumbers hands out writable pointers
 	{
 		Out += "PLAYER\t" + Num(P.Id) + "\t" + Clean(P.Name);
@@ -521,7 +555,12 @@ std::string Sim::Save() const
 		for (const Charge& C : P.Charges) { Out += "CHARGE\t" + Num(C.EventId) + "\t" + Num(static_cast<int>(C.What)) + "\n"; }
 		for (int Learned : P.Perks) { Out += "PERK\t" + Num(Learned) + "\n"; }
 		for (const auto& Held : P.Bag) { Out += "BAG\t" + Num(Held.first) + "\t" + Num(Held.second.Count) + "\t" + Num(Held.second.Value) + "\n"; }
-		if (P.Panel || P.Dry || P.LastTask >= 0) { Out += "EXTRA\t" + Num(P.Panel) + "\t" + Num(P.Dry) + "\t" + Num(P.LastTask) + "\n"; }
+		for (const auto& Held : P.Locker) { Out += "LOCKER\t" + Num(Held.first) + "\t" + Num(Held.second.Count) + "\t" + Num(Held.second.Value) + "\n"; }
+		for (const auto& Next : P.Moments) { Out += "MOMENT\t" + Num(Next.first) + "\t" + Num(Next.second) + "\n"; }
+		for (const auto& Next : P.Dreads) { Out += "DREAD\t" + Num(Next.first) + "\t" + Num(Next.second) + "\n"; }
+		for (Farm& Of : P.Farms) { Out += PackAll("FARM", FarmNumbers(Of)); }
+		for (Estate& Of : P.Estates) { Out += PackAll("ESTATE", EstateNumbers(Of)); }
+		for (const auto& Next : P.Rackets) { Out += "RACKET\t" + Num(Next.first) + "\t" + Num(Next.second.Dues) + "\t" + Num(Next.second.Next) + "\n"; }
 		for (PersonId Id : P.Leads) { Out += "LEAD\t" + Num(Id) + "\n"; }
 		for (const auto& Seen : P.Cased) { Out += "CASED\t" + Num(Seen.first) + "\t" + Num(Seen.second) + "\n"; }
 		for (int Id : P.Settled) { Out += "SETTLED\t" + Num(Id) + "\n"; }
@@ -571,6 +610,18 @@ std::string Sim::Save() const
 	for (const auto& Hit : Searched) { Out += "SEARCHED\t" + Num(Hit.first.first) + "\t" + Num(Hit.first.second) + "\t" + Num(Hit.second) + "\n"; }
 	for (const auto& Hit : Emptied) { Out += "EMPTIED\t" + Num(Hit.first) + "\t" + Num(Hit.second) + "\n"; }
 	for (const Gig& J : OpenGigs) { Out += "JOB\t" + PackGig(J) + "\n"; }
+	for (const auto& Next : Supply) { Out += "SUPPLY\t" + Num(Next.first) + "\t" + Num(Next.second) + "\n"; }
+	for (const auto& Next : Trees) { Out += "TREE\t" + Num(Next.first) + "\t" + Num(Next.second) + "\n"; }
+	for (const auto& Next : Ground) { Out += "GROUND\t" + Num(Next.first) + "\t" + Num(Next.second) + "\n"; }
+	for (int House : MovedIn) { Out += "MOVEDIN\t" + Num(House) + "\n"; }
+	for (const auto& Next : Buried)
+	{
+		Out += "BURIED\t" + Num(Next.first) + "\t" + Num(Next.second.Cash);
+		for (int Held : Next.second.Goods) { Out += "\t" + Num(Held); }
+		for (int Held : Next.second.Bagged) { Out += "\t" + Num(Held); }
+		Out += "\n";
+		for (const auto& Held : Next.second.Things) { Out += "UNDER\t" + Num(Next.first) + "\t" + Num(Held.first) + "\t" + Num(Held.second.Count) + "\t" + Num(Held.second.Value) + "\n"; }
+	}
 	return Out + "END\n";
 }
 
@@ -583,7 +634,7 @@ bool Sim::Load(const std::string& Text)
 		if (Line.empty()) { continue; }
 		const std::vector<std::string> F = Split(Line, '\t');
 		const std::string& Kind = F[0];
-		if (Kind == "TOWN" && F.size() == 9 && F[1] == "4")
+		if (Kind == "TOWN" && F.size() == 9 && F[1] == "5")
 		{
 			Started = true;
 			Fresh.NextId = Int(F[2]); Fresh.Clock = Int(F[3]); Fresh.LastDirectedEvent = Int(F[4]); Fresh.LastDirectedHour = Int(F[5]);
@@ -599,7 +650,10 @@ bool Sim::Load(const std::string& Text)
 			P.Id = Int(F[1]); P.Name = F[2];
 			for (size_t Index = 0; Index < Numbers.size(); ++Index) { *Numbers[Index] = Int(F[3 + Index]); }
 			if (!InRange(P.Stage, static_cast<int>(CourtStage::Count)) || !InRange(P.Lives, static_cast<int>(Home::Count)) || !InRange(P.OfferCrime, static_cast<int>(Crime::Count))
-				|| !InRange(P.Employer + 1, static_cast<int>(Workplaces().size()) + 1)) { return false; }
+				|| !InRange(P.Employer + 1, static_cast<int>(Workplaces().size()) + 1) || !InRange(P.Step, StepsPerBatch) || !InRange(P.Rank, MaxRank + 1)
+				|| !InRange(P.Studying, static_cast<int>(Course::Count)) || !InRange(P.LastMood, static_cast<int>(MoodBand::Count))
+				|| (P.Lives == static_cast<int>(Home::House) && P.HomeHouse < 0)) { return false; }
+			for (const Want& Next : P.Wants) { if (!InRange(Next.Kind + 1, static_cast<int>(WantKind::Count) + 1) || Next.Goal < 1) { return false; } }
 			Fresh.Humans.push_back(P);
 		}
 		else if (Kind == "CHARGE" && F.size() == 3 && !Fresh.Humans.empty())
@@ -614,16 +668,54 @@ bool Sim::Load(const std::string& Text)
 			if (!InRange(Int(F[1]), static_cast<int>(Perk::Count))) { return false; }
 			Fresh.Humans.back().Perks.insert(Int(F[1]));
 		}
-		else if (Kind == "BAG" && F.size() == 4 && !Fresh.Humans.empty())
+		else if ((Kind == "BAG" || Kind == "LOCKER") && F.size() == 4 && !Fresh.Humans.empty())
 		{
 			if (!InRange(Int(F[1]), static_cast<int>(Things().size())) || Int(F[2]) <= 0 || Int(F[3]) < 0) { return false; }
-			HeldThings& Held = Fresh.Humans.back().Bag[Int(F[1])];
+			HeldThings& Held = (Kind == "BAG" ? Fresh.Humans.back().Bag : Fresh.Humans.back().Locker)[Int(F[1])];
 			Held.Count = Int(F[2]); Held.Value = Int(F[3]);
 		}
-		else if (Kind == "EXTRA" && F.size() == 4 && !Fresh.Humans.empty())
+		else if (Kind == "MOMENT" && F.size() == 3 && !Fresh.Humans.empty())
 		{
-			Player& P = Fresh.Humans.back();
-			P.Panel = Int(F[1]); P.Dry = Int(F[2]); P.LastTask = Int(F[3]);
+			if (!InRange(Int(F[1]), static_cast<int>(Moment::Count))) { return false; }
+			Fresh.Humans.back().Moments[Int(F[1])] = Int(F[2]);
+		}
+		else if (Kind == "DREAD" && F.size() == 3 && !Fresh.Humans.empty())
+		{
+			if (!InRange(Int(F[1]), static_cast<int>(Dread::Count))) { return false; }
+			Fresh.Humans.back().Dreads[Int(F[1])] = Int(F[2]);
+		}
+		else if ((Kind == "FARM" || Kind == "ESTATE") && !Fresh.Humans.empty())
+		{
+			Farm Land;
+			Estate Owned;
+			const std::vector<int*> Numbers = Kind == "FARM" ? FarmNumbers(Land) : EstateNumbers(Owned);
+			if (F.size() != 1 + Numbers.size()) { return false; }
+			for (size_t Index = 0; Index < Numbers.size(); ++Index) { *Numbers[Index] = Int(F[1 + Index]); }
+			if (!InRange(Land.Kind, static_cast<int>(FarmKind::Count)) || !InRange(Owned.Stage + 1, BuildStages + 2)) { return false; }
+			if (Kind == "FARM") { Fresh.Humans.back().Farms.push_back(Land); }
+			else if (Owned.House < 0) { return false; }
+			else { Fresh.Humans.back().Estates.push_back(Owned); }
+		}
+		else if (Kind == "RACKET" && F.size() == 4 && !Fresh.Humans.empty())
+		{
+			Racket& Of = Fresh.Humans.back().Rackets[Int(F[1])];
+			Of.Dues = Int(F[2]); Of.Next = Int(F[3]);
+		}
+		else if (Kind == "SUPPLY" && F.size() == 3) { Fresh.Supply[Int(F[1])] = Int(F[2]); }
+		else if (Kind == "TREE" && F.size() == 3) { Fresh.Trees[Int(F[1])] = Int(F[2]); }
+		else if (Kind == "GROUND" && F.size() == 3) { Fresh.Ground[Int(F[1])] = Int(F[2]); }
+		else if (Kind == "MOVEDIN" && F.size() == 2) { Fresh.MovedIn.insert(Int(F[1])); }
+		else if (Kind == "BURIED" && F.size() == 9)
+		{
+			Cache& Hole = Fresh.Buried[Int(F[1])];
+			Hole.Cash = Int(F[2]);
+			for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Hole.Goods[Index] = Int(F[static_cast<size_t>(3 + Index)]); Hole.Bagged[Index] = Int(F[static_cast<size_t>(6 + Index)]); }
+		}
+		else if (Kind == "UNDER" && F.size() == 5)
+		{
+			if (!InRange(Int(F[2]), static_cast<int>(Things().size())) || Int(F[3]) <= 0) { return false; }
+			HeldThings& Held = Fresh.Buried[Int(F[1])].Things[Int(F[2])];
+			Held.Count = Int(F[3]); Held.Value = Int(F[4]);
 		}
 		else if (Kind == "SEARCHED" && F.size() == 4)
 		{

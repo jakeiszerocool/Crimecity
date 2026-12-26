@@ -43,7 +43,8 @@ const CrimeFacts& Facts(Crime What)
 		{"possession with intent to deliver", "Class F felony", true, false, 90, 60, 30, 1000},
 		{"possession with intent to deliver", "Class E felony", true, false, 120, 60, 42, 1500},
 		{"possession with intent to deliver", "Class D felony", true, false, 180, 120, 60, 2500},
-		{"possession with intent to deliver", "Class C felony", true, false, 300, 180, 96, 4000}};
+		{"possession with intent to deliver", "Class C felony", true, false, 300, 180, 96, 4000},
+		{"extortion", "Class H felony", true, true, 36, 36, 14, 500}};
 	static_assert(sizeof(List) / sizeof(List[0]) == static_cast<size_t>(Crime::Count), "one row for every crime");
 	return List[static_cast<int>(What)];
 }
@@ -94,6 +95,7 @@ Crime Reduced(Crime What)
 	default: return What;
 	}
 }
+bool HasLawyer(const Player& Who) { return Who.Lawyer || HasDegree(Who, Course::LawSchool); } // you can speak for yourself, and mean it
 CourtStage StageOf(const Player& Who) { return static_cast<CourtStage>(Who.Stage); }
 void SetStage(Player& Who, CourtStage To, int Hour) { Who.Stage = static_cast<int>(To); Who.NextCourt = Hour; }
 }
@@ -120,6 +122,7 @@ Crime Sim::Classify(const TruthEvent& Fact) const
 		return Victim && Victim->Job == Role::Cop ? Crime::BatteryToOfficer : Crime::Battery;
 	}
 	if (Fact.What == Deed::Dealing) { return Crime::DrugsI; }
+	if (Fact.What == Deed::Extortion) { return Crime::Extortion; }
 	if (Fact.What == Deed::Burglary) { return Fact.Target == Nobody ? Crime::Burglary : Crime::HomeBurglary; }
 	if (Fact.What == Deed::Kidnap)
 	{
@@ -162,7 +165,7 @@ int Sim::Arrest(PersonId PlayerId)
 {
 	Player* Human = FindPlayer(PlayerId);
 	if (!Human || InCustody(PlayerId)) { return 0; }
-	const int Seized = LoseCarried(PlayerId);
+	const int Seized = EmptyPockets(*Human);
 	Human->OnShift = 0;
 	Human->Asleep = 0;
 	StepOutside(PlayerId);
@@ -201,6 +204,7 @@ int Sim::Arrest(PersonId PlayerId)
 		SetFree(Person);
 	}
 	Human->OutOnBail = 0;
+	Strain(*Human, 20);
 	MeetInmates(*Human);
 	SetStage(*Human, CourtStage::Report, Clock + 1);
 	Tell(PlayerId, "You're booked into the county jail. The D.A. is reading the police report.");
@@ -257,7 +261,7 @@ void Sim::HoldHearing(Player& Who)
 	const float Strength = CaseStrength(Who.Id, Top);
 	const Crime Deal = Strength < 0.8f ? Reduced(Top.What) : Top.What; // a shaky case gets a better deal
 	Who.OfferCrime = static_cast<int>(Deal);
-	Who.OfferMonths = std::max(1, Facts(Deal).Usual * (Who.Lawyer ? 5 : 6) / 10 * (4 + std::min(4, Who.Convictions)) / 4);
+	Who.OfferMonths = std::max(1, Facts(Deal).Usual * (HasLawyer(Who) ? 5 : 6) / 10 * (4 + std::min(4, Who.Convictions)) / 4);
 	SetStage(Who, CourtStage::Offer, Clock + HoursToRespond);
 	Tell(Who.Id, "The D.A.'s offer: plead guilty to " + std::string(Facts(Deal).Name) + " and they'll recommend " + Term(Who.OfferMonths) + ". The judge doesn't have to follow it.");
 }
@@ -267,7 +271,7 @@ void Sim::HoldTrial(Player& Who)
 	std::vector<Charge> Guilty, Hung;
 	for (const Charge& Of : Who.Charges)
 	{
-		const float Case = CaseStrength(Who.Id, Of) - (Who.Lawyer ? 0.12f : 0.f) + 0.3f * (Roll() - 0.5f);
+		const float Case = CaseStrength(Who.Id, Of) - (HasLawyer(Who) ? 0.12f : 0.f) + 0.3f * (Roll() - 0.5f);
 		int Votes = 0;
 		for (int Juror = 0; Juror < 12; ++Juror) { if (Case + 0.2f * (Roll() - 0.5f) > 0.55f) { ++Votes; } }
 		if (Votes == 12) { Guilty.push_back(Of); }
@@ -339,7 +343,7 @@ void Sim::Sentence(Player& Who, const std::vector<Charge>& Guilty, bool bPlea)
 		Text += (Top.What == Crime::Homicide ? "life in prison, with release possible after " : "") + Term(Total) + (Top.What == Crime::Homicide ? "" : " in prison")
 			+ ", then " + Term(After) + " of extended supervision.";
 		Who.SupervisionWaiting = After * HoursPerPrisonMonth;
-		if (Who.Employer >= 0) { Who.Employer = -1; Text += " You lose your job."; }
+		if (Who.Employer >= 0) { LeaveJob(Who); Text += " You lose your job."; }
 	}
 	Tell(Who.Id, Text);
 	CloseCase(Who, true);
@@ -439,7 +443,7 @@ void Sim::CourtChoices(const Player& Who, bool bAtCourt, std::vector<Choice>& Ou
 		Offer(Act::TakePlea, "Plead guilty to " + std::string(Facts(static_cast<Crime>(Who.OfferCrime)).Name) + " (" + Term(Who.OfferMonths) + " recommended)");
 		Offer(Act::GoToTrial, "Go to trial");
 	}
-	if (!Who.Lawyer && (InCustody(Who.Id) || bAtCourt)) { Offer(Act::HireLawyer, "Hire a private lawyer for " + Dollars(LawyerFee)); }
+	if (!HasLawyer(Who) && (InCustody(Who.Id) || bAtCourt)) { Offer(Act::HireLawyer, "Hire a private lawyer for " + Dollars(LawyerFee)); }
 }
 
 std::string Sim::DoCourt(Player& Who, Act What)

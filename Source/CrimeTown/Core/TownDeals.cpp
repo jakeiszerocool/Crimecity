@@ -14,6 +14,9 @@ constexpr float SmallTrust = 15.f;  // enough for a favor or an old story
 constexpr float SecretTrust = 40.f;
 constexpr float CrewTrust = 50.f;
 constexpr float QuitTrust = 30.f;
+constexpr float ContractTrust = 40.f; // before a gangster asks for a killing
+constexpr int ContractSkill = 3;
+constexpr int ContractHours = 96;
 
 std::string Money(int Amount) { return "$" + std::to_string(Amount); }
 float Limit(float Value) { return std::max(-100.f, std::min(100.f, Value)); }
@@ -31,7 +34,8 @@ void Sim::Practise(PersonId PlayerId, Skill What, int Amount)
 {
 	Player* Human = FindPlayer(PlayerId);
 	if (!Human) { return; }
-	if (Human->Lonely >= 80) { Amount = (Amount + 1) / 2; } // hard to care about anything alone
+	static const int ByMood[] = {70, 85, 100, 110, 125}; // percent, for each MoodBand. It's hard to care about anything when you're miserable
+	Amount = (Amount * ByMood[Human->LastMood] + 50) / 100;
 	if (Has(PlayerId, Perk::QuickStudy)) { Amount += (Amount + 4) / 5; }
 	const int Before = SkillLevel(PlayerId, What), Points = PerkPointsOf(*Human);
 	Human->Practice[static_cast<int>(What)] += (Amount * (9 + Human->Traits[static_cast<int>(Base::Smarts)]) + 9) / 10; // smart people learn faster
@@ -50,7 +54,7 @@ int Sim::MaxHealth(PersonId PlayerId) const { return 85 + 15 * BaseOf(PlayerId, 
 float Sim::SpeedFactor(PersonId PlayerId) const
 {
 	const Player* Human = FindPlayer(PlayerId);
-	const bool bWornOut = Human && (Human->Hunger >= 80 || Human->Tired >= 80);
+	const bool bWornOut = Human && (Human->Hunger >= 80 || Human->Tired >= 80 || Human->Cold >= 85 || Clock < Human->SickUntil);
 	return (0.97f + 0.03f * static_cast<float>(BaseOf(PlayerId, Base::Quickness))) * (bWornOut ? 0.85f : 1.f) * (Has(PlayerId, Perk::Runner) ? 1.08f : 1.f);
 }
 float Sim::SprintSeconds(PersonId PlayerId) const { return 6.f + 1.5f * static_cast<float>(SkillLevel(PlayerId, Skill::Endurance)) + (Has(PlayerId, Perk::DeepBreath) ? 4.f : 0.f); }
@@ -69,6 +73,9 @@ void Sim::HadTalk(PersonId PlayerId, PersonId NpcId)
 	Shift(*Person, PlayerId, Has(PlayerId, Perk::GoodListener) ? 2.f : 1.f, 0.f, 0.f);
 	Practise(PlayerId, Skill::Charisma, 4);
 	Human->Lonely = std::max(0, Human->Lonely - 5);
+	Human->Bored = std::max(0, Human->Bored - 2);
+	Did(*Human, WantKind::Talk);
+	Did(*Human, WantKind::SeePeople);
 }
 
 int Sim::WantedLevel(PersonId PlayerId) const
@@ -168,7 +175,15 @@ bool Sim::MakeOffer(PersonId PlayerId, Npc& Giver)
 		}
 		const float Pick = Roll();
 		Offer = Gig();
-		if (Marks.empty() || Pick < 0.34f)
+		const bool bTrusted = OpinionOf(Giver.Id, PlayerId).Trust >= ContractTrust && std::max(SkillLevel(PlayerId, Skill::Fighting), std::max(SkillLevel(PlayerId, Skill::Sneaking), SkillLevel(PlayerId, Skill::Streetwise))) >= ContractSkill;
+		if (!Marks.empty() && bTrusted && Roll() < 0.4f)
+		{
+			Offer.Kind = GigKind::Kill;
+			Offer.Target = Marks[static_cast<size_t>(std::min(static_cast<int>(Marks.size()) - 1, static_cast<int>(Roll() * static_cast<float>(Marks.size()))))];
+			Offer.Pay = 1500 + 100 * static_cast<int>(Roll() * 26.f);
+			Offer.Text = NameOf(Offer.Target) + " knows things they shouldn't. I need that to stop being a problem. Learn when they're alone first.";
+		}
+		else if (Marks.empty() || Pick < 0.34f)
 		{
 			Offer.Kind = GigKind::Rob;
 			Offer.Pay = 150;
@@ -216,7 +231,7 @@ std::string Sim::DoBusiness(PersonId PlayerId, PersonId NpcId)
 		if (Open.Taker != PlayerId || Open.Giver != NpcId || Open.State != GigState::Done) { continue; }
 		OpenGigs.erase(OpenGigs.begin() + static_cast<std::ptrdiff_t>(Index));
 		const int Total = Open.Pay + Open.Pay * (15 * CrewSize(PlayerId) + (Has(PlayerId, Perk::TopDollar) ? 20 : 0)) / 100;
-		Human->Carried += Total;
+		Earn(*Human, Total, false);
 		Shift(*Person, PlayerId, 15.f, 0.f, 10.f);
 		Person->GoalProgress = std::min(1.f, Person->GoalProgress + 0.25f);
 		Practise(PlayerId, Skill::Streetwise, 12);
@@ -233,8 +248,9 @@ std::string Sim::DoBusiness(PersonId PlayerId, PersonId NpcId)
 		if (Open.State == GigState::Taken) { return Person->Name + " is still waiting: \"" + Open.Text + "\""; }
 		if (Busy >= MaxGigs) { return "You already have " + std::to_string(MaxGigs) + " jobs. Finish one first."; }
 		Open.State = GigState::Taken;
-		Open.Due = Clock + GigHours;
-		return "You took the job. You have " + std::to_string(GigHours) + " hours.";
+		const int Hours = Open.Kind == GigKind::Kill ? ContractHours : GigHours;
+		Open.Due = Clock + Hours;
+		return "You took the job. You have " + std::to_string(Hours) + " hours.";
 	}
 
 	if (Person->Job != Role::Gangster && OpinionOf(NpcId, PlayerId).Trust < SmallTrust)
@@ -253,8 +269,10 @@ void Sim::CheckGigs(Deed What, PersonId Actor, PersonId Target)
 		if (Open.Taker != Actor || Open.State != GigState::Taken) { continue; }
 		const bool bRobbed = Open.Kind == GigKind::Rob && What == Deed::Robbery;
 		const bool bScared = Open.Kind == GigKind::Scare && Open.Target == Target && (What == Deed::Threat || What == Deed::Hurt);
-		if (!bRobbed && !bScared) { continue; }
+		const bool bKilled = Open.Kind == GigKind::Kill && Open.Target == Target && What == Deed::Kill;
+		if (!bRobbed && !bScared && !bKilled) { continue; }
 		Open.State = GigState::Done;
+		if (Player* Hired = bKilled ? FindPlayer(Actor) : nullptr) { ++Hired->Feats[static_cast<int>(Feat::Contracts)]; }
 		Tell(Actor, "Job done. Go see " + NameOf(Open.Giver) + " for your " + Money(Open.Pay) + ".");
 	}
 }

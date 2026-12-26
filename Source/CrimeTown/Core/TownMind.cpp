@@ -51,6 +51,7 @@ Deed DeedIn(const std::string& Plain)
 	if (SaysAny(Plain, {"hurt", "beat up", "attacked", "attack", "hit", "punched", "jumped"})) { return Deed::Hurt; }
 	if (SaysAny(Plain, {"rob", "robbed", "robbery", "robbing", "robber", "stole", "steal", "stealing", "stolen", "held up"})) { return Deed::Robbery; }
 	if (SaysAny(Plain, {"burglar", "burglary", "broke into", "break in", "broke in", "burglarized"})) { return Deed::Burglary; }
+	if (SaysAny(Plain, {"extort", "extorted", "extorting", "extortion", "shaking down", "shakedown", "protection money"})) { return Deed::Extortion; }
 	if (SaysAny(Plain, {"dealing", "sells drugs", "selling drugs", "deals drugs"})) { return Deed::Dealing; }
 	if (SaysAny(Plain, {"threatened", "threat"})) { return Deed::Threat; }
 	return Deed::Count;
@@ -349,6 +350,7 @@ struct Mind
 		case Deed::Insult: return Actor + " insulted " + Target;
 		case Deed::Threat: return Actor + " threatened " + Target;
 		case Deed::Dealing: return Actor + (Known.Actor == Speaker ? " were dealing" : " was dealing");
+		case Deed::Extortion: return Actor + (Known.Actor == Speaker ? " are making " : " is making ") + Target + " pay to be left alone";
 		case Deed::Burglary: return Actor + " broke into " + Spot;
 		case Deed::Robbery: return Actor + (bTarget ? " robbed " + Target : std::string(" pulled a robbery"));
 		case Deed::Hurt: return Actor + " beat up " + Target;

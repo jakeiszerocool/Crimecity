@@ -53,7 +53,8 @@ const std::vector<ThingFacts>& Things()
 		{"a jewelry box", 260, 1, ThingUse::Sell}, {"a gold watch", 380, 1, ThingUse::Sell}, {"a painting", 600, 4, ThingUse::Sell}, {"a phone", 110, 1, ThingUse::Sell},
 		{"a car stereo", 60, 1, ThingUse::Sell}, {"a power drill", 70, 2, ThingUse::Sell}, {"a coil of copper wire", 24, 1, ThingUse::Sell}, {"a leather jacket", 85, 2, ThingUse::Sell},
 		{"sunglasses", 18, 1, ThingUse::Sell}, {"a fishing rod", 55, 2, ThingUse::Sell}, {"a rare baseball card", 240, 1, ThingUse::Sell}, {"a wedding ring", 320, 1, ThingUse::Sell},
-		{"a wrapped sandwich", 0, 1, ThingUse::Eat}, {"an energy drink", 0, 1, ThingUse::Wake}, {"a set of lockpicks", 0, 1, ThingUse::Pick}};
+		{"a wrapped sandwich", 0, 1, ThingUse::Eat}, {"an energy drink", 0, 1, ThingUse::Wake}, {"a set of lockpicks", 0, 1, ThingUse::Pick},
+		{"an axe", 0, 2, ThingUse::Keep}, {"a chainsaw", 0, 3, ThingUse::Keep}, {"a shovel", 0, 2, ThingUse::Keep}, {"a sapling", 0, 1, ThingUse::Keep}, {"a rebuilt radio", 95, 2, ThingUse::Sell}, {"an old coin", 45, 1, ThingUse::Sell}};
 	return List;
 }
 
@@ -145,7 +146,7 @@ std::string Sim::BagText(PersonId PlayerId) const
 std::string Sim::Receive(Player& Who, const Haul& Found)
 {
 	std::string Text;
-	if (Found.Cash > 0) { Who.Carried += Found.Cash; Text = InDollars(Found.Cash); }
+	if (Found.Cash > 0) { Earn(Who, Found.Cash, false); Text = InDollars(Found.Cash); }
 	bool bFull = false;
 	for (int Thing : Found.Things)
 	{
@@ -171,6 +172,7 @@ std::string Sim::OpenStash(Player& Who, const Nearby& Here, bool bWon)
 	}
 	if (!bWon) { Practise(Who.Id, Skill::Streetwise, 3); return "The pick snaps and the car starts honking. Time to go."; }
 	if (What == StashKind::Car) { Practise(Who.Id, Skill::Streetwise, 6); }
+	if (What == StashKind::Trash || What == StashKind::Dumpster) { Did(Who, WantKind::Scavenge); Who.Grime = std::min(100, Who.Grime + 6); }
 	Haul Found = HaulOf(What, Here.Stash, Clock / 24);
 	// Bad luck has a limit: after three empty ones in a row, the next always holds something.
 	for (int Again = 1; Again < 50 && Found.Cash == 0 && Found.Things.empty() && Who.Dry >= 3; ++Again) { Found = HaulOf(What, Here.Stash, Clock / 24 + 5000 * Again); }
@@ -234,7 +236,7 @@ void Sim::LootChoices(const Player& Who, const Nearby& Here, std::vector<Choice>
 	{
 		if (Person->Job != Role::Cop && Person->Job != Role::Guard && Person->CrewOf != Who.Id && !IsSearched(StashKind::Pocket, Here.Who)) { Offer(Act::PickPocket, 0, "Pick their pocket"); }
 		int Worth = 0;
-		for (const auto& Held : Who.Bag) { Worth += Held.second.Value; }
+		for (const auto& Held : Who.Bag) { Worth += Held.second.Value * (Held.first == WantedThing() ? 2 : 1); }
 		const int Price = static_cast<int>(static_cast<float>(Worth) * BuyerRate(Who.Id, Here.Who));
 		if (Price > 0) { Offer(Act::SellThings, 0, "Sell what's in your bag (" + InDollars(Price) + ")"); }
 	}
@@ -254,7 +256,7 @@ std::string Sim::DoLoot(Player& Who, const Nearby& Here, Act What, int Extra)
 	case Act::StealStash:
 		if (Here.StashOf != StashKind::Car) { return OpenStash(Who, Here, true); }
 		if (Churn(Here.Stash, Clock / 24, 30) % 100u < 25u) { return "It isn't even locked. " + OpenStash(Who, Here, true); } // small-town habits
-		BeginGame(Who, GameKind::Lock, Here, 1);
+		BeginGame(Who, Task::PickLock, Here, 0, 1);
 		SpendPicks(Who);
 		return std::string();
 	case Act::ReturnWallet:
@@ -269,7 +271,7 @@ std::string Sim::DoLoot(Player& Who, const Nearby& Here, Act What, int Extra)
 		Who.Carried += Reward;
 		return FindNpc(Person)->Name + " counts the money twice. It's all there." + (Reward > 0 ? " You get " + InDollars(Reward) + " for your trouble." : " You get a thank you.");
 	}
-	case Act::PickPocket: BeginGame(Who, GameKind::Pocket, Here, 2); return std::string();
+	case Act::PickPocket: BeginGame(Who, Task::LiftWallet, Here); return std::string();
 	case Act::SellThings:
 	{
 		const float Rate = BuyerRate(Who.Id, Here.Who);
@@ -277,11 +279,12 @@ std::string Sim::DoLoot(Player& Who, const Nearby& Here, Act What, int Extra)
 		for (auto Next = Who.Bag.begin(); Next != Who.Bag.end();)
 		{
 			if (Next->second.Value <= 0) { ++Next; continue; }
-			Worth += Next->second.Value;
+			Worth += Next->second.Value * (Next->first == WantedThing() ? 2 : 1); // somebody has a buyer waiting for one of those this week
 			Next = Who.Bag.erase(Next);
 		}
 		const int Price = static_cast<int>(static_cast<float>(Worth) * Rate);
-		Who.Carried += Price;
+		Earn(Who, Price, false);
+		Did(Who, WantKind::SellLoot);
 		Shift(*FindNpc(Here.Who), Who.Id, 2.f, 0.f, 1.f);
 		Practise(Who.Id, Skill::Streetwise, 4 + Worth / 100);
 		return NameOf(Here.Who) + " looks it all over and gives you " + InDollars(Price) + ".";

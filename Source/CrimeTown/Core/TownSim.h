@@ -88,9 +88,40 @@ public:
 	bool CanSkipTime(PersonId PlayerId) const;                    // asleep, or locked up with nothing to decide
 	float CaseStrength(PersonId PlayerId, const Charge& Of) const; // 0..1, from people who saw it and will testify
 
-	// Needs and home
+	// Needs, mood and home. See TownMood.cpp and TownHome.cpp.
 	bool IsAsleep(PersonId PlayerId) const;
 	int TakeHarm(PersonId PlayerId); // injuries since the last call
+	int MoodOf(PersonId PlayerId) const;            // 0..100
+	MoodBand BandOf(PersonId PlayerId) const;       // good moods learn faster
+	std::vector<MoodPart> MoodParts(PersonId PlayerId) const; // why
+	std::vector<WantCard> WantsOf(PersonId PlayerId) const;
+	int ComfortOf(PersonId PlayerId) const;         // 0..100, of the place you live
+	int HomeNumber(PersonId PlayerId) const;        // the inside of where you live: a house number, or HomeInside()
+	void NoteRoof(PersonId PlayerId, bool bUnder);  // the game world tells whether you're out in the weather
+
+	// The town makes things. How well each workplace is doing, 0..100, moves prices and more.
+	int SupplyOf(int Work) const;
+	int PriceAt(int Work, int Cost) const;
+	bool IsAtWork(PersonId PlayerId, const Nearby& Here) const; // several jobs can share a building
+
+	// Land. See TownGround.cpp.
+	static int LandNumber(float X, float Y); // one for every meter of town, from centimeters. Round ground to the nearest 200 first. -1 is out of bounds
+	int TreeState(int Number) const;         // 0 standing, 1 a stump, 2 a sapling
+	int GroundAt(int Number) const;          // steps of 25 cm, -12 to 12
+	const std::map<int, int>& Dug() const { return Ground; }
+	const std::map<int, int>& Cut() const { return Trees; } // number -> hour it was cut, or minus the hour it was planted
+
+	// Houses to buy, fix and build. See TownProperty.cpp.
+	bool IsVacant(int House) const;
+	bool IsForSale(int House) const;
+	static bool IsRunDown(int House);
+	static int ValueOf(int House);             // in good repair
+	int WorthOf(const Estate& Of) const;       // as it stands
+	const Estate* EstateOf(PersonId PlayerId, int House) const;
+	const Estate* EstateOn(int Lot) const;     // whoever owns it
+	int HouseOnLot(int Lot) const;             // its number once somebody is building or living there, or -1
+
+	bool RideTo(PersonId PlayerId, int Extra, float& X, float& Y, int& House) const; // where Act::Ride goes
 
 	// The street side
 	std::string AskAround(PersonId PlayerId, PersonId NpcId, const std::string& Line); // what they let slip, or nothing
@@ -145,8 +176,11 @@ private:
 	int Thrift(const Player& Who, int Cost) const;
 	void SetupChoices(const Player& Who, std::vector<Choice>& Out) const; // TownLife.cpp
 	std::string DoSetup(Player& Who, Act What, int Extra);
-	void WorkChoices(const Player& Who, int Where, std::vector<Choice>& Out) const;
-	std::string DoWork(Player& Who, int Where, Act What);
+	void WorkChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const; // TownWork.cpp
+	std::string DoWork(Player& Who, const Nearby& Here, Act What, int Extra);
+	std::string Worked(Player& Who, float Quality);
+	void LeaveJob(Player& Who);
+	void UpdateSupplies();
 	void RomanceChoices(const Player& Who, const Npc& With, std::vector<Choice>& Out) const;
 	std::string DoRomance(Player& Who, Npc& With, Act What);
 	std::string DoFamily(Player& Who, Act What);
@@ -154,9 +188,71 @@ private:
 	void UpdateWork(Player& Who);
 	void UpdateFamily(Player& Who);
 
-	void NeedChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const; // TownLife.cpp
-	std::string DoNeed(Player& Who, const Nearby& Here, Act What);
+	// Being well. TownMood.cpp
+	void Felt(Player& Who, Moment What);
+	void Did(Player& Who, WantKind What, int Amount = 1); // you may have wanted that
+	void Strain(Player& Who, int Amount);                 // stress. Streetwise people take more in their stride
+	void Scare(Player& Who, Dread What);
+	void Earn(Player& Who, int Amount, bool bBank);
+	void FallSick(Player& Who, int Hours);
+	void PickDream(Player& Who);
+	void PickWants(Player& Who);
+	int DreamCount(const Player& Who, WantKind What, int& Goal) const;
+	void UpdateMood(Player& Who);
+
+	// Home and shops. TownHome.cpp
+	void NeedChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const;
+	void ShopChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const;
+	std::string DoNeed(Player& Who, const Nearby& Here, Act What, int Extra);
+	std::string BuyWare(Player& Who, const Nearby& Here, int Ware);
+	std::string MoveOut(Player& Who, const Nearby& Here);
+	void LoseHome(Player& Who);
+	void Tire(Player& Who, int Tired, int Grime);
 	void UpdateNeeds(Player& Who);
+	void UpdateHome(Player& Who);
+	void Cooked(Player& Who, float Quality);
+	void Trained(Player& Who, float Quality);
+	std::string FixedJunk(Player& Who, float Quality);
+
+	// College. TownSchool.cpp
+	void SchoolChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const;
+	std::string DoSchool(Player& Who, const Nearby& Here, Act What, int Extra);
+	std::string Taught(Player& Who, float Quality);
+	std::string Graded(Player& Who, float Quality);
+	void UpdateSchool(Player& Who);
+
+	// Farms. TownFarm.cpp
+	void FarmChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const;
+	std::string DoFarm(Player& Who, const Nearby& Here, Act What, int Extra);
+	std::string FarmWorked(Player& Who, int Chore, float Quality);
+	void UpdateFarms(Player& Who);
+
+	// Trees, lumber and earth. TownGround.cpp
+	void LandChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const;
+	std::string DoLand(Player& Who, const Nearby& Here, Act What);
+	std::string Felled(Player& Who, const Nearby& Here, int Tree, float Quality);
+	void UpdateLand();
+
+	// Bagging, extortion and contracts. TownCareers.cpp
+	void CareerChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const;
+	std::string DoCareer(Player& Who, const Nearby& Here, Act What, int Extra);
+	std::string Bagged(Player& Who, int What, float Quality);
+	std::string ShookDown(Player& Who, const Nearby& Here, bool bWon, float Quality);
+	std::string Followed(Player& Who, const Nearby& Here, bool bWon);
+	std::string Struck(Player& Who, const Nearby& Here, bool bWon);
+	Gig* ContractOn(PersonId PlayerId, PersonId Target);
+	const Gig* ContractOn(PersonId PlayerId, PersonId Target) const;
+	int WantedThing() const; // what buyers pay double for this week
+	void UpdateRackets(Player& Who);
+
+	// Real estate. TownProperty.cpp
+	void PropertyChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const;
+	std::string DoProperty(Player& Who, const Nearby& Here, Act What, int Extra);
+	std::string Repaired(Player& Who, int House, int Part, float Quality);
+	Estate* MyEstate(Player& Who, int House);
+	int MaterialsFor(const Player& Who, int Cost, int& BoardsUsed) const;
+	void UpdateEstates(Player& Who);
+
 	void StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const; // TownStreet.cpp
 	std::string DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int Extra);
 	void InsideHouseChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const; // TownHouse.cpp
@@ -165,6 +261,7 @@ private:
 	std::string TakeItem(Player& Who, int Item, bool bOpened = false);
 	std::string JamDoor(Player& Who, const Nearby& Here);
 	std::string LockSafe(Player& Who);
+	int EmptyPockets(Player& Who);
 	void Report(PersonId NpcId, int EventId);
 	void UpdateHouse(Player& Who);
 	void UpdateReports();
@@ -173,10 +270,9 @@ private:
 	void UpdateHostages();
 	void ChargeForGoods(Player& Who);
 
-	void BeginGame(Player& Who, GameKind Kind, const Nearby& Here, int Rounds); // TownGames.cpp
+	void BeginGame(Player& Who, Task What, const Nearby& Here, int Subject = 0, int Rounds = 0); // TownGames.cpp
 	std::string EndGame(Player& Who, const Nearby& Here, bool bWon, float Quality);
 	std::string SkillDecides(Player& Who, const Nearby& Here);
-	void StartTask(Player& Who, const Nearby& Here);
 	void MarkSearched(StashKind What, int Id); // TownLoot.cpp
 	void UpdateLoot();
 	bool PutInBag(Player& Who, int Thing, int Value);
@@ -216,6 +312,12 @@ private:
 	std::map<int, int> Burgled;  // house -> hour
 	std::map<std::pair<int, int>, int> Searched; // StashKind and number -> hour
 	std::map<int, int> Emptied;  // house -> one bit for each item taken
+	std::map<int, int> Supply;   // workplace -> 0..100, 45 when nobody has touched it
+	std::map<int, int> Trees;    // see Cut()
+	std::map<int, int> Ground;   // land number -> steps up or down
+	struct Cache { int Cash = 0; int Goods[static_cast<int>(Drug::Count)] = {}; int Bagged[static_cast<int>(Drug::Count)] = {}; std::map<int, HeldThings> Things; };
+	std::map<int, Cache> Buried; // under a square of ground
+	std::set<int> MovedIn;       // houses players sold. Somebody lives there now
 	std::map<PersonId, std::vector<std::string>> Messages; // shown once, not saved
 	int NextId = 1;
 	int NextGigId = 1;
