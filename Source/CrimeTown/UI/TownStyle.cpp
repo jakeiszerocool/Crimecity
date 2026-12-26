@@ -2,6 +2,7 @@
 #include "Brushes/SlateColorBrush.h"
 #include "Brushes/SlateNoResource.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
+#include "Fonts/CompositeFont.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/Paths.h"
@@ -18,9 +19,12 @@ namespace TownUi
 {
 FSlateFontInfo Font(EFace Face, int32 Size)
 {
-	static const FString Folder = FPaths::ProjectContentDir() / TEXT("UI/Fonts");
-	const TCHAR* File = Face == EFace::Black ? TEXT("Overpass-Black.ttf") : Face == EFace::Bold ? TEXT("Overpass-Bold.ttf") : TEXT("Overpass-Regular.ttf");
-	return FSlateFontInfo(Folder / File, static_cast<float>(Size));
+	const auto Load = [](const TCHAR* File) -> TSharedPtr<const FCompositeFont>
+	{
+		return MakeShared<FStandaloneCompositeFont>(NAME_None, FPaths::ProjectContentDir() / TEXT("UI/Fonts") / File, EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+	};
+	static const TSharedPtr<const FCompositeFont> Faces[] = {Load(TEXT("Overpass-Regular.ttf")), Load(TEXT("Overpass-Bold.ttf")), Load(TEXT("Overpass-Black.ttf"))};
+	return FSlateFontInfo(Faces[static_cast<int32>(Face)], static_cast<float>(Size));
 }
 
 float TextWidth(const FString& Text, const FSlateFontInfo& Face)
