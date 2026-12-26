@@ -274,7 +274,7 @@ void StartTownShots(ATownHud* Hud)
 		if (Me.GetController()) { Me.GetController()->SetControlRotation(FRotator(-6.0, Facing.Yaw, 0.0)); }
 	});
 	Steps.Add([](ATownHud&, ATownPlayer& Me) { if (ATownGameMode* Mode = Me.GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SpawnPeople(8); } });
-	for (int32 Wait = 0; Wait < 1; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
+	Steps.Add([](ATownHud&, ATownPlayer&) {}); // they need a moment to land on their feet
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("47_strangers")); });
 	Steps.Add([](ATownHud&, ATownPlayer& Me)
 	{
