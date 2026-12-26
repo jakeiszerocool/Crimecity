@@ -81,6 +81,9 @@ for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path
         else:
             set_nanite(mesh, fallback_target=unreal.NaniteFallbackTarget.RELATIVE_ERROR, fallback_relative_error=two_centimeters(mesh))
             exact += 1
+            if name.startswith("SM_Ground"):  # the game cuts holes in it where people dig
+                mesh.set_editor_property("allow_cpu_access", True)
+                unreal.EditorAssetLibrary.save_loaded_asset(mesh)
     except Exception as error:
         stuck.append(f"{name}: {error}")
 if stuck:
