@@ -570,8 +570,10 @@ def export():
         print(f"{file}.glb: {len(kit)} meshes, {size:.1f} MB")
         if size > MOST_MB:
             raise SystemExit(f"{file}.glb is too big for GitHub. Split it further in kit_file().")
+    def number(v):
+        return f"{float(f'{v:.3g}')}f"  # without the f, Windows warns about every line until the build fails
     lines = ["// Made by Art/Source/build_kit.py. Do not edit by hand.", "// mesh, X, Y, Z (Unreal units), yaw, scale X, Y, Z"]
-    lines += [f'{{TEXT("SM_{n}"), {x * 100:.1f}f, {-y * 100 + 0.0:.1f}f, {z * 100:.1f}f, {-a + 0.0:.1f}f, {s[0]:.3g}, {s[1]:.3g}, {s[2]:.3g}}},' for n, x, y, z, a, s in LAYOUT]
+    lines += [f'{{TEXT("SM_{n}"), {x * 100:.1f}f, {-y * 100 + 0.0:.1f}f, {z * 100:.1f}f, {-a + 0.0:.1f}f, {number(s[0])}, {number(s[1])}, {number(s[2])}}},' for n, x, y, z, a, s in LAYOUT]
     with open(os.path.join(ROOT, "Source", "CrimeTown", "World", "CityKitLayout.inl"), "w") as f:
         f.write("\n".join(lines) + "\n")
     # Solid boxes: center and size, in Unreal units.

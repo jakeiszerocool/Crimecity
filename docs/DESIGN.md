@@ -42,5 +42,5 @@ Only the current map is loaded. The others move on through simple background upd
 5. AI-driven game master
 6. Realistic art pass on the finished block **(started: Antigo, Wisconsin, with 5th Avenue built by hand)**
 7. Life sim: skills, needs, jobs, courts, prison, family, drugs, houses **(rules done and tested; first pass in Unreal, not yet played)**
-8. House interiors **(rules done and tested; the Unreal side is not compiled or played yet)**, driving, character models
+8. House interiors **(rules done and tested; compiled in Unreal, not yet played)**, driving, character models
 9. Sales center, raids, more city, co-op, 3v3
