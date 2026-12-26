@@ -14,7 +14,7 @@ The code still uses the working title `CrimeTown` for its files and folders.
 
 ## What's here
 
-- 10 townspeople with a past, a secret, goals that can come true, opinions and memories, plus the people in 5,000 houses, who exist once you look in on them
+- 10 townspeople with a past, a secret, goals that can come true, opinions and memories, plus the people in 4,000 houses, who exist once you look in on them
 - **You:** points to hand out at the start, and skills that improve by doing: fighting, sneaking, charisma, endurance, work, streetwise
 - **Needs:** hunger, sleep, company, and a place to live. Your parents give you a month
 - **Straight life:** six workplaces with shifts and pay, dating, marriage, pregnancy, adoption, children
