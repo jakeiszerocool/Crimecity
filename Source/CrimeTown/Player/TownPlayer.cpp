@@ -207,7 +207,10 @@ void ATownPlayer::AimCamera(float DeltaSeconds)
 	Arm->SocketOffset = FMath::VInterpTo(Arm->SocketOffset, Who ? FVector(0.f, 62.f, 58.f) : FVector(0.f, 50.f, 60.f), DeltaSeconds, 5.f);
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Who ? 62.f : 90.f, DeltaSeconds, 5.f));
 	if (!Who || !GetController()) { return; }
-	FRotator Wanted = (Who->GetActorLocation() - GetActorLocation()).Rotation();
+	const FVector Way = Who->GetActorLocation() - GetActorLocation();
+	FRotator Wanted = Way.Rotation();
+	// The camera is over your right shoulder. Turned a little left, they stand near the middle instead of behind you.
+	Wanted.Yaw -= FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(45.0 / FMath::Max(1.0, Way.Size2D()), 0.0, 0.5)));
 	Wanted.Pitch = FMath::Clamp(Wanted.Pitch - 8.0, -25.0, 10.0); // leaves room for the panel below them
 	GetController()->SetControlRotation(FMath::RInterpTo(GetControlRotation(), Wanted, DeltaSeconds, 6.f));
 }
@@ -364,7 +367,7 @@ void ATownPlayer::ServerChoose_Implementation(int32 What, int32 Extra)
 	// The town checks the choice against what is really on offer here, so a client can't make one up.
 	const std::string Line = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Do(PersonId, LookAround(), static_cast<Town::Act>(What), Extra);
 	RefreshFromTown();
-	if (!Line.empty()) { ClientNotice(ToUnreal(Line)); }
+	if (!Line.empty() && Sheet.bReady) { ClientNotice(ToUnreal(Line)); } // the start screen shows its own points
 	if (ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SyncPeople(); Mode->SetClockSpeed(); }
 	RefreshMenu(); // people may have moved
 }

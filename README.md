@@ -14,7 +14,7 @@ The code still uses the working title `CrimeTown` for its files and folders.
 
 ## What's here
 
-- 10 townspeople with a past, a secret, goals that can come true, opinions and memories, plus the people in 5,000 houses, who exist once you look in on them
+- 10 townspeople with a past, a secret, goals that can come true, opinions and memories, plus the people in 4,000 houses, who exist once you look in on them
 - **You:** points to hand out at the start, and skills that improve by doing: fighting, sneaking, charisma, endurance, work, streetwise
 - **A skill tree:** every second skill level gives a point for one of 24 perks
 - **A map of the town** you can zoom, with waypoints that show on the compass
