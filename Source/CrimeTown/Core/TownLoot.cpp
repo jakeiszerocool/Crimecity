@@ -86,6 +86,7 @@ Haul Sim::HaulOf(StashKind What, int Id, int Day)
 	case StashKind::Car:
 		if (Chance(1, 55)) { Out.Cash = Cash(2, 25); }
 		for (unsigned Index = 0; Index < 2; ++Index) { if (Chance(10 + Index, Index == 0 ? 70 : 25)) { Out.Things.push_back(Draw(InCar, Churn(Id, Day, 20 + Index))); } }
+		if (Chance(30, 12)) { Out.Things.push_back(ThingCalled("a bandage")); Out.Things.push_back(ThingCalled("a painkiller")); } // a first-aid kit under the seat
 		break;
 	case StashKind::Wallet: Out.Cash = Cash(15, 90); break;
 	default: break;

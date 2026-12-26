@@ -917,7 +917,7 @@ int main()
 		const char* const Names[] = {"trash", "dumpster", "mailbox", "car", "wallet"};
 		for (int Kind = 0; Kind < 5; ++Kind)
 		{
-			int Worth = 0, Empty = 0;
+			int Worth = 0, Empty = 0, Kits = 0;
 			for (int Number = 0; Number < 4000; ++Number)
 			{
 				const Haul Found = Sim::HaulOf(static_cast<StashKind>(Kind), Number * 7919, 3);
@@ -925,10 +925,12 @@ int main()
 				CHECK(Found.Cash == Again.Cash && Found.Things == Again.Things);
 				Worth += Found.Cash;
 				Empty += Found.Cash == 0 && Found.Things.empty();
+				Kits += std::count(Found.Things.begin(), Found.Things.end(), ThingCalled("a bandage")) > 0;
 				for (int Thing : Found.Things) { Worth += Things()[static_cast<size_t>(Thing)].Value; }
 			}
 			std::printf("%s: worth $%d on average, empty %d%% of the time\n", Names[Kind], Worth / 4000, Empty / 40);
 			CHECK(Worth / 4000 < 100 && Empty < 3400);
+			CHECK(static_cast<StashKind>(Kind) == StashKind::Car ? Kits > 380 && Kits < 580 : Kits == 0); // some cars have a first-aid kit
 		}
 		Setup T;
 		T.Begin();

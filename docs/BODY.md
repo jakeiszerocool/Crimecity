@@ -59,7 +59,7 @@ Everything heals by itself or gets worse, hour by hour. Food, sleep and a hospit
 | Pain | Painkillers. They hide it and heal nothing | Same | Wears off as you heal |
 | Old damage that never healed right | | Therapy, $45 a session | Stays |
 
-A visit costs $75, a bed $150 and an ambulance $350. These are the starting prices, and they move with prices in town. A bill is paid off at $20 a day. Doing your own stitching, splinting and bullet removal are mini-games, and how well you do decides the scar. Smarts, practice and the paramedic program make them easier. You can do first aid on other people too, and they remember it.
+About one car in eight has a first-aid kit in it. A visit costs $75, a bed $150 and an ambulance $350. These are the starting prices, and they move with prices in town. A bill is paid off at $20 a day. Doing your own stitching, splinting and bullet removal are mini-games, and how well you do decides the scar. Smarts, practice and the paramedic program make them easier. You can do first aid on other people too, and they remember it.
 
 **A broken arm, measured in the tests:** 6.7 days left alone, 4.7 in a splint, 4.4 in a cast, and 1.5 if you never leave the hospital bed.
 
