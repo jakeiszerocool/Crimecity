@@ -133,7 +133,7 @@ bool Sim::IsHome(PersonId NpcId) const
 {
 	const Npc* Person = FindNpc(NpcId);
 	if (!Person || !Person->Alive || Person->House < 0 || Person->HeldBy != Nobody || Person->Where != Place::City) { return false; }
-	const int HourOfDay = Clock % 24;
+	const int HourOfDay = (IsOut(NpcId) ? Person->DownSince : Clock) % 24; // knocked out, they stay wherever they fell
 	const unsigned Habit = Mix(Person->House, 60u + static_cast<unsigned>(Person->Id));
 	const int Leaves = 7 + static_cast<int>(Habit % 4), Returns = 15 + static_cast<int>(Habit / 7 % 6);
 	return HourOfDay < Leaves || HourOfDay >= Returns;

@@ -64,6 +64,7 @@ GameStyle StyleOf(Task What)
 }
 
 bool IsCrimeTask(Task What) { return FactsOf(What).Sort == TaskSort::Crime; }
+bool IsAboutPerson(Task What) { return What == Task::LiftWallet || What == Task::ShakeDown || What == Task::FollowThem || What == Task::Strike || What == Task::FirstAid; }
 
 // Where the moving bar stands, 0..1. A pour only rises. Everything else wanders back and forth.
 float MeterAt(const MiniGame& Game, float Seconds)
@@ -125,6 +126,9 @@ void Sim::BeginGame(Player& Who, Task What, const Nearby& Here, int Subject, int
 	Fresh.Stash = Here.Stash;
 	Fresh.StashOf = Here.StashOf;
 	Fresh.Tree = Here.Tree;
+	Fresh.Work = Here.Work;
+	Fresh.Spot = Here.Spot;
+	Fresh.Inside = Who.Inside;
 	switch (What)
 	{
 	case Task::PickLock: case Task::CrackSafe: case Task::CutAlarm:
@@ -212,11 +216,14 @@ std::string Sim::EndGame(Player& Who, const Nearby& Here, bool bWon, float Quali
 	Who.Game.Active = false;
 	Who.Game.Won = bWon;
 	const MiniGame Done = Who.Game; // a copy: what follows can start the next one
-	// Somebody pushed you away, or you were moved, before you were done.
-	const bool bPerson = Done.What == Task::LiftWallet || Done.What == Task::ShakeDown || Done.What == Task::FollowThem || Done.What == Task::Strike;
-	const bool bSamePlace = Done.House == Here.House && Done.Stash == Here.Stash && Done.Item == Here.Item && (!bPerson || Done.Who == Here.Who);
-	const Npc* Mark = bPerson ? FindNpc(Here.Who) : nullptr;
-	if (IsCrimeTask(Done.What) && (!bSamePlace || (bPerson && (!Mark || !Mark->Alive)))) { Who.Game.Won = false; return "You lost your chance."; }
+	// Somebody pushed you away, or you were moved, before you were done. Only your own wounds go where you go.
+	const bool bCrime = IsCrimeTask(Done.What), bPerson = IsAboutPerson(Done.What);
+	const bool bOwnWound = Done.What == Task::StitchUp || Done.What == Task::SetBone || Done.What == Task::DigOut;
+	const Npc* Mark = bPerson && Done.Who == Here.Who ? FindNpc(Here.Who) : nullptr;
+	const bool bSamePlace = bCrime ? Done.House == Here.House && Done.Stash == Here.Stash && Done.Item == Here.Item
+		: bPerson || bOwnWound || (Done.Inside == Who.Inside && Done.Work == Here.Work && Done.Spot == Here.Spot
+			&& (Done.Subject != TreeSubject || Done.Tree == Here.Tree) && (Done.Subject < HouseSubject || Done.House == (Who.Inside >= 0 ? Who.Inside : Here.House)));
+	if (!bSamePlace || (bPerson && (!Mark || !Mark->Alive))) { Who.Game.Won = false; return bCrime ? "You lost your chance." : "You left before it was done."; }
 	const auto Hurting = [&](std::string Text) { Text += Mishap(Who, Done.What, Quality); PickUp(Who); return Text; }; // sloppy work can hurt you
 	switch (Done.What)
 	{

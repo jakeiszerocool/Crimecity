@@ -78,6 +78,7 @@ std::vector<int*> PlayerNumbers(Player& P)
 	for (int& Value : P.Bagged) { Out.push_back(&Value); }
 	for (int& Value : P.BagsHidden) { Out.push_back(&Value); }
 	for (int& Value : P.BagGrade) { Out.push_back(&Value); }
+	for (int& Value : P.HiddenGrade) { Out.push_back(&Value); }
 	for (int& Value : P.Feats) { Out.push_back(&Value); }
 	for (Want& Next : P.Wants) { for (int* Value : {&Next.Kind, &Next.Count, &Next.Goal, &Next.Until}) { Out.push_back(Value); } }
 	return Out;
@@ -354,7 +355,7 @@ void Sim::AdvanceHour()
 	const int HourOfDay = Clock % 24;
 	for (Npc& Person : People)
 	{
-		if (!Person.Alive || Person.HeldBy != Nobody) { continue; }
+		if (!Person.Alive || Person.HeldBy != Nobody || Person.Flesh.OutUntil > 0) { continue; } // UpdatePatients says when they come to
 		float* Needs = Person.Needs;
 		const int MoneyNeed = static_cast<int>(Need::Money), SafetyNeed = static_cast<int>(Need::Safety);
 		const int FoodNeed = static_cast<int>(Need::Food), CompanyNeed = static_cast<int>(Need::Company);
@@ -595,7 +596,7 @@ std::string Sim::Save() const
 		if (IsHurt(N.Flesh))
 		{
 			Body Hurt = N.Flesh; // a copy, because BodyNumbers hands out writable pointers
-			Out += PackAll("PATIENT", BodyNumbers(Hurt)) + "HURTBY\t" + Num(N.HurtBy) + "\t" + Num(N.HurtHour) + "\n";
+			Out += PackAll("PATIENT", BodyNumbers(Hurt)) + "HURTBY\t" + Num(N.HurtBy) + "\t" + Num(N.HurtHour) + "\t" + Num(N.DownSince) + "\n";
 		}
 		for (PersonId Id : N.Tips) { Out += "TIP\t" + Num(Id) + "\n"; }
 		for (const auto& Line : N.Lines) { Out += "LINE\t" + Num(static_cast<int>(Line.first)) + "\t" + Clean(Line.second) + "\n"; }
@@ -628,6 +629,7 @@ std::string Sim::Save() const
 		Out += "BURIED\t" + Num(Next.first) + "\t" + Num(Next.second.Cash);
 		for (int Held : Next.second.Goods) { Out += "\t" + Num(Held); }
 		for (int Held : Next.second.Bagged) { Out += "\t" + Num(Held); }
+		for (int Held : Next.second.Grade) { Out += "\t" + Num(Held); }
 		Out += "\n";
 		for (const auto& Held : Next.second.Things) { Out += "UNDER\t" + Num(Next.first) + "\t" + Num(Held.first) + "\t" + Num(Held.second.Count) + "\t" + Num(Held.second.Value) + "\n"; }
 	}
@@ -681,7 +683,7 @@ bool Sim::Load(const std::string& Text)
 			for (const PartState& Next : Read.Parts) { if (!InRange(Next.Last, static_cast<int>(HitKind::Count))) { return false; } }
 			(Kind == "BODY" ? Fresh.Humans.back().Flesh : Fresh.People.back().Flesh) = Read;
 		}
-		else if (Kind == "HURTBY" && F.size() == 3 && !Fresh.People.empty()) { Fresh.People.back().HurtBy = Int(F[1]); Fresh.People.back().HurtHour = Int(F[2]); }
+		else if (Kind == "HURTBY" && F.size() == 4 && !Fresh.People.empty()) { Npc& Person = Fresh.People.back(); Person.HurtBy = Int(F[1]); Person.HurtHour = Int(F[2]); Person.DownSince = std::max(0, Int(F[3])); }
 		else if (Kind == "PERK" && F.size() == 2 && !Fresh.Humans.empty())
 		{
 			if (!InRange(Int(F[1]), static_cast<int>(Perk::Count))) { return false; }
@@ -724,11 +726,11 @@ bool Sim::Load(const std::string& Text)
 		else if (Kind == "TREE" && F.size() == 3) { Fresh.Trees[Int(F[1])] = Int(F[2]); }
 		else if (Kind == "GROUND" && F.size() == 3) { Fresh.Ground[Int(F[1])] = Int(F[2]); }
 		else if (Kind == "MOVEDIN" && F.size() == 2) { Fresh.MovedIn.insert(Int(F[1])); }
-		else if (Kind == "BURIED" && F.size() == 9)
+		else if (Kind == "BURIED" && F.size() == 12)
 		{
 			Cache& Hole = Fresh.Buried[Int(F[1])];
 			Hole.Cash = Int(F[2]);
-			for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Hole.Goods[Index] = Int(F[static_cast<size_t>(3 + Index)]); Hole.Bagged[Index] = Int(F[static_cast<size_t>(6 + Index)]); }
+			for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Hole.Goods[Index] = Int(F[static_cast<size_t>(3 + Index)]); Hole.Bagged[Index] = Int(F[static_cast<size_t>(6 + Index)]); Hole.Grade[Index] = Int(F[static_cast<size_t>(9 + Index)]); }
 		}
 		else if (Kind == "UNDER" && F.size() == 5)
 		{

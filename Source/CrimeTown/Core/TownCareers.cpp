@@ -92,14 +92,22 @@ std::string Sim::DoCareer(Player& Who, const Nearby& Here, Act What, int Extra)
 	}
 }
 
+// Good bags and light ones end up in one pile, so what they're worth evens out.
+void MoveBags(int& From, int FromGrade, int& To, int& ToGrade)
+{
+	if (From > 0) { ToGrade = (ToGrade * To + FromGrade * From) / (To + From); }
+	To += From;
+	From = 0;
+}
+
 std::string Sim::Bagged(Player& Who, int What, float Quality)
 {
 	const int Size = SaleSizeOf(static_cast<Drug>(What));
-	const int Count = std::min(std::min(Who.Game.Rounds, Who.SmallBags), Who.Goods[What] / Size), Grade = static_cast<int>(100.f * Quality);
+	const int Count = std::min(std::min(Who.Game.Rounds, Who.SmallBags), Who.Goods[What] / Size);
+	int Fresh = Count, Grade = static_cast<int>(100.f * Quality);
 	if (Count <= 0) { return std::string(); }
-	Who.BagGrade[What] = (Who.BagGrade[What] * Who.Bagged[What] + Grade * Count) / (Who.Bagged[What] + Count);
 	Who.Goods[What] -= Count * Size;
-	Who.Bagged[What] += Count;
+	MoveBags(Fresh, Grade, Who.Bagged[What], Who.BagGrade[What]);
 	Who.SmallBags -= Count;
 	Practise(Who.Id, Skill::Streetwise, 3 + static_cast<int>(6.f * Quality));
 	std::string Text = std::to_string(Count) + (Count == 1 ? " bag" : " bags") + (Grade >= 80 ? ", all weighed right." : Grade >= 50 ? ", close enough." : ". Half of them are light, and people will notice.");

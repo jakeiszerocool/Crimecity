@@ -138,7 +138,7 @@ std::string Sim::DoLand(Player& Who, const Nearby& Here, Act What)
 		Cache& Hole = Buried[Here.Ground];
 		Hole.Cash = Who.Carried;
 		Who.Carried = 0;
-		for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Hole.Goods[Index] = Who.Goods[Index]; Hole.Bagged[Index] = Who.Bagged[Index]; Who.Goods[Index] = Who.Bagged[Index] = 0; }
+		for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Hole.Goods[Index] = Who.Goods[Index]; Who.Goods[Index] = 0; MoveBags(Who.Bagged[Index], Who.BagGrade[Index], Hole.Bagged[Index], Hole.Grade[Index]); }
 		for (auto Next = Who.Bag.begin(); Next != Who.Bag.end();)
 		{
 			if (Things()[static_cast<size_t>(Next->first)].Use == ThingUse::Keep) { ++Next; continue; } // you'll need the shovel
@@ -153,7 +153,7 @@ std::string Sim::DoLand(Player& Who, const Nearby& Here, Act What)
 		Cache& Hole = Found->second;
 		Who.Carried += Hole.Cash;
 		Hole.Cash = 0;
-		for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Who.Goods[Index] += Hole.Goods[Index]; Who.Bagged[Index] += Hole.Bagged[Index]; Hole.Goods[Index] = Hole.Bagged[Index] = 0; }
+		for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Who.Goods[Index] += Hole.Goods[Index]; Hole.Goods[Index] = 0; MoveBags(Hole.Bagged[Index], Hole.Grade[Index], Who.Bagged[Index], Who.BagGrade[Index]); }
 		for (auto Next = Hole.Things.begin(); Next != Hole.Things.end();)
 		{
 			while (Next->second.Count > 0 && PutInBag(Who, Next->first, Next->second.Value / Next->second.Count)) { Next->second.Value -= Next->second.Value / Next->second.Count; --Next->second.Count; }

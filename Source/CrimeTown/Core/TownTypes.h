@@ -162,6 +162,7 @@ struct Npc
 	Body Flesh;
 	PersonId HurtBy = Nobody;              // whoever did it last, in case they die of it
 	int HurtHour = -1;                     // one beating is one memory, not one for every punch
+	int DownSince = 0;                     // the hour they were knocked out, which says where they are lying
 };
 
 struct Charge
@@ -300,6 +301,9 @@ struct MiniGame
 	int Item = -1;
 	int Stash = -1;
 	int Tree = -1;
+	int Work = -1;
+	int Spot = -1;
+	int Inside = -1;
 	StashKind StashOf = StashKind::Trash;
 
 	MiniGame() = default;
@@ -328,6 +332,8 @@ struct GameMove
 };
 GameStyle StyleOf(Task What);
 bool IsCrimeTask(Task What); // these can be failed. Everything else only goes well or badly
+bool IsAboutPerson(Task What); // somebody has to stay within reach until it's over
+void MoveBags(int& From, int FromGrade, int& To, int& ToGrade); // bags of drugs, and how well they were weighed
 GameBoard BoardOf(const MiniGame& Game);
 float MeterAt(const MiniGame& Game, float Seconds);
 float MeterLow(const MiniGame& Game);  // where the good part starts
@@ -744,6 +750,7 @@ struct Player
 	int Bagged[static_cast<int>(Drug::Count)] = {0, 0, 0};    // ready to sell, one customer each
 	int BagsHidden[static_cast<int>(Drug::Count)] = {0, 0, 0};
 	int BagGrade[static_cast<int>(Drug::Count)] = {0, 0, 0};  // how well they were weighed, 0..100
+	int HiddenGrade[static_cast<int>(Drug::Count)] = {0, 0, 0};
 	int SmallBags = 0;                                         // empty ones
 	std::map<PersonId, Racket> Rackets;
 	int Inside = -1;           // the house you are in, HomeInside() for your own place, -1 for outdoors

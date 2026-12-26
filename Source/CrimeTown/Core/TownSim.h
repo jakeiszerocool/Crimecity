@@ -342,7 +342,7 @@ private:
 	std::map<int, int> Supply;   // workplace -> 0..100, 45 when nobody has touched it
 	std::map<int, int> Trees;    // see Cut()
 	std::map<int, int> Ground;   // land number -> steps up or down
-	struct Cache { int Cash = 0; int Goods[static_cast<int>(Drug::Count)] = {}; int Bagged[static_cast<int>(Drug::Count)] = {}; std::map<int, HeldThings> Things; };
+	struct Cache { int Cash = 0; int Goods[static_cast<int>(Drug::Count)] = {}; int Bagged[static_cast<int>(Drug::Count)] = {}; int Grade[static_cast<int>(Drug::Count)] = {}; std::map<int, HeldThings> Things; };
 	std::map<int, Cache> Buried; // under a square of ground
 	std::set<int> MovedIn;       // houses players sold. Somebody lives there now
 	std::map<PersonId, std::vector<std::string>> Messages; // shown once, not saved

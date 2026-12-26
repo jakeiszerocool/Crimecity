@@ -4,6 +4,7 @@
 #include "TownTalk.h"
 #include <algorithm>
 #include <cstdio>
+#include <functional>
 #include <set>
 
 using namespace Town;
@@ -1337,13 +1338,28 @@ int main()
 		CHECK(T.World.GroundAt(Here.Ground) == -12);
 		P.Bag.erase(ThingCalled("an old coin"));
 		P.Bag[ThingCalled("a gold watch")] = {1, 380};
-		P.Carried = 900; P.Goods[1] = 30; P.Bagged[0] = 4;
+		P.Carried = 900; P.Goods[1] = 30; P.Bagged[0] = 4; P.BagGrade[0] = 100;
 		T.Go(Here, Act::BuryBag);
 		CHECK(P.Carried == 0 && P.Goods[1] == 0 && P.Bagged[0] == 0 && P.Bag.size() == 1 && T.Can(Here, Act::DigUpBag) && !T.Can(There, Act::DigUpBag));
 		Sim Loaded;
 		CHECK(Loaded.Load(T.World.Save()) && Loaded.Save() == T.World.Save());
 		T.Go(Here, Act::DigUpBag);
-		CHECK(P.Carried == 900 && P.Goods[1] == 30 && P.Bagged[0] == 4 && P.Bag.size() == 2 && !T.Can(Here, Act::DigUpBag));
+		CHECK(P.Carried == 900 && P.Goods[1] == 30 && P.Bagged[0] == 4 && P.BagGrade[0] == 100 && P.Bag.size() == 2 && !T.Can(Here, Act::DigUpBag));
+		// Good bags stay good underground and in the closet, whatever you weigh out in the meantime.
+		T.Go(Here, Act::BuryBag);
+		P.Bagged[0] = 4; P.BagGrade[0] = 0;
+		CHECK(Loaded.Load(T.World.Save()) && Loaded.Save() == T.World.Save());
+		T.Go(Here, Act::DigUpBag);
+		CHECK(P.Bagged[0] == 8 && P.BagGrade[0] == 50);
+		Nearby Home;
+		P.Inside = Sim::HomeInside(P.Lives);
+		P.BagGrade[0] = 90;
+		T.Go(Home, Act::HideGoods);
+		P.Bagged[0] = 8; P.BagGrade[0] = 10;
+		T.Go(Home, Act::HideGoods);
+		P.Bagged[0] = 16; P.BagGrade[0] = 100;
+		T.Go(Home, Act::TakeGoods);
+		CHECK(P.Bagged[0] == 32 && P.BagGrade[0] == 75 && P.BagsHidden[0] == 0);
 	}
 	{ // Extortion: it pays while they're scared, it wears off, and the ones who aren't scared call it in.
 		Setup T;
@@ -1761,7 +1777,7 @@ int main()
 		CHECK(Accidents(Act::ChopTree, Woods, false, 0) > 5 && Accidents(Act::Cook, Kitchen, false, 0) > 5);
 	}
 	{ // Somebody else gets to them first, or there was never anybody there. Neither may break the game.
-		for (Task What : {Task::LiftWallet, Task::ShakeDown, Task::FollowThem, Task::Strike})
+		for (Task What : {Task::LiftWallet, Task::ShakeDown, Task::FollowThem, Task::Strike, Task::FirstAid})
 		{
 			for (const bool bNobody : {false, true})
 			{
@@ -1775,6 +1791,60 @@ int main()
 				T.World.Do(T.Jake, Here, Act::LetSkillDecide, 0);
 				CHECK(!T.World.GameOf(T.Jake) && !T.Me().Game.Won);
 			}
+		}
+	}
+	{ // Whatever you started, you have to still be there when it's done.
+		const auto Finish = [](Act What, const Nearby& Start, const Nearby& End, const std::function<void(Setup&)>& Ready)
+		{
+			Setup T;
+			T.Begin();
+			T.Me().Stashed = 90000;
+			Ready(T);
+			T.Go(Start, What);
+			CHECK(T.World.GameOf(T.Jake));
+			const std::string Text = T.Go(End, Act::LetSkillDecide);
+			CHECK(!T.World.GameOf(T.Jake) && !Text.empty());
+			return std::make_pair(T.Me().Game.Won, T.Me().Logs + T.Me().StepSum + T.Me().Feats[static_cast<int>(Feat::Patched)]);
+		};
+		Nearby Away, Woods, OtherTree, Beside, Job;
+		Woods.Tree = Sim::LandNumber(400.f, 0.f);
+		OtherTree.Tree = Sim::LandNumber(800.f, 0.f);
+		Beside.Who = Setup().Marcus;
+		Job.Work = 0;
+		const auto Axe = [](Setup& T) { T.Me().Bag[ThingCalled("an axe")] = {1, 0}; };
+		const auto Hurt = [](Setup& T) { Hit Cut; Cut.Kind = HitKind::Cut; Cut.Force = 60.f; T.World.Injure(T.Marcus, Cut); T.Me().Bag[ThingCalled("a bandage")] = {1, 0}; };
+		const auto Hired = [](Setup& T) { T.Me().Employer = 0; T.Me().OnShift = 1; T.Me().LastTask = -1; };
+		CHECK(Finish(Act::ChopTree, Woods, Woods, Axe).second > 0);
+		CHECK(Finish(Act::ChopTree, Woods, Away, Axe) == std::make_pair(false, 0) && Finish(Act::ChopTree, Woods, OtherTree, Axe) == std::make_pair(false, 0));
+		CHECK(Finish(Act::HelpHurt, Beside, Beside, Hurt).second > 0);
+		CHECK(Finish(Act::HelpHurt, Beside, Away, Hurt) == std::make_pair(false, 0));
+		CHECK(Finish(Act::WorkTask, Job, Job, Hired).second > 0);
+		CHECK(Finish(Act::WorkTask, Job, Away, Hired) == std::make_pair(false, 0));
+	}
+	{ // Knocked out people lie where they fell, whatever the hour. Then they go on with their day.
+		for (const bool bHome : {false, true})
+		{
+			Setup T;
+			T.Begin();
+			const PersonId Them = T.World.MeetHousehold(3)[0];
+			for (int Hour = 0; Hour < 48 && !(T.World.IsHome(Them) == bHome && T.World.Hour() % 24 > 5); ++Hour) { T.World.AdvanceHour(); }
+			CHECK(T.World.IsHome(Them) == bHome);
+			T.World.FindNpc(Them)->Flesh.Blood = FaintBlood - 100; // enough to stay down all day
+			Hit Knock; Knock.Force = 30.f;
+			T.World.Injure(Them, Knock);
+			CHECK(T.World.IsOut(Them));
+			int Down = 0;
+			while (T.World.IsOut(Them) && T.World.FindNpc(Them)->Alive && Down < 40)
+			{
+				CHECK(T.World.IsHome(Them) == bHome);
+				T.World.FindNpc(Them)->Flesh.Blood = FaintBlood - 100;
+				T.World.FindNpc(Them)->HurtHour = T.World.Hour(); // nobody finds them
+				T.World.AdvanceHour();
+				++Down;
+			}
+			CHECK(Down >= 24);
+			Sim Loaded;
+			CHECK(Loaded.Load(T.World.Save()) && Loaded.IsHome(Them) == T.World.IsHome(Them) && Loaded.Save() == T.World.Save());
 		}
 	}
 	{ // A long random life must never break a rule, and must save and load exactly.

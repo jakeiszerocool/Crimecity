@@ -351,10 +351,10 @@ std::string Sim::DoNeed(Player& Who, const Nearby& Here, Act What, int Extra)
 	case Act::Sleep: Who.Asleep = Owns(Who, Fixture::GoodBed) ? 6 : 8; return "You go to bed.";
 	case Act::SleepRough: Who.Asleep = 6; return "You find a dry corner and try to sleep.";
 	case Act::HideGoods:
-		for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Who.Hidden[Index] += Who.Goods[Index]; Who.BagsHidden[Index] += Who.Bagged[Index]; Who.Goods[Index] = Who.Bagged[Index] = 0; }
+		for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Who.Hidden[Index] += Who.Goods[Index]; Who.Goods[Index] = 0; MoveBags(Who.Bagged[Index], Who.BagGrade[Index], Who.BagsHidden[Index], Who.HiddenGrade[Index]); }
 		return "Out of sight. Now it can't be found on you.";
 	case Act::TakeGoods:
-		for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Who.Goods[Index] += Who.Hidden[Index]; Who.Bagged[Index] += Who.BagsHidden[Index]; Who.Hidden[Index] = Who.BagsHidden[Index] = 0; }
+		for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { Who.Goods[Index] += Who.Hidden[Index]; Who.Hidden[Index] = 0; MoveBags(Who.BagsHidden[Index], Who.HiddenGrade[Index], Who.Bagged[Index], Who.BagGrade[Index]); }
 		return "It's on you now. So is the risk.";
 	case Act::StoreThings:
 	{

@@ -156,8 +156,14 @@ HitReport Sim::Injure(PersonId Id, const Hit& What)
 	Npc* Person = FindNpc(Id);
 	if (!Human && (!Person || !Person->Alive)) { return HitReport(); }
 	Body& Flesh = Human ? Human->Flesh : Person->Flesh;
+	const bool bWasOut = IsOut(Id);
 	const HitReport Out = HurtBody(Flesh, What, Grit(Id), Clock, static_cast<unsigned>(Roll() * 16777215.f));
-	if (!Human) { if (Person->HurtHour < 0) { Person->HurtHour = Clock; } return Out; }
+	if (!Human)
+	{
+		if (Person->HurtHour < 0) { Person->HurtHour = Clock; }
+		if (IsOut(Id) && !bWasOut) { Person->DownSince = Clock; }
+		return Out;
+	}
 	if (!Out.Text.empty()) { Tell(Id, "You have " + Out.Text + (Flesh.At(What.Where).Bleeding >= 400 ? ", and it's bleeding badly." : ".")); }
 	if (Out.bBroke || Out.Skin >= Gaping || Out.Inner >= 1000 || Out.bOut) { Scare(*Human, Dread::Violence); }
 	Strain(*Human, 1 + static_cast<int>(What.Force) / 10);
@@ -533,7 +539,9 @@ void Sim::UpdatePatients()
 		Upkeep How;
 		How.Hour = Clock;
 		std::vector<std::string> News;
+		const bool bWasOut = Person.Flesh.OutUntil > 0;
 		HealBody(Person.Flesh, How, News);
+		if (IsOut(Person.Id) && !bWasOut) { Person.DownSince = Clock; } // lost too much blood
 		if (IsDead(Person.Flesh)) { Lost.push_back(Person.Id); continue; }
 		// Somebody finds them, or they drag themselves to the hospital. Nobody does that for a captive.
 		if (Person.HeldBy == Nobody && Clock - Person.HurtHour >= (Clock % 24 < 6 ? 2 * PatientHours : PatientHours) && NeedsCare(Person.Flesh)) { TreatAll(Person.Flesh, Clock); Operate(Person.Flesh); }
