@@ -351,6 +351,23 @@ void StartTownShots(ATownHud* Hud)
 		Check(FVector::Dist2D(Me.GetActorLocation(), FVector(Hospital.X, Hospital.Y, 0.0)) < 300.0, TEXT("waking up inside the hospital"));
 		Shoot(TEXT("50_ward"));
 	});
+	// The rest of the hospital, the courthouse, the edge of town, and downtown at night. What hour it is matters for the last two.
+	struct FTownView { const TCHAR* Name; FVector From; double Yaw; float Hour; };
+	static const FTownView Views[] = {{TEXT("51_courtroom"), FVector(-10160.0, -38070.0, 290.0), -90.0, 13.f}, {TEXT("52_court_lobby"), FVector(-9180.0, -38320.0, 290.0), -90.0, 13.f},
+		{TEXT("53_reception"), FVector(115123.0, -14300.0, 120.0), -80.0, 13.f}, {TEXT("54_surgery"), FVector(116529.0, -15905.0, 120.0), -90.0, 13.f}, {TEXT("55_edge_of_town"), FVector(-40000.0, -325500.0, 120.0), -90.0, 13.f},
+		{TEXT("56_shops_by_day"), FVector(-5000.0, 300.0, 120.0), -60.0, 13.f}, {TEXT("57_downtown_10pm"), FVector(-7000.0, -380.0, 120.0), 0.0, 22.f}, {TEXT("58_neighborhood_10pm"), FVector(-48390.0, -22190.0, 120.0), -90.0, 22.f}, {TEXT("59_neighborhood_dusk"), FVector(-48390.0, -22190.0, 120.0), -90.0, 20.9f}};
+	for (const FTownView& View : Views)
+	{
+		Steps.Add([View](ATownHud&, ATownPlayer& Me)
+		{
+			if (IConsoleVariable* Sky = IConsoleManager::Get().FindConsoleVariable(TEXT("town.Hour"))) { Sky->Set(View.Hour); }
+			const FRotator Facing(0.0, View.Yaw, 0.0);
+			Me.TeleportTo(View.From, Facing, false, true);
+			if (Me.GetController()) { Me.GetController()->SetControlRotation(Facing); }
+		});
+		for (int32 Wait = 0; Wait < 4; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
+		Steps.Add([Shoot, View](ATownHud&, ATownPlayer&) { Shoot(View.Name); });
+	}
 
 	// With -TownMonkey, somebody who picks anything they can, all over town, at twenty times the speed. It finds crashes, not fun.
 	const int32 Rounds = FParse::Param(FCommandLine::Get(), TEXT("TownMonkey")) ? 120 : 0;
