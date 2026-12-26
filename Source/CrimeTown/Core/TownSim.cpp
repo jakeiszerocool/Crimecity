@@ -152,7 +152,7 @@ std::string Sim::NameOf(PersonId Id) const
 	return "someone";
 }
 
-int Sim::Commit(Deed What, PersonId Actor, PersonId Target, Place Where, const std::vector<PersonId>& Witnesses)
+int Sim::Commit(Deed What, PersonId Actor, PersonId Target, Place Where, const std::vector<PersonId>& Witnesses, bool bPetty)
 {
 	TruthEvent Fact;
 	Fact.Id = static_cast<int>(Log.size()) + 1;
@@ -190,6 +190,7 @@ int Sim::Commit(Deed What, PersonId Actor, PersonId Target, Place Where, const s
 		if (Witness->Memories.size() != Before || Before == MaxMemories) { ++Fact.Witnesses; }
 	}
 	Log.push_back(Fact);
+	if (bPetty) { return Fact.Id; }
 
 	switch (What)
 	{
@@ -375,6 +376,7 @@ void Sim::AdvanceHour()
 			Gossip(Here[A], Here[B]);
 		}
 	}
+	UpdateLoot();
 	UpdateReports(); // before the players, so a call brings the police this hour
 	for (Player& Human : Humans)
 	{
@@ -503,6 +505,8 @@ int Sim::LoseCarried(PersonId PlayerId)
 	if (!Human) { return 0; }
 	const int Amount = Human->Carried;
 	Human->Carried = 0;
+	Human->Bag.clear();
+	Human->Game.Active = false;
 	return Amount;
 }
 std::string Sim::Save() const
@@ -516,6 +520,8 @@ std::string Sim::Save() const
 		for (const auto& Known : P.Secrets) { Out += "SECRET\t" + Num(Known.first) + "\t" + Num(Known.second ? 1 : 0) + "\n"; }
 		for (const Charge& C : P.Charges) { Out += "CHARGE\t" + Num(C.EventId) + "\t" + Num(static_cast<int>(C.What)) + "\n"; }
 		for (int Learned : P.Perks) { Out += "PERK\t" + Num(Learned) + "\n"; }
+		for (const auto& Held : P.Bag) { Out += "BAG\t" + Num(Held.first) + "\t" + Num(Held.second.Count) + "\t" + Num(Held.second.Value) + "\n"; }
+		if (P.Panel || P.Dry || P.LastTask >= 0) { Out += "EXTRA\t" + Num(P.Panel) + "\t" + Num(P.Dry) + "\t" + Num(P.LastTask) + "\n"; }
 		for (PersonId Id : P.Leads) { Out += "LEAD\t" + Num(Id) + "\n"; }
 		for (const auto& Seen : P.Cased) { Out += "CASED\t" + Num(Seen.first) + "\t" + Num(Seen.second) + "\n"; }
 		for (int Id : P.Settled) { Out += "SETTLED\t" + Num(Id) + "\n"; }
@@ -562,6 +568,7 @@ std::string Sim::Save() const
 		Out += "TRUTH\t" + Num(T.Id) + "\t" + Num(static_cast<int>(T.What)) + "\t" + Num(T.Actor) + "\t" + Num(T.Target) + "\t" + Num(static_cast<int>(T.Where)) + "\t" + Num(T.Hour) + "\t" + Num(T.Witnesses) + "\n";
 	}
 	for (const auto& Hit : Burgled) { Out += "BURGLED\t" + Num(Hit.first) + "\t" + Num(Hit.second) + "\n"; }
+	for (const auto& Hit : Searched) { Out += "SEARCHED\t" + Num(Hit.first.first) + "\t" + Num(Hit.first.second) + "\t" + Num(Hit.second) + "\n"; }
 	for (const auto& Hit : Emptied) { Out += "EMPTIED\t" + Num(Hit.first) + "\t" + Num(Hit.second) + "\n"; }
 	for (const Gig& J : OpenGigs) { Out += "JOB\t" + PackGig(J) + "\n"; }
 	return Out + "END\n";
@@ -606,6 +613,22 @@ bool Sim::Load(const std::string& Text)
 		{
 			if (!InRange(Int(F[1]), static_cast<int>(Perk::Count))) { return false; }
 			Fresh.Humans.back().Perks.insert(Int(F[1]));
+		}
+		else if (Kind == "BAG" && F.size() == 4 && !Fresh.Humans.empty())
+		{
+			if (!InRange(Int(F[1]), static_cast<int>(Things().size())) || Int(F[2]) <= 0 || Int(F[3]) < 0) { return false; }
+			HeldThings& Held = Fresh.Humans.back().Bag[Int(F[1])];
+			Held.Count = Int(F[2]); Held.Value = Int(F[3]);
+		}
+		else if (Kind == "EXTRA" && F.size() == 4 && !Fresh.Humans.empty())
+		{
+			Player& P = Fresh.Humans.back();
+			P.Panel = Int(F[1]); P.Dry = Int(F[2]); P.LastTask = Int(F[3]);
+		}
+		else if (Kind == "SEARCHED" && F.size() == 4)
+		{
+			if (!InRange(Int(F[1]), static_cast<int>(StashKind::Count))) { return false; }
+			Fresh.Searched[{Int(F[1]), Int(F[2])}] = Int(F[3]);
 		}
 		else if (Kind == "SETTLED" && F.size() == 2 && !Fresh.Humans.empty()) { Fresh.Humans.back().Settled.insert(Int(F[1])); }
 		else if (Kind == "BOND" && F.size() == 7 && !Fresh.Humans.empty())

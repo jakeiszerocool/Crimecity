@@ -6,7 +6,7 @@ Read `docs/DESIGN.md` for what the game is meant to be. Read this for how the co
 
 | Path | Holds |
 | --- | --- |
-| `Source/CrimeTown/Core` | The NPC brain. Plain C++17, no Unreal includes, no exceptions. `TownSim` holds memory, gossip and saving; `TownDeals` skills, jobs and crew; `TownLaw` courts; `TownInside` jail and prison; `TownLife` needs, work, love and family; `TownStreet` drugs, houses and kidnapping; `TownHouse` being inside a house; `TownMind` understands what the player says and answers; `TownVoices` lines written for the starter town |
+| `Source/CrimeTown/Core` | The NPC brain. Plain C++17, no Unreal includes, no exceptions. `TownSim` holds memory, gossip and saving; `TownDeals` skills, jobs and crew; `TownLaw` courts; `TownInside` jail and prison; `TownLife` needs, work, love and family; `TownStreet` drugs, houses and kidnapping; `TownHouse` being inside a house; `TownLoot` what is in containers, the bag and selling; `TownGames` mini-games; `TownMind` understands what the player says and answers; `TownVoices` lines written for the starter town |
 | `Source/CrimeTown/AI` | The only code that calls the online AI |
 | `Source/CrimeTown/World` | Clock, game master hookup, saving, the town, loot, exit |
 | `Source/CrimeTown/NPC`, `Player`, `UI` | Bodies, controls, chat box, on-screen text |

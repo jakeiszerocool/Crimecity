@@ -177,6 +177,91 @@ struct Child
 	int Care = 80; // 0..100
 };
 
+// Somewhere that can hold something worth having. Door and Pocket only remember that you tried.
+enum class StashKind { Trash, Dumpster, Mailbox, Car, Wallet, Door, Safe, Pocket, Count };
+
+// Everything you can carry in your bag. See TownLoot.cpp.
+enum class ThingUse { Sell, Eat, Wake, Pick };
+struct ThingFacts
+{
+	const char* Name;
+	int Value; // new, in a store
+	int Size;  // room it takes in the bag
+	ThingUse Use;
+};
+const std::vector<ThingFacts>& Things();
+int ThingCalled(const char* Name); // -1 if there is no such thing
+struct HeldThings
+{
+	int Count = 0;
+	int Value = 0; // all of them together
+};
+struct Haul
+{
+	int Cash = 0;
+	std::vector<int> Things;
+};
+
+// Mini-games: crimes first, then a task for each workplace. See TownGames.cpp.
+enum class GameKind { Lock, Safe, Wires, Pocket, Shelves, Books, Mop, Trays, Pour, Change, Count };
+enum class GameStyle { Dial, Pick, Meter, Grid };
+constexpr int MopWide = 6;
+constexpr int MopTall = 4;
+struct MiniGame
+{
+	GameKind Kind = GameKind::Lock;
+	unsigned Seed = 0;   // every round is worked out from this
+	int Number = 0;      // goes up with each new game
+	int Turn = 0;        // goes up with each move
+	bool Active = false;
+	bool Won = false;    // once it's over
+	bool Good = false;   // the last move
+	int Skill = 0;       // makes it more forgiving
+	int Round = 0;
+	int Rounds = 1;
+	int Misses = 0;
+	int MaxMisses = 0;   // one more than this ends it
+	float Points = 0.f;
+	float Feel = 0.f;    // how close the last try at a lock was, 0..1
+	int At = 0;          // mopping: where you stand, what's dirty and how much water is left
+	unsigned Dirty = 0;
+	int Moves = 0;
+	PersonId Who = Nobody; // what it's about
+	int House = -1;
+	int Item = -1;
+	int Stash = -1;
+	StashKind StashOf = StashKind::Trash;
+
+	MiniGame() = default;
+	MiniGame(GameKind InKind, unsigned InSeed) : Kind(InKind), Seed(InSeed) {}
+};
+// What the screen draws for the current round.
+struct GameBoard
+{
+	GameStyle Style = GameStyle::Dial;
+	std::string Title;
+	std::string Prompt;
+	std::string Help;
+	std::string Memo;                 // to remember before the first round
+	std::vector<std::string> Options;
+	int Answer = -1;
+	std::vector<int> Ends;            // wires: where each one comes out
+	int Goal = 0;                     // wires: the end with the siren
+	float Low = 0.f;                  // meters: the good part
+	float High = 0.f;
+};
+struct GameMove
+{
+	int Choice = 0;    // an option, or 0 up, 1 right, 2 down, 3 left
+	float Value = 0.f; // where the dial stands, 0..1, or seconds since the round began
+};
+GameStyle StyleOf(GameKind Kind);
+bool IsWork(GameKind Kind);
+GameBoard BoardOf(const MiniGame& Game);
+float MeterAt(const MiniGame& Game, float Seconds);
+float DialFeel(const MiniGame& Game, float Value);
+GameMove BestMove(const MiniGame& Game); // for tests and pictures
+
 // The skill tree. Four in a row for each Skill, in the same order. See TownPerks.cpp.
 enum class Perk
 {
@@ -212,7 +297,8 @@ enum class Act
 	BuySome, BuyBulk, OfferGoods, Kidnap, DemandRansom, Release,
 	DoTime, WorkDetail, WorkOut, AskGuard, LetIn, SendAway,
 	LookInside, Burgle, RobHouse, Knock, GoIn, TakeItem, Leave, WakeThem,
-	PostBail, StayInJail, HireLawyer, Appear, TakePlea, GoToTrial
+	PostBail, StayInJail, HireLawyer, Appear, TakePlea, GoToTrial,
+	SearchStash, StealStash, ReturnWallet, PickPocket, SellThings, UseThing, WorkTask, ShutAlarm, LetSkillDecide, StopGame
 };
 struct Choice
 {
@@ -250,6 +336,8 @@ struct Nearby
 	int House = -1;     // any house in town, by its number
 	int Item = -1;      // something worth taking, while inside a house
 	bool AtDoor = false; // close enough to walk out
+	int Stash = -1;      // something to search, by its number. A wallet has the number of its owner's house
+	StashKind StashOf = StashKind::Trash;
 	bool Court = false;
 	std::vector<PersonId> Witnesses;
 };
@@ -359,6 +447,13 @@ struct Player
 	int AlarmHour = 0;         // when the police arrive, 0 if no alarm went off
 	int Taken = 0;             // things picked up on this visit
 	std::map<int, int> Cased;  // house -> hour you last looked it over
+	int Panel = 0;             // the alarm can still be shut off
+
+	// Loot and mini-games
+	std::map<int, HeldThings> Bag; // index into Things()
+	int Dry = 0;               // empty searches in a row
+	int LastTask = -1;         // hour of the last bit of extra work
+	MiniGame Game;             // not saved
 
 	// Family
 	int LastFamilyTime = -24;

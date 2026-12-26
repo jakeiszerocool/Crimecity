@@ -10,6 +10,7 @@
 #include "World/TownGameState.h"
 #include "World/TownInterior.h"
 #include "World/TownProps.h"
+#include "World/TownStash.h"
 #include "World/TownSubsystem.h"
 
 ATownGameMode::ATownGameMode()
@@ -152,8 +153,44 @@ void ATownGameMode::SyncInteriors()
 	}
 }
 
+void ATownGameMode::SyncDrops()
+{
+	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	if (const int32 Today = Sim.Hour() / 24; Today != DropDay)
+	{
+		DropDay = Today;
+		for (const TObjectPtr<ATownDrop>& Old : Drops) { if (IsValid(Old)) { Old->Destroy(); } }
+		Drops.Reset();
+		// The same day always gives the same wallets, so loading a save doesn't bring them back. A few are always near downtown.
+		FRandomStream Luck(Today * 7919 + 17);
+		const TArray<int32> Houses = ClosestHouses(FVector::ZeroVector, 900);
+		TSet<int32> Used;
+		for (int32 Index = 0; Index < 14 && Houses.Num() > 0; ++Index)
+		{
+			const int32 House = Houses[Luck.RandRange(0, FMath::Min(Houses.Num(), Index < 5 ? 60 : 900) - 1)];
+			const FVector Spot = HouseFront(House) + FVector(Luck.FRandRange(-350.f, 350.f), Luck.FRandRange(-350.f, 350.f), 0.f);
+			if (Used.Contains(House)) { continue; }
+			Used.Add(House);
+			FHitResult Ground;
+			const bool bHit = GetWorld()->LineTraceSingleByChannel(Ground, Spot + FVector(0.0, 0.0, 60.0), Spot - FVector(0.0, 0.0, 400.0), ECC_Visibility);
+			if (Ground.bStartPenetrating || (bHit && Ground.ImpactNormal.Z < 0.8)) { continue; } // inside a wall or a car
+			ATownDrop* Fresh = GetWorld()->SpawnActor<ATownDrop>(ATownDrop::StaticClass(), FTransform(FRotator(0.0, Luck.FRandRange(0.f, 360.f), 0.0), FVector(Spot.X, Spot.Y, bHit ? Ground.ImpactPoint.Z + 2.0 : 4.0)));
+			if (!Fresh) { continue; }
+			Fresh->House = House;
+			Drops.Add(Fresh);
+		}
+	}
+	for (int32 Index = Drops.Num() - 1; Index >= 0; --Index)
+	{
+		if (IsValid(Drops[Index]) && !Sim.IsSearched(Town::StashKind::Wallet, Drops[Index]->House)) { continue; }
+		if (IsValid(Drops[Index])) { Drops[Index]->Destroy(); }
+		Drops.RemoveAt(Index);
+	}
+}
+
 void ATownGameMode::SyncPeople()
 {
+	SyncDrops();
 	SyncInteriors();
 	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 	int32 Number = 0;

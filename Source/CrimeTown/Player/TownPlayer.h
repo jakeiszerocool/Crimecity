@@ -10,6 +10,7 @@ class ATownLoot;
 class ATownNpc;
 class UCameraComponent;
 class USpringArmComponent;
+class UTownPlayComponent;
 class UTownTalkComponent;
 
 UCLASS()
@@ -40,6 +41,7 @@ public:
 	const TArray<FString>& GetFeed() const { return Feed; } // every notice since the game started
 	ATownNpc* FindNpc() const;  // the one you're looking at
 	UTownTalkComponent* GetTalk() const { return Conversation; } // the open conversation, if any
+	UTownPlayComponent* GetPlay() const { return MiniGame; }         // the mini-game, if any
 	ATownLoot* FindLoot() const;
 
 	// From the screens, on the player's own machine
@@ -112,6 +114,7 @@ private:
 	bool bWantsRun = false;
 	double RunDistance = 0.0;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTownTalkComponent> Conversation;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UTownPlayComponent> MiniGame;
 	TArray<FString> Feed;
 	TWeakObjectPtr<ATownNpc> Focus; // set on the host and on the player's own machine
 };

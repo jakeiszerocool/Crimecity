@@ -240,6 +240,7 @@ void Sim::WorkChoices(const Player& Who, int Where, std::vector<Choice>& Out) co
 	if (Where < 0 || Where >= static_cast<int>(Workplaces().size())) { return; }
 	const Workplace& Work = Workplaces()[static_cast<size_t>(Where)];
 	if (Who.Employer != Where) { Add(Out, Act::Apply, std::string("Apply to be a ") + Work.Title + " (" + Cash(Work.Pay) + " an hour)"); return; }
+	if (Who.OnShift && Who.LastTask < Clock) { Add(Out, Act::WorkTask, "Get some work done"); }
 	if (Who.OnShift) { Add(Out, Act::EndShift, "Clock out"); return; }
 	Add(Out, Act::StartShift, "Start your shift");
 	Add(Out, Act::Quit, "Quit this job");
@@ -517,6 +518,7 @@ std::vector<Choice> Sim::Choices(PersonId PlayerId, const Nearby& Here) const
 	CourtChoices(*Human, Here.Court, Out);
 	if (InCustody(PlayerId)) { InsideChoices(*Human, Here, Out); return Out; }
 	if (Human->Asleep > 0) { Out.clear(); Add(Out, Act::WakeUp, "Wake up"); return Out; }
+	if (Human->Game.Active) { Out.clear(); Add(Out, Act::LetSkillDecide, "Let your skill decide"); Add(Out, Act::StopGame, "Stop"); return Out; }
 	// Court first, then the person in front of you, then the place you're in.
 	const Npc* Person = FindNpc(Here.Who);
 	// Nobody deals, talks or dates while asleep or held captive.
@@ -531,6 +533,7 @@ std::vector<Choice> Sim::Choices(PersonId PlayerId, const Nearby& Here) const
 		else if (Person->Job != Role::Cop && OpinionOf(Here.Who, PlayerId).Trust >= 50.f) { Add(Out, Act::Recruit, "Hire them for your crew"); }
 		if (Human->BreakIn == 0) { RomanceChoices(*Human, *Person, Out); } // nor with somebody who broke in
 	}
+	LootChoices(*Human, Here, Out);
 	InsideHouseChoices(*Human, Here, Out);
 	StreetChoices(*Human, Here, Out);
 	NeedChoices(*Human, Here, Out);
@@ -566,7 +569,11 @@ std::string Sim::Do(PersonId PlayerId, const Nearby& Here, Act What, int Extra)
 	case Act::LookInside:
 		return DoStreet(PlayerId, Here, What, Extra);
 	case Act::DoTime: case Act::WorkDetail: case Act::WorkOut: case Act::AskGuard: case Act::LetIn: case Act::SendAway: return DoInside(Human, Here, What);
-	case Act::Burgle: case Act::RobHouse: case Act::Knock: case Act::GoIn: case Act::TakeItem: case Act::Leave: case Act::WakeThem: return DoHouse(Human, Here, What);
+	case Act::Burgle: case Act::RobHouse: case Act::Knock: case Act::GoIn: case Act::TakeItem: case Act::Leave: case Act::WakeThem: case Act::ShutAlarm: return DoHouse(Human, Here, What);
+	case Act::SearchStash: case Act::StealStash: case Act::ReturnWallet: case Act::PickPocket: case Act::SellThings: case Act::UseThing: return DoLoot(Human, Here, What, Extra);
+	case Act::WorkTask: StartTask(Human, Here); return std::string();
+	case Act::LetSkillDecide: return SkillDecides(Human, Here);
+	case Act::StopGame: Human.Game.Active = false; Human.Game.Won = false; return std::string();
 	default: return DoCourt(Human, What);
 	}
 }

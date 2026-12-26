@@ -14,12 +14,14 @@
 #include "InputCoreTypes.h"
 #include "NPC/TownNpc.h"
 #include "Net/UnrealNetwork.h"
+#include "Player/TownPlayComponent.h"
 #include "Player/TownTalkComponent.h"
 #include "UI/TownHud.h"
 #include "UObject/ConstructorHelpers.h"
 #include "World/TownGameMode.h"
 #include "World/TownInterior.h"
 #include "World/TownProps.h"
+#include "World/TownStash.h"
 #include "World/TownSubsystem.h"
 
 ATownPlayer::ATownPlayer()
@@ -29,6 +31,7 @@ ATownPlayer::ATownPlayer()
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->MaxWalkSpeed = 480.f;
 	Conversation = CreateDefaultSubobject<UTownTalkComponent>(TEXT("Conversation"));
+	MiniGame = CreateDefaultSubobject<UTownPlayComponent>(TEXT("MiniGame"));
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Shape(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	UStaticMeshComponent* Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
@@ -275,6 +278,7 @@ Town::Nearby ATownPlayer::LookAround() const
 	}
 	Here.Court = IsWithin(-9830.f, -38920.f, 4500.f);
 	if (Here.Spot < 0 && Here.Work < 0) { Here.House = FindHouse(Me, 1300.0); }
+	FindStash(GetWorld(), Me, Here);
 	if (const ATownGameMode* Mode = GetWorld()->GetAuthGameMode<ATownGameMode>()) { Here.Witnesses = Mode->WitnessesOf(this); }
 	return Here;
 }

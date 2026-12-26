@@ -31,6 +31,7 @@ public:
 	ATownPlayer* GetTownPlayer() const;
 	void OpenPerson(ATownNpc* Who);
 	void OpenPlace();
+	void OpenPlay(); // the mini-game that just began
 	void OpenMenu(int32 Page); // 0 you, 1 skill tree, 2 map, 3 journal, 4 game
 	void CloseScreen();
 	bool HasScreen() const { return Screen.IsValid(); }

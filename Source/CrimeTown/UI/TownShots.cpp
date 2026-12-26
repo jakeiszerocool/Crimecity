@@ -74,6 +74,25 @@ void StartTownShots(ATownHud* Hud)
 	}
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("11_waypoint")); });
+	static const TCHAR* const Games[] = {TEXT("20_lock"), TEXT("21_safe"), TEXT("22_wires"), TEXT("23_pocket"), TEXT("24_shelves"), TEXT("25_books"), TEXT("26_mop"), TEXT("27_trays"), TEXT("28_pour"), TEXT("29_change")};
+	for (int32 Kind = 0; Kind < static_cast<int32>(UE_ARRAY_COUNT(Games)); ++Kind)
+	{
+		Steps.Add([Kind](ATownHud&, ATownPlayer& Me)
+		{
+			Town::Player& Who = *Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().FindPlayer(Me.GetPersonId());
+			Town::MiniGame Fresh(static_cast<Town::GameKind>(Kind), 4242u);
+			Fresh.Number = Who.Game.Number + 1;
+			Fresh.Active = true;
+			Fresh.Rounds = 3;
+			Fresh.MaxMisses = 5;
+			Fresh.At = 12;
+			Fresh.Dirty = 0x8142A4u;
+			Fresh.Moves = 24;
+			Who.Game = Fresh;
+		});
+		Steps.Add([Shoot, Kind](ATownHud&, ATownPlayer&) { Shoot(Games[Kind]); });
+	}
+	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
 
 	// One step every second and a half, once the player's sheet is there. Pausing the game doesn't stop this clock.
 	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Screen, Steps, Next = 0](float) mutable
