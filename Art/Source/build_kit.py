@@ -17,6 +17,7 @@ from mathutils import Matrix, Vector, noise
 
 import antigo
 import antigo_civic
+import antigo_homes
 import antigo_parks
 import antigo_stores
 import antigo_town
@@ -28,6 +29,7 @@ ROOT = os.path.dirname(ART)
 FONT = "/usr/share/fonts/truetype/liberation/LiberationSansNarrow-Bold.ttf"
 rnd = random.Random(5)
 MATS, KIT, LAYOUT = {}, {}, []
+WORDS = {"STOP", "OPEN", "ICE COLD", "DAILY DUST", "2 FOR 1", "ALL WEEK"}  # the only words that get drawn: street signs and shop goods, no business names
 
 
 # ---------- materials ----------
@@ -219,7 +221,9 @@ class Part:
         self._take(t, mat)
 
     def text(self, words, x, y, z, size, mat, depth=0.03):
-        """Letters centered on x, facing +Y (toward the street)."""
+        """Letters centered on x, facing +Y (toward the street). Business names and slogans are left off for now, so their boards stay blank."""
+        if words not in WORDS and not words.replace(".", "").isdigit():
+            return
         curve = bpy.data.curves.new("t", "FONT")
         curve.body, curve.size, curve.extrude = words, size, depth
         curve.resolution_u = 2
@@ -267,12 +271,17 @@ class Part:
 
 
 def put(name, x, y, z=0.0, yaw=0.0, size=1.0):
-    o = bpy.data.objects.new(f"{name}_{len(LAYOUT)}", KIT[name])
-    scale = size if isinstance(size, tuple) else (size, size, size)
-    o.location, o.rotation_euler, o.scale = (x, y, z), (0, 0, math.radians(yaw)), scale
-    bpy.context.collection.objects.link(o)
-    LAYOUT.append((name, x, y, z, yaw, scale))
-    return o
+    LAYOUT.append((name, x, y, z, yaw, size if isinstance(size, tuple) else (size, size, size)))
+
+
+def stage(eyes, reach=1100.0):
+    """Sets out everything within reach of the given cameras, for previews. Buildings and ground are always there."""
+    for i, (name, x, y, z, yaw, scale) in enumerate(LAYOUT):
+        if "_" not in name and not name.startswith("Blocks") and all(math.hypot(x - a, y - b) > max(reach, 2.5 * c) for a, b, c in eyes):
+            continue
+        o = bpy.data.objects.new(f"{name}_{i}", KIT[name])
+        o.location, o.rotation_euler, o.scale = (x, y, z), (0, 0, math.radians(yaw)), scale
+        bpy.context.collection.objects.link(o)
 
 
 CURB = 0.12  # sidewalk height
@@ -540,6 +549,8 @@ def kit_file(name):
     """Which file a mesh is exported to. The town is too big for one."""
     if name.startswith("Ground_"):
         return "CityKitGround"
+    if name.startswith("Houses_"):
+        return "CityKitHouses" + ("West" if int(name.split("_")[1]) < 5 else "East")
     if name.startswith("Blocks_"):
         return "CityKitBlocks"  # ordinary shops, offices and works, by map square
     if name.startswith("Blocks"):
@@ -581,6 +592,16 @@ def export():
     solid += [f"{{{(a + b) * 50:.0f}.f, {-(c + d) * 50 + 0.0:.0f}.f, {(e + g) * 50:.0f}.f, {(b - a) * 100:.0f}.f, {(d - c) * 100:.0f}.f, {(g - e) * 100:.0f}.f}}," for a, b, c, d, e, g in antigo.SOLID]
     with open(os.path.join(ROOT, "Source", "CrimeTown", "World", "CityKitSolid.inl"), "w") as f:
         f.write("\n".join(solid) + "\n")
+    # Houses people live in. The number comes from the position, so saved games still find the house after the town is rebuilt.
+    homes, used = ["// Made by Art/Source/build_kit.py. Do not edit by hand.", "// number, middle X, Y, front X, Y (Unreal units)"], set()
+    for x, y, front_x, front_y in sorted(antigo_town.HOMES):
+        number = round(x + 2500) * 8000 + round(y + 2500)
+        while number in used:
+            number += 1
+        used.add(number)
+        homes.append(f"{{{number}, {x * 100:.0f}.f, {-y * 100 + 0.0:.0f}.f, {front_x * 100:.0f}.f, {-front_y * 100 + 0.0:.0f}.f}},")
+    with open(os.path.join(ROOT, "Source", "CrimeTown", "World", "CityKitHouses.inl"), "w") as f:
+        f.write("\n".join(homes) + "\n")
     print(sum(len(q.vertices) - 2 for n in names for q in KIT[n].polygons), "triangles in total")
     for n in names:
         print(f"SM_{n}: {sum(len(q.vertices) - 2 for q in KIT[n].polygons)} triangles, {len(KIT[n].materials)} materials")
@@ -595,6 +616,8 @@ VIEWS = {  # camera position, look-at, lens, exposure
     "bank": ((76, -1.5, 1.8), (100, 17, 5.2), 24, 0.0),
     "south_700": ((50, 12.5, 1.8), (44, -8, 4.6), 20, 0.2),
     "from_above": ((-330, -420, 300), (60, 60, 0), 24, 0.0),
+    "side_street": ((-330, -512, 2.0), (-420, -440, 3), 24, 0.0),
+    "real_blocks": ((-520, -560, 70), (-400, -430, 0), 28, 0.0),
     "neighborhood": ((-483.9, 221.9, 2.3), (-484.6, 311.9, 5.2), 20, 0.0),
     "gas_station": ((395, 2272, 2.0), (367, 2255, 3.4), 24, 0.0),
     "lake": ((330, 60, 40), (560, 210, 0), 24, 0.0),
@@ -710,6 +733,7 @@ if __name__ == "__main__":
     make_materials()
     antigo.materials(textured, plain)
     antigo_town.materials(textured, plain, leafy)
+    antigo_homes.materials(textured, plain)
     antigo_civic.materials(textured, plain)
     antigo_parks.materials(textured, plain)
     MATS["Wire"][0].use_backface_culling = False
@@ -730,5 +754,8 @@ if __name__ == "__main__":
     glow_through()
     # Any number of view names, then optional width and samples.
     size = [int(a) for a in sys.argv[1:] if a.isdigit()]
-    for view in (a for a in sys.argv[1:] if not a.isdigit()):
+    views = [a for a in sys.argv[1:] if not a.isdigit()]
+    if views:
+        stage([VIEWS[v][0] for v in views], 1100 if len(views) < 5 else 450)
+    for view in views:
         render(view, *size)

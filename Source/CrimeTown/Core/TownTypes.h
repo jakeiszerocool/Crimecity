@@ -119,7 +119,7 @@ struct Npc
 	PersonId CrewOf = Nobody;              // the player they work for
 
 	// The street side of life. See TownStreet.cpp.
-	int House = -1;                        // index of the house they live in, for people made by MeetHousehold
+	int House = -1;                        // number of the house they live in, for people made by MeetHousehold
 	int Sells = -1;                        // a Drug, or -1
 	int Uses = -1;                         // a Drug, or -1
 	int LastBought = -48;
@@ -189,7 +189,7 @@ struct Nearby
 	PersonId Who = Nobody;
 	int Work = -1;      // index into Workplaces()
 	int Spot = -1;      // index into Spots()
-	int House = -1;     // any house in town, by its place in the layout
+	int House = -1;     // any house in town, by its number
 	int Item = -1;      // something worth taking, while inside a house
 	bool AtDoor = false; // close enough to walk out
 	bool Court = false;

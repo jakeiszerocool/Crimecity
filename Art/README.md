@@ -1,9 +1,10 @@
 # Crimecity art
 
-The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from Edison to Superior and the main public buildings are built by hand; the rest of town is generated from map data. The map runs from Forrest Avenue north to the farm store on US 45, and from Western Avenue east to Eastview Drive.
+The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from Edison to Superior and the main public buildings are built by hand. Every other house, building, tree, driveway and parking lot stands where public aerial surveys saw it. The map runs from Forrest Avenue north to the farm store on US 45, and from Western Avenue east to Eastview Drive.
 
 | Main street | Neighborhood |
 | --- | --- |
+| ![Real blocks](Previews/real_blocks.jpg) | ![Side street](Previews/side_street.jpg) |
 | ![Main street](Previews/main_street.jpg) | ![Neighborhood](Previews/neighborhood.jpg) |
 | ![Courthouse](Previews/courthouse.jpg) | ![From above](Previews/from_above.jpg) |
 | ![Farm store](Previews/farm_store.jpg) | ![US 45 and Highway 64](Previews/highway_45.jpg) |
@@ -14,8 +15,8 @@ The city is modeled on Antigo, Wisconsin, on a summer evening. 5th Avenue from E
 | ![Library](Previews/library.jpg) | ![Post office](Previews/post_office.jpg) |
 | ![Glove works](Previews/glove_works.jpg) | ![Feed mill](Previews/feed_mill.jpg) |
 | ![Motel](Previews/motel.jpg) | ![Lake park](Previews/lake_park.jpg) |
-| ![Value Barn](Previews/value_barn.jpg) | ![Lake Country Plaza](Previews/plaza.jpg) |
-| ![The Outfitter](Previews/outfitter.jpg) | ![Crossroads](Previews/crossroads.jpg) |
+| ![Home improvement store](Previews/value_barn.jpg) | ![Shopping plaza](Previews/plaza.jpg) |
+| ![Outdoor store](Previews/outfitter.jpg) | ![Crossroads](Previews/crossroads.jpg) |
 | ![Truck terminal](Previews/truck_terminal.jpg) | ![Row of shops](Previews/shop_row.jpg) |
 
 These are Blender renders. The game will look different until its lighting is tuned.
@@ -24,16 +25,22 @@ These are Blender renders. The game will look different until its lighting is tu
 
 | Part | Real | Made up |
 | --- | --- | --- |
-| 5th Avenue, two blocks | Building order, sizes, rough shapes and colors | Business names, signs, mural, interiors |
+| 5th Avenue, two blocks | Building order, sizes, rough shapes and colors | Mural, interiors |
 | Roads, water, parks | Traced from OpenStreetMap | Sidewalks, curbs, exact widths, and which corners have traffic lights or stop signs |
-| Larger buildings | Mapped outlines | Height, walls, windows, roofs |
+| Streets, lots, driveways | Lots and driveways: position, shape, and whether they are asphalt, concrete or gravel | Stall lines, patches |
+| About 6,500 houses, garages, shops and other buildings | Outline, height, roof shape and roof color. About 160 newer or tree-covered ones have only a real outline | Siding, windows, doors, porches' posts, chimneys |
+| About 79,000 trees | Position, height, crown width, evergreen or not | Species |
+| Backyard pools | Position and size | Type |
+| Businesses | About 210 have their kind (diner, garage, bar...), 44 of them also their main colors | Fronts |
 | Courthouse, museum, water tower | Position and general look | Details |
-| Hospital, schools, churches, library, post office, fairgrounds | Position, footprint and rough layout. Two churches also follow the style in public historical records | Fronts, colors, windows, heights, every name |
-| The 11 biggest factories and warehouses | Mapped outlines | What they make, names, fronts, stacks, tanks, trucks |
-| Stadium, ball fields, courts and picnic shelters | Position | Layout, stands, team name, playgrounds, piers, gazebo |
+| Hospital, schools, churches, library, post office, fairgrounds | Position, footprint and rough layout. Two churches also follow the style in public historical records | Fronts, colors, windows, heights |
+| The 11 biggest factories and warehouses | Mapped outlines | What they make, fronts, stacks, tanks, trucks |
+| Stadium, ball fields, courts and picnic shelters | Position | Layout, stands, playgrounds, piers, gazebo |
 | Motel, care home | Mapped outline or position | Everything else, including which building is the motel |
-| Big stores on US 45 and Highway 64 | Mapped outlines and parking lots | Fronts, names, colors |
-| Houses, trees, cars, poles | Some house positions | Everything else. No house copies a real home |
+| Big stores on US 45 and Highway 64 | Mapped outlines, parking lots, main colors on four of them | Fronts |
+| Cars, poles, bushes, mailboxes | None | Everything |
+
+**Signs are blank on purpose.** No real or made-up business name is shown until the project decides on the text. `WORDS` in `build_kit.py` lists the few words that are still drawn, such as STOP.
 
 The brick lodge at 737 5th Avenue is included even though the real one came down in 2026.
 
@@ -41,7 +48,9 @@ The brick lodge at 737 5th Avenue is included even though the real one came down
 
 - The models and scripts were made from scratch for this project and are MIT.
 - Most surfaces and all leaves come from **public-domain (CC0) scans** by [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com). `Source/scan_textures.py` lists each one. No credit is required, but they earned it.
-- The map data is **(c) OpenStreetMap contributors**, under the [Open Database License](https://www.openstreetmap.org/copyright). That covers `Source/antigo_map.json` and the positions taken from it in `CityKitLayout.inl` and `CityKitSolid.inl`. Keep the credit in the game, and share changes to the map data under the same license.
+- The map data is **(c) OpenStreetMap contributors**, under the [Open Database License](https://www.openstreetmap.org/copyright). That covers `Source/antigo_map.json` and the positions taken from it in `CityKitLayout.inl`, `CityKitHouses.inl` and `CityKitSolid.inl`. Keep the credit in the game, and share changes to the map data under the same license.
+- `Source/antigo_survey.json` was measured by `survey.py`. Heights, roofs and trees come from the **USGS 3D Elevation Program** laser survey of 2017, and colors from **USDA NAIP** aerial photos. Both are public domain. The building outlines are from **Overture Maps**: (c) OpenStreetMap contributors and Microsoft, under the same Open Database License.
+- `Source/antigo_shops.json` holds kinds and positions of businesses from Overture Maps places (CDLA Permissive 2.0 and Apache 2.0), without their names.
 - Street View was only looked at, to see which materials and roadside things the real town has. No picture, texture or measurement comes from it. Please keep it that way: Google's terms don't allow copying from it.
 
 ## Put it in the game
@@ -50,7 +59,7 @@ The brick lodge at 737 5th Avenue is included even though the real one came down
 2. Pick `Content/Python/import_city_kit.py`.
 3. Press Play. The kit replaces the plain cubes, which stay as invisible collision.
 
-If the script fails, make a folder called `CityKit` in the Content Browser and drag every `CityKit` file from `Export` into it. The town is split over four files because GitHub refuses any file over 100 MB. This import has not been tried in Unreal yet.
+If the script fails, make a folder called `CityKit` in the Content Browser and drag every `CityKit` file from `Export` into it. The town is split over six files because GitHub refuses any file over 100 MB.
 
 ## Change it
 
@@ -73,10 +82,12 @@ python Art/Source/build_kit.py main_street
 | `antigo_parks.py` | The motel, the care home, and the parks: shelters, playgrounds, courts, piers |
 | `antigo_stores.py` | Six of the biggest stores, and the bowling alley |
 | `antigo_streets.py` | Traffic lights, stop signs, crosswalks, manholes and road patches |
-| `antigo_town.py` | The rest of town, including the lists of made-up shop names |
+| `survey.py` | Measures the real town into `antigo_survey.json`. Only needed to measure again |
+| `antigo_homes.py` | Houses, garages, sheds and small shops, from the survey |
+| `antigo_town.py` | Ground, flat-roofed buildings, trees, poles, signs and the rest of town |
 | `build_kit.py` | The store and props, then the export and previews. Its `VIEWS` list has the camera names |
 
-`build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. On Linux, install the `fonts-liberation-sans-narrow` package first, or every sign comes out in the wrong font. The export is split by `kit_file()`: ground, ordinary buildings, landmarks, and everything else. The build stops if a file gets too big for GitHub. A mesh whose name starts with `SM_Blocks` collides with its real shape in the game. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.
+`build_kit.py` also rewrites `CityKitLayout.inl` (where each piece goes), `CityKitHouses.inl` (the houses people live in, and their front doors) and `CityKitSolid.inl` (collision for downtown). Only the corner store's own walls and shelves are still typed by hand, in `TownProps.cpp`. On Linux, install the `fonts-liberation-sans-narrow` package first, or every sign comes out in the wrong font. The export is split by `kit_file()`: ground, houses (west and east), other buildings, landmarks, and everything else. The build stops if a file gets too big for GitHub. A mesh whose name starts with `SM_Blocks` or `SM_House` collides with its real shape in the game. Prefer modeling by hand? Add your own `.blend` or `.glb`: it doesn't have to be a script.
 
 ## Wanted next
 

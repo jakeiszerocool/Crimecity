@@ -1,6 +1,6 @@
 """The biggest stores on US 45 and Highway 64, and the bowling alley, hand-built on their mapped outlines.
 
-Every name, front and color is made up. Walls are drawn at y = 0 facing +Y, then moved into place, as in antigo_works.py.
+The outlines and main colors are real; the fronts are made up, and the sign boards are blank. Walls are drawn at y = 0 facing +Y, then moved into place, as in antigo_works.py.
 """
 import math
 
@@ -144,12 +144,12 @@ def roof_grid(p, pts, z, step=22):
 def barn(Site, put):
     w = works.Yard(Site, put, "barn")
     p, h = w.p, 8.2
-    L, x, y, turn = big_walls(w, h, "PaleCream", "StoneTan", "PaintRed", "N")
+    L, x, y, turn = big_walls(w, h, "PaleCream", "StoneTan", "PaintGreen", "N")
     with p.moved(x, y, turn):
         for a, words in ((-L * 0.24, "GROCERY"), (L * 0.24, "HOME")):
-            vestibule(p, a, 17, 9.4, "StoneTan", words, "PaintRed", top="gable")
-        p.box(-15, 15, 0, 0.7, 0, 10.6, "PaintRed")
-        p.box(-15.3, 15.3, -0.3, 0.9, 10.6, 11.0, "PaintWhite")
+            vestibule(p, a, 17, 9.4, "StoneTan", words, "PaintGreen", top="gable")
+        p.box(-15, 15, 0, 0.7, 0, 10.6, "PaintGreen")
+        p.box(-15.3, 15.3, -0.3, 0.9, 10.6, 11.0, "PaintGold")
         p.text("VALUE BARN", 0, 0.72, 7.6, 3.6, "PaintWhite", 0.15)
         p.text("GROCERIES  CLOTHES  TOYS  TIRES", 0, 0.72, 5.0, 1.0, "PaintWhite", 0.06)
         for a in (-9, -3, 3, 9):  # stacked carts and pop machines under the sign
@@ -169,9 +169,9 @@ def barn(Site, put):
 def yard(Site, put):
     w = works.Yard(Site, put, "yard")
     p, h = w.p, 9.0
-    L, x, y, turn = big_walls(w, h, "PaleTaupe", "Concrete", "PaintGold", "W")
+    L, x, y, turn = big_walls(w, h, "PaleTaupe", "Concrete", "PaintBlue", "W")
     with p.moved(x, y, turn):
-        vestibule(p, 0, 20, 11.0, "PaintNavy", None, "PaintGold")
+        vestibule(p, 0, 20, 11.0, "PaintBlue", None, "PaintGold")
         p.text("BUILDER'S YARD", 0, 3.3, 7.8, 2.4, "PaintGold", 0.12)
         for s, words in ((-1, "LUMBER"), (1, "PAINT & TOOLS")):
             if L > 44:
@@ -229,13 +229,13 @@ def plaza(Site, put):
 def foods(Site, put):
     w = works.Yard(Site, put, "foods")
     p, h = w.p, 7.6
-    L, x, y, turn = big_walls(w, h, "PaleTan", "StoneTan", "PaintGreen", "S")
+    L, x, y, turn = big_walls(w, h, "PaleTan", "StoneTan", "PaintRed", "S")
     with p.moved(x, y, turn):
-        vestibule(p, 0, min(18, L * 0.4), 9.8, "BrickBrown", None, "PaintGreen", top="gable")
+        vestibule(p, 0, min(18, L * 0.4), 9.8, "BrickBrown", None, "PaintRed", top="gable")
         p.text("NORTH FORK FOODS", 0, 3.3, 7.6, min(1.7, L * 0.045), "PaintWhite", 0.1)
         for s, words in ((-1, "BAKERY  DELI"), (1, "PHARMACY")):
             if L > 40:
-                p.text(words, s * L * 0.33, 0.22, 4.6, 0.95, "PaintGreen", 0.05)
+                p.text(words, s * L * 0.33, 0.22, 4.6, 0.95, "PaintRed", 0.05)
                 civic.glazing(p, s * L * 0.33 - 4.5, s * L * 0.33 + 4.5, 0.9, 3.3, 1.5)
         for i in range(6):  # pumpkins and flowers by the door
             p.box(-L * 0.2 - 8 + i * 1.3, -L * 0.2 - 7 + i * 1.3, 0.5, 1.4, 0, 0.7, "Wood")

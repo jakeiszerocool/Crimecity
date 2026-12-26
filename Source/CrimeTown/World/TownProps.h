@@ -13,7 +13,7 @@ class UStaticMeshComponent;
 // Finds a mesh from the city kit by name. Null until the CityKit files in Art/Export have been imported into /Game/CityKit.
 UStaticMesh* FindKitMesh(const FString& Name);
 
-// Houses are known by their place in the kit layout. INDEX_NONE when none is that close.
+// Houses are known by a number made from their position. INDEX_NONE when none is that close.
 int32 FindHouse(const FVector& Near, double Reach);
 int32 HouseRank(int32 House);                    // its place among the houses only, INDEX_NONE if it isn't one
 FVector HouseFront(int32 House);                 // the spot outside the front door
