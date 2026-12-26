@@ -208,6 +208,7 @@ void ATownSky::MoveSky(double Hour)
 		else if (Name == TEXT("M_NightLamp")) { Strength = 3.0 * Dark; }
 		else if (Name == TEXT("M_NightStar")) { Strength = 1.2 * FMath::SmoothStep(0.105, 0.25, -ToSun.Z); }
 		else { Strength = FMath::Lerp(6.0, 1.2, Dark); } // signs and lamps that burn day and night would blind you at night
+		if (Name.StartsWith(TEXT("M_Night"))) { Strength *= 100.0; } // build_kit.py saves their color at a hundredth, so they're dark until now
 		Glow.Value->SetScalarParameterValue(TEXT("EmissiveStrength"), static_cast<float>(Strength));
 	}
 }
