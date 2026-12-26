@@ -346,9 +346,9 @@ void AddTownsfolk(Sim& World)
 	Street("Reggie Stroud", -1, Weed, "Walt Emmerich");
 	Street("Elaine Whitcomb", -1, -1, "Dominic Varga");
 
-	std::vector<PersonId> Families;
-	for (const Npc& Person : World.Npcs()) { if (Person.House >= 0 && Person.Duty == NoDuty) { Families.push_back(Person.Id); } }
-	for (const PersonId Id : Families) { World.GiveDuty(Id); }
+	std::vector<PersonId> Settling;
+	for (const Npc& Person : World.Npcs()) { if (Person.House >= 0 && Person.Duty == NoDuty) { Settling.push_back(Person.Id); } }
+	for (const PersonId Id : Settling) { World.GiveDuty(Id); }
 	World.SettlePlans();
 }
 }

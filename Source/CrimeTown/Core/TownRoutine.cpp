@@ -1,5 +1,6 @@
 // Everybody's day: where they work, when they sleep, where they eat and what they do with an evening off.
 // To give somebody a job, add a row to Duties(). To give one person a habit of their own, add a row to Habits.
+#include "TownRoutine.h"
 #include "TownSim.h"
 #include "TownDice.h"
 #include <algorithm>
