@@ -52,7 +52,7 @@ About 4,000 houses have somebody in them, and each person is rolled from a pool:
 
 **Goals come true** whether or not you're there, and change that person's life: they marry somebody in town, open a shop, get clean, join the police, or move away. An empty house goes up for sale, and a week later somebody new lives there. When the last officer, clerk or gangster in town dies, somebody new turns up.
 
-**The spawner** fills the 40 houses closest to each player, nearest first, a few every three seconds. The town remembers at most 140 people nobody has met. Past that it forgets the ones farthest off, and because the same house always rolls the same person, they are there again when you come back. Anybody you have talked to, hurt or robbed is never forgotten, and neither is anybody who saw you do it. Type `SpawnPeople 8` in the console to make eight strangers on the spot.
+**The spawner** fills the 40 houses closest to each player, nearest first, a few every three seconds. The town remembers at most 140 people nobody has met. Past that it forgets the ones farthest off, and because the same house always rolls the same person, they are there again when you come back. A new game rolls the whole town again, so nobody meets the same neighbors twice. Anybody you have talked to, hurt or robbed is never forgotten, and neither is anybody who saw you do it. Type `SpawnPeople 8` in the console to make eight strangers on the spot.
 
 The ideas come from RimWorld (traits that rule each other out), Dwarf Fortress (likes and dreams that come up in talk), The Sims 4 (a trait is worth having only if you can see it) and Watch Dogs: Legion (jobs first, then a day that fits).
 
