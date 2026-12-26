@@ -66,6 +66,19 @@ def textured(name, texture, tile, tint=None):
     MATS[name] = (m, tile)
 
 
+def picture(name, texture, tile):
+    """One photo laid over the ground, with no bumps or shine."""
+    m = bpy.data.materials.new("M_" + name)
+    m.use_nodes = True
+    m.use_backface_culling = True
+    nt = m.node_tree
+    n = nt.nodes.new("ShaderNodeTexImage")
+    n.image = bpy.data.images.load(os.path.join(HERE, "textures", f"T_{texture}_BC.jpg"), check_existing=True)
+    nt.links.new(n.outputs[0], nt.nodes["Principled BSDF"].inputs["Base Color"])
+    nt.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.95
+    MATS[name] = (m, tile)
+
+
 def leafy(name, texture, tint):
     """See-through leaves, visible from both sides."""
     m = bpy.data.materials.new("M_" + name)
@@ -115,6 +128,8 @@ def make_materials():
     for name, tint in {"White": (0.85, 0.84, 0.80), "Green": (0.045, 0.16, 0.11), "Red": (0.42, 0.045, 0.03), "Yellow": (0.75, 0.42, 0.04),
                        "Dark": (0.055, 0.06, 0.065), "Blue": (0.04, 0.12, 0.28), "Steel": (0.42, 0.43, 0.44)}.items():
         textured("Metal" + name, "PaintedMetal", 1.0, tint)
+        if name in ("White", "Steel", "Blue"):
+            textured("Rib" + name, "RibMetal", 2.0, tint)
     plain("Chrome", (0.62, 0.62, 0.62), 0.22, 1)
     plain("Rubber", (0.018, 0.018, 0.018), 0.75)
     plain("RoadPaint", (0.62, 0.60, 0.53), 0.8)
@@ -732,7 +747,7 @@ if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
     make_materials()
     antigo.materials(textured, plain)
-    antigo_town.materials(textured, plain, leafy)
+    antigo_town.materials(textured, plain, leafy, picture)
     antigo_homes.materials(textured, plain)
     antigo_civic.materials(textured, plain)
     antigo_parks.materials(textured, plain)

@@ -23,6 +23,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+import warnings
 
 import cv2
 import numpy as np
@@ -34,6 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LIDAR = "https://usgs-lidar-public.s3.amazonaws.com/USGS_LPC_WI_Langlade_2017_LAS_2019/"
 OVERTURE = "overturemaps-us-west-2/release/2026-12-16.0/theme=buildings/type=building/"
 PHOTOS = "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage?"
+COUNTRY = 15800.0  # width of the country photo around town
 AREA = (-89.187, 45.118, -89.118, 45.180)  # west, south, east, north
 MAP = "+proj=tmerc +lat_0=45.1405 +lon_0=-89.1525 +datum=WGS84 +units=m"
 # Game coordinates to map meters. Fitted to 67 outlines that are in both antigo_map.json and OpenStreetMap, half a meter off on average.
@@ -216,7 +218,7 @@ def find_trees(G):
 
 
 # ---------- paving ----------
-def find_paving(G, photo):
+def find_paving(G, photo, streets):
     """Asphalt is dark to the laser and grass is bright. Roads from the map say how dark, block by block.
 
     The photo adds concrete and gravel, which the laser can't tell from grass. Tree shade hides the photo's part, so the two fill in for each other.
@@ -266,11 +268,10 @@ def find_paving(G, photo):
     mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), "u1"))
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((4, 4), "u1"))
     lanes = np.zeros(mask.shape, "u1")
-    for r in M["roads"]:  # streets are drawn from the map; left in, they would join every driveway in town into one shape
-        if len(r["p"]) > 1:
-            wide = 15 if r["k"] in ("trunk", "prim") else 5 if r["w"] < 7 else min(11, max(8.2, r["w"]))
-            cv2.polylines(mask, [grid(r["p"])], False, 0, round(wide / CELL))
-            cv2.polylines(lanes, [grid(r["p"])], False, 1, round(wide / CELL))
+    for r, (p, wide, _, _) in zip(M["roads"], streets):  # streets are drawn from the map; left in, they would join every driveway in town into one shape
+        if len(p) > 1 and wide:
+            cv2.polylines(mask, [grid(p)], False, 0, round(wide / CELL))
+            cv2.polylines(lanes, [grid(p)], False, 1, round(wide / CELL))
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((4, 4), "u1"))
     mask = cv2.medianBlur(mask, 5)  # rounds off the ragged edges
     # Paving leads somewhere. Small patches out in a field or under the trees are bare dirt.
@@ -321,7 +322,7 @@ def rectangles(p):
     k = 0.25
     x0, y0, x1, y1 = p.bounds
     w, h = int((x1 - x0) / k) + 1, int((y1 - y0) / k) + 1
-    if w * h > 250000:
+    if w * h > 900000:
         return []
     m = np.zeros((h, w), "u1")
     cv2.fillPoly(m, [np.round((np.array(p.exterior.coords) - [x0, y0]) / k).astype("i4")], 1)
@@ -415,6 +416,20 @@ def measure(text):
     return [shapely.to_wkt(p, rounding_precision=2), round(turn, 4), out, round(float(np.percentile(zz, 60)), 2)]
 
 
+def square(p):
+    """Straightens a ragged outline into walls that run along or across the building."""
+    box = np.array(p.minimum_rotated_rectangle.exterior.coords)
+    e = max(box[1:3] - box[:2], key=lambda q: math.hypot(*q))
+    turn = math.atan2(e[1], e[0])
+    q = affinity.rotate(p, -turn, origin=(0, 0), use_radians=True)
+    x0, y0, x1, y1 = q.bounds
+    k = 2.0
+    cells = [shapely.box(x0 + i * k, y0 + j * k, x0 + (i + 1) * k, y0 + (j + 1) * k) for i in range(math.ceil((x1 - x0) / k)) for j in range(math.ceil((y1 - y0) / k))]
+    kept = shapely.unary_union([c for c in cells if c.intersection(q).area > 0.5 * k * k]).buffer(-1.6, join_style="mitre").buffer(1.6, join_style="mitre")
+    kept = max(getattr(kept, "geoms", [kept]), key=lambda g: g.area)
+    return affinity.rotate(shapely.Polygon(kept.exterior), turn, origin=(0, 0), use_radians=True).simplify(0.3)
+
+
 def find_buildings(folder, G):
     from pyproj import Transformer
     turn, shapes = Transformer.from_crs(4326, MAP, always_xy=True), []
@@ -432,6 +447,21 @@ def find_buildings(folder, G):
         for text, m in zip(shapes, done):
             p = shapely.from_wkt(m[0] if m else text).buffer(1.2)
             cv2.fillPoly(left, [grid(p)], 0)
+        # Whole buildings nobody has traced, of any shape. The survey can be thin on big roofs, so close wider gaps. Scrap heaps and trees are rougher than any roof.
+        big = cv2.morphologyEx(cv2.morphologyEx(left * (G("roof") > 1.8), cv2.MORPH_CLOSE, np.ones((9, 9), "u1")), cv2.MORPH_OPEN, np.ones((9, 9), "u1"))
+        height, large = G("roof"), []
+        for c in cv2.findContours(big, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
+            q = shapely.Polygon((c[:, 0, :] + 0.5) * CELL + [WEST, SOUTH]).buffer(0.25) if len(c) > 3 else shapely.Polygon()
+            if q.area < 90 or q.contains(shapely.Point(430, -1675)):  # that one is a scrap yard's bunkers
+                continue
+            x, y, w, h = cv2.boundingRect(c)
+            z, inside = height[y:y + h, x:x + w], np.zeros((h, w), "u1")
+            cv2.drawContours(inside, [c - [x, y]], -1, 1, -1)
+            step = abs(np.diff(z, axis=1))[inside[:, 1:] > 0]
+            if np.nanmedian(step) < 0.12:
+                q = square(q)
+                large.append(q.wkt)
+                cv2.fillPoly(left, [grid(q.buffer(1.5))], 0)
         left = cv2.morphologyEx(cv2.morphologyEx(left, cv2.MORPH_CLOSE, np.ones((3, 3), "u1")), cv2.MORPH_OPEN, np.ones((4, 4), "u1"))
         extra = []
         for c in cv2.findContours(left, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]:
@@ -441,7 +471,7 @@ def find_buildings(folder, G):
             r = q.minimum_rotated_rectangle
             if q.area > 0.62 * r.area:
                 extra.append(r.wkt)
-        more = [m for m in pool.map(measure, extra, chunksize=20) if m and m[2]]
+        more = [m for m in pool.map(measure, large + extra, chunksize=20) if m and m[2]]
     out = [m or [shapely.to_wkt(shapely.from_wkt(t), rounding_precision=2), None, [], 0] for t, m in zip(shapes, done)] + more
     print(len(shapes), "outlines,", sum(m is None for m in done), "of them not in the survey,", len(more), "more buildings found")
     ring = lambda t: [[round(x, 1), round(y, 1)] for x, y in shapely.from_wkt(t).exterior.coords[:-1]]
@@ -449,6 +479,52 @@ def find_buildings(folder, G):
 
 
 # ---------- colors, from the aerial photos ----------
+def tile(name, x, y, side, size):
+    """One square of the aerial photo, kept on disk. None if the server stays too busy."""
+    ask = {"f": "image", "bbox": f"{x},{y},{x + side},{y + side}", "bboxSR": 26916, "imageSR": 26916,
+           "size": f"{size},{size}", "format": "jpgpng", "interpolation": "RSP_BilinearInterpolation", "bandIds": "0,1,2"}
+    for attempt in range(7):
+        if os.path.exists(name) and cv2.imread(name) is not None:
+            break
+        try:
+            data = urllib.request.urlopen(PHOTOS + urllib.parse.urlencode(ask), timeout=120).read()
+            with open(name, "wb") as f:
+                f.write(data)
+        except OSError:
+            time.sleep(2 + 3 * attempt)
+    return cv2.imread(name) if os.path.exists(name) else None
+
+
+def countryside(folder):
+    """The farmland and woods for 8 km around: a photo for the ground beyond the map, and which 40 m squares are woods."""
+    from pyproj import Transformer
+    os.makedirs(os.path.join(folder, "wide"), exist_ok=True)
+    utm = Transformer.from_crs(MAP, "EPSG:26916", always_xy=True)
+    find = lambda q: np.array(utm.transform(*(np.array(q) @ TURN[:, :2].T + TURN[:, 2]).T)).T
+    n, half, side = 6, 9000, 3000
+    x0, y0 = find([[0.0, 700.0]])[0] - half
+    whole = np.zeros((n * 750, n * 750, 3), "u1")
+    with cf.ThreadPoolExecutor(6) as pool:
+        cells = [(i, j) for i in range(n) for j in range(n)]
+        for (i, j), px in zip(cells, pool.map(lambda c: tile(os.path.join(folder, "wide", f"{c[0]}_{c[1]}.png"), x0 + c[0] * side, y0 + c[1] * side, side, 750), cells)):
+            if px is None:
+                raise SystemExit("The photo server is busy. Run this again later: finished pieces are kept.")
+            whole[(n - 1 - j) * 750:(n - j) * 750, i * 750:(i + 1) * 750] = px
+    size, reach = 4096, COUNTRY / 2
+    corner = np.array([[0, 0], [size, 0], [0, size]], "f4") - 0.5
+    at = find([[-reach, reach], [reach, reach], [-reach, -reach]])  # row 0 is north
+    turn = cv2.getAffineTransform(corner, np.c_[(at[:, 0] - x0) / 4 - 0.5, (y0 + 2 * half - at[:, 1]) / 4 - 0.5].astype("f4"))
+    view = cv2.warpAffine(whole, turn, (size, size), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+    cells = int(COUNTRY // 40)
+    b, g, r = np.moveaxis(cv2.resize(cv2.GaussianBlur(view, (0, 0), 3), (cells, cells), interpolation=cv2.INTER_AREA).astype("f4"), 2, 0)
+    woods = ((0.3 * r + 0.59 * g + 0.11 * b < 98) & (g > b)).astype("u1")
+    woods = cv2.medianBlur(woods, 3)
+    clear = 0.8 * (view / 255.0) ** 3.3  # the same haze correction as for roofs
+    view = np.round(255 * np.clip(clear, 0, 1) ** (1 / 2.2)).astype("u1")
+    cv2.imwrite(os.path.join(HERE, "textures", "T_Country_BC.jpg"), np.roll(view, (size // 2, size // 2), (0, 1)), [cv2.IMWRITE_JPEG_QUALITY, 84])  # rolled so that game 0,0 is the picture's corner
+    return ["".join(map(str, row)) for row in woods[::-1]]  # rows from the south
+
+
 def aerial(folder):
     """The town's aerial photo on the same grid as the survey, as [row from the south, column, RGB]."""
     path = os.path.join(folder, "photo.npy")
@@ -464,18 +540,7 @@ def aerial(folder):
 
     def one(cell):
         i, j = cell
-        name = os.path.join(folder, "photos", f"{i}_{j}.png")
-        ask = {"f": "image", "bbox": f"{x0 + i * side},{y0 + j * side},{x0 + (i + 1) * side},{y0 + (j + 1) * side}", "bboxSR": 26916, "imageSR": 26916,
-               "size": "1000,1000", "format": "jpgpng", "interpolation": "RSP_BilinearInterpolation", "bandIds": "0,1,2"}
-        for attempt in range(7):
-            if not os.path.exists(name):
-                try:
-                    data = urllib.request.urlopen(PHOTOS + urllib.parse.urlencode(ask), timeout=120).read()
-                    with open(name, "wb") as f:
-                        f.write(data)
-                except OSError:
-                    time.sleep(2 + 3 * attempt)
-        return i, j, cv2.imread(name)
+        return i, j, tile(os.path.join(folder, "photos", f"{i}_{j}.png"), x0 + i * side, y0 + j * side, side, 1000)
 
     whole = np.zeros((ny * 1000, nx * 1000, 3), np.uint8)
     with cf.ThreadPoolExecutor(6) as pool:  # more at once and the server gives up
@@ -521,6 +586,157 @@ def color(px, low, high):
     return np.median(bare[(light >= lo) & (light <= hi)], 0)
 
 
+def across(photo, trees, line):
+    """How green and how bright the ground is at each distance from the middle of a street, left side first, from the median along the block."""
+    off = np.arange(-15, 15.01, 0.25)
+    skip = min(12, line.length * 0.2)  # stay out of the corners
+    p = np.array([line.interpolate(t).coords[0] for t in np.arange(skip, line.length - skip, 0.75)])
+    if len(p) < 12:
+        return None
+    d = np.gradient(p, axis=0)
+    d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]
+    at = (p[:, None] + np.c_[d[:, 1], -d[:, 0]][:, None] * off[None, :, None] - [WEST, SOUTH]) / CELL - 0.5
+    lo, hi = np.floor(at.min((0, 1))).astype(int) - 2, np.ceil(at.max((0, 1))).astype(int) + 3
+    if min(lo) < 0 or hi[0] > WIDE or hi[1] > HIGH:
+        return None
+    box, at = (slice(lo[1], hi[1]), slice(lo[0], hi[0])), (at - lo).astype("f4")
+    r, g, b = np.moveaxis(cv2.remap(np.array(photo[box]), at[..., 0], at[..., 1], cv2.INTER_LINEAR).astype("f4"), 2, 0)
+    leaf = cv2.remap((trees[box] > 0).astype("u1"), at[..., 0], at[..., 1], cv2.INTER_NEAREST)
+    light = 0.3 * r + 0.59 * g + 0.11 * b
+    ok = (leaf == 0) & (light > 110)  # not in shade
+    few = ok.sum(0) < max(8, 0.12 * len(p))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        green, light = (np.where(few, np.nan, np.nanmedian(np.where(ok, v, np.nan), 0)) for v in (g - (r + b) / 2 + 0.4 * (r - b), light))
+    return green, light
+
+
+def side(green, light):
+    """Curb and sidewalk distances on one side of a street, from the middle out. None where the photo doesn't show them."""
+    step = lambda v: int(round(v / 0.25))
+    road = np.nanmedian(green[:step(2)]) if np.isfinite(green[:step(2)]).sum() > 3 else np.nan
+    lawn = green[step(3):step(9)]
+    if not np.isfinite(road) or not np.isfinite(lawn).any():
+        return None, None
+    top = np.nanmax(lawn)
+    if top - road < 5:
+        return None, None  # paved right up to the buildings
+    past = np.nonzero(green[step(2):] > (road + top) / 2)[0]
+    curb = past[0] * 0.25 + 2
+    if not 2.5 <= curb <= 7.5:
+        return None, None
+    best = None
+    for i in range(step(curb + 1), min(len(green) - 5, step(curb + 7))):
+        near, before, after = light[i], light[max(step(curb + 0.25), i - 7):i], light[i + 1:i + 8]
+        if not np.isfinite(near) or not np.isfinite(before).any() or not np.isfinite(after).any():
+            continue
+        lift = near - max(np.nanmin(before), np.nanmin(after))
+        gray = min(np.nanmax(green[max(0, i - 7):i]), np.nanmax(green[i + 1:i + 8])) - green[i]  # a lawn on both sides
+        if near >= np.nanmax(light[i - 2:i + 3]) and lift > 2.5 and gray > 1 and (best is None or lift > best[0]):
+            best = lift, i * 0.25
+    return round(float(curb), 2), best and round(float(best[1]), 2)
+
+
+def lane(green):
+    """Edges of an alley or a cemetery lane: the least green strip near the mapped line. The line itself may lie beside it."""
+    half = len(green) // 2
+    near = green[half - 16:half + 17]
+    if np.isfinite(near).sum() < 25:
+        return None, None
+    k = half - 16 + int(np.nanargmin(near))
+    wide = green[max(0, k - 24):k + 25]
+    level = (green[k] + np.nanpercentile(wide, 80)) / 2
+    if level - green[k] < 2.5:
+        return None, None
+    i, j = k, k
+    while i > 0 and green[i - 1] < level:
+        i -= 1
+    while j < len(green) - 1 and green[j + 1] < level:
+        j += 1
+    return ((half - i) * 0.25 + 0.12, (j - half) * 0.25 + 0.12) if 2.2 <= (j - i) * 0.25 <= 7 else (None, None)
+
+
+def measure_streets(photo, trees, roads):
+    """For each street: curb on the left, curb on the right, middle of the sidewalk on the left and on the right."""
+    out = []
+    for r in roads:
+        seen = across(photo, trees, shapely.LineString(r["p"])) if len(r["p"]) > 1 else None
+        if seen is None:
+            out.append([None] * 4)
+            continue
+        green, light = seen
+        half = len(green) // 2
+        near = green[half - 12:half + 13]
+        if r["w"] >= 7 and np.isfinite(near).sum() > 20 and np.nanmin(near) > 11 and np.nanpercentile(green, 70) - np.nanmin(near) < 5:
+            out.append("grass")  # on the map, but there is nothing there
+            continue
+        if r["w"] < 7:
+            out.append([*lane(green), None, None])
+            continue
+        a, b = side(green[half::-1], light[half::-1]), side(green[half:], light[half:])
+        out.append([a[0], b[0], a[1], b[1]])
+    return out
+
+
+def fit_streets(photo, trees, roads):
+    """Measures twice, because lines that start out a few meters off are found better once they have been moved closer."""
+    once = nudge(photo, trees, roads, 1.0)
+    return nudge(photo, trees, [{**r, "p": q[0]} for r, q in zip(roads, once)], 0.5)
+
+
+def nudge(photo, trees, roads, loose):
+    """Streets as [points, width, left sidewalk, right sidewalk]. The mapped lines are nudged so they run down the middle of what the photo shows.
+
+    A width of 0 means the photo shows no street there. A sidewalk is its distance from the middle, 0 for none, or None if the photo can't tell. Corners stay joined: each one moves to suit all its streets.
+    """
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.linalg import lsqr
+    seen, node, rows, goal = measure_streets(photo, trees, roads), {}, [], []
+    at = lambda q: node.setdefault(tuple(q), len(node))
+    hand = lambda q: abs(q[0]) < 230 and abs(q[1] - 5) < 25  # downtown is built by hand on the old lines
+    middle = []
+    gone = {k for k, q in enumerate(seen) if q == "grass"}
+    seen = [[None] * 4 if q == "grass" else q for q in seen]
+    for r, (a, b, _, _) in zip(roads, seen):
+        p = np.array(r["p"], float)
+        old = 15 if r["k"] in ("trunk", "prim") else min(11, max(8.2, r["w"]))
+        wide = a + b if a and b else max(3.2, r["w"]) if r["w"] < 7 else max(old, 2 * (a or b or 0))
+        shift = (a - b) / 2 if a and b else 0.0
+        middle.append((wide, shift))
+        for q in r["p"]:
+            at(q)
+        if len(p) < 2:
+            continue
+        for u, v in zip(range(len(p) - 1), range(1, len(p))):
+            L = math.dist(p[u], p[v])
+            if L < 0.5:
+                continue
+            nx, ny, i, j = -(p[v] - p[u])[1] / L, (p[v] - p[u])[0] / L, at(r["p"][u]), at(r["p"][v])
+            if a and b:
+                for k in (i, j):
+                    rows.append([(2 * k, nx), (2 * k + 1, ny)])
+                    goal.append(shift)
+            for o in (0, 1):  # neighbors move together
+                rows.append([(2 * i + o, 0.3 * loose), (2 * j + o, -0.3 * loose)])
+                goal.append(0)
+    for q, k in node.items():
+        for o in (0, 1):
+            rows.append([(2 * k + o, 50 if hand(q) else 0.1 * loose)])
+            goal.append(0)
+    i, j, v = zip(*((n, k, w) for n, row in enumerate(rows) for k, w in row))
+    move = np.clip(lsqr(coo_matrix((v, (i, j)), shape=(len(rows), 2 * len(node))).tocsr(), np.array(goal))[0].reshape(-1, 2), -2.5, 2.5)
+    out = []
+    for k, (r, (a, b, c, d), (wide, shift)) in enumerate(zip(roads, seen, middle)):
+        if k in gone:
+            out.append([[[round(float(x), 2) for x in q] for q in r["p"]], 0, 0, 0])
+            continue
+        p = [[round(float(x), 2) for x in np.array(q) + move[at(q)]] for q in r["p"]]
+        left = None if a is None else 0 if c is None else round(c - shift, 2)
+        right = None if b is None else 0 if d is None else round(d + shift, 2)
+        out.append([p, round(float(wide), 2), left, right])
+    return out
+
+
 def surface(c):
     """What a paved area is made of, from its color."""
     if c is None:
@@ -529,7 +745,7 @@ def surface(c):
     return "gravel" if c[0] - c[2] > 17 and light < 210 else "concrete" if light > 206 else "blacktop" if light < 112 else "lot"
 
 
-def painted(folder, buildings, paved):
+def painted(folder, buildings, paved, streets):
     """Roof colors, as a short list of paints and one number for each building; what each paved area and street is made of; swimming pools."""
     photo = aerial(folder)
     inside = lambda rings, by: (lambda g: g if not g.is_empty else shapely.Polygon(rings[0]))(shapely.Polygon(rings[0], rings[1:]).buffer(0).buffer(-by))
@@ -545,9 +761,7 @@ def painted(folder, buildings, paved):
     numbers = iter(group)
     roofs = [None if c is None else int(next(numbers)) for c in roofs]
     ground = [surface(color(cut(photo, inside(p, 0.6)), 70, 95)) for p in paved]
-    with open(os.path.join(HERE, "antigo_map.json")) as f:
-        roads = json.load(f)["roads"]
-    streets = [surface(color(cut(photo, shapely.LineString(r["p"]).buffer(max(1.2, r["w"] / 2 - 1.8))), 35, 85)) if len(r["p"]) > 1 else "lot" for r in roads]
+    kinds = [surface(color(cut(photo, shapely.LineString(p).buffer(max(1.2, w / 2 - 1.8))), 35, 85)) if len(p) > 1 else "lot" for p, w, _, _ in streets]
     # Pools: small patches of a blue that nothing else in a yard has.
     r, g, b = (photo[:, :, k].astype("i2") for k in range(3))
     blue = ((b - r > 45) & (g - r > 25) & (b > 120)).astype("u1")
@@ -560,7 +774,34 @@ def painted(folder, buildings, paved):
         x, y = WEST + (middle[k][0] + 0.5) * CELL, SOUTH + (middle[k][1] + 0.5) * CELL
         if len(solid.query(shapely.Point(x, y), "within")) == 0:
             pools.append([round(float(x), 1), round(float(y), 1), round(float(w * CELL), 1), round(float(h * CELL), 1)])
-    return [[round(float(v), 3) for v in p] for p in paints], roofs, ground, streets, pools
+    return [[round(float(v), 3) for v in p] for p in paints], roofs, ground, [[k, *q] for k, q in zip(kinds, streets)], pools
+
+
+def find_graves(photo, trees, roads):
+    """Headstones: small specks lighter than the lawn around them, inside the loops of cemetery lanes."""
+    out = []
+    for x0, y0, x1, y1 in ((1085, -410, 1435, -112), (1415, -1825, 1790, -1645)):  # the two cemeteries
+        area = shapely.box(x0, y0, x1, y1)
+        lanes = [shapely.LineString(r["p"]) for r in roads if r["w"] < 6 and len(r["p"]) > 1 and area.contains(shapely.LineString(r["p"]))]
+        inside = shapely.unary_union(lanes).convex_hull.buffer(2).difference(shapely.unary_union([l.buffer(2.6) for l in lanes]))
+        i0, j0, h, w = int((y0 - SOUTH) / CELL), int((x0 - WEST) / CELL), int((y1 - y0) / CELL), int((x1 - x0) / CELL)
+        px = np.array(photo[max(0, i0):i0 + h, j0:j0 + w]).astype("f4")
+        light = px @ np.array([0.3, 0.59, 0.11], "f4")
+        speck = light - cv2.medianBlur(np.clip(light, 0, 255).astype("u1"), 9)
+        leaf = cv2.dilate((trees[max(0, i0):i0 + h, j0:j0 + w] > 0).astype("u1"), np.ones((3, 3), "u1"))
+        top = (speck > 9) & (speck >= cv2.dilate(speck, np.ones((3, 3), "u1"))) & (leaf == 0)
+        gray = px[:, :, 1] <= px[:, :, [0, 2]].max(2) + 1
+        lane = cv2.morphologyEx((gray & (light > 110)).astype("u1"), cv2.MORPH_OPEN, np.ones((5, 5), "u1"))
+        top &= (light > 85) & (cv2.dilate(lane, np.ones((5, 5), "u1")) == 0)  # not in shade, not on a lane
+        shapely.prepare(inside)
+        taken = set()
+        for i, j in zip(*np.nonzero(top)):
+            x, y = WEST + (j0 + j + 0.5) * CELL, SOUTH + (max(0, i0) + i + 0.5) * CELL
+            spot = round(x / 1.5), round(y / 1.3)  # graves lie in rows from north to south
+            if spot not in taken and inside.contains(shapely.Point(x, y)):
+                taken.add(spot)
+                out.append([round(spot[0] * 1.5, 1), round(float(y), 1)])
+    return out
 
 
 def main(folder):
@@ -572,13 +813,16 @@ def main(folder):
             pool.map(points, [(f, keys[i::160]) for i, f in enumerate(files)], chunksize=1)
     grids(folder, files)
     G = lambda k: np.load(os.path.join(folder, k + ".npy"))
-    buildings, paved = find_buildings(folder, G), find_paving(G, aerial(folder))
+    with open(os.path.join(HERE, "antigo_map.json")) as f:
+        roads = json.load(f)["roads"]
+    streets = fit_streets(aerial(folder), G("trees"), roads)
+    buildings, paved = find_buildings(folder, G), find_paving(G, aerial(folder), streets)
     trees = find_trees(G)
-    paints, roofs, ground, streets, pools = painted(folder, buildings, paved)
+    paints, roofs, ground, streets, pools = painted(folder, buildings, paved, streets)
     out = {"credit": "Measured from USGS 3DEP lidar (Langlade County, 2017, public domain), USDA NAIP aerial photos (public domain) and Overture Maps outlines ((c) OpenStreetMap contributors, Microsoft; ODbL 1.0, https://overturemaps.org).",
            "units": "meters, x east, y north, heights above the ground",
            "paints": paints, "buildings": [[*b, c] for b, c in zip(buildings, roofs)], "trees": trees, "paved": [[k, *p] for k, p in zip(ground, paved)],
-           "streets": streets, "pools": pools}
+           "streets": streets, "pools": pools, "graves": find_graves(aerial(folder), G("trees"), roads), "woods": countryside(folder)}
     with open(os.path.join(HERE, "antigo_survey.json"), "w") as f:
         f.write("{" + ",\n".join(f'"{k}": ' + (json.dumps(v) if isinstance(v, str) else "[\n" + ",\n".join(json.dumps(q, separators=(",", ":")) for q in v) + "]") for k, v in out.items()) + "}\n")
     print({k: len(v) for k, v in out.items()})

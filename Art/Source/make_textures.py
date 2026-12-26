@@ -137,12 +137,24 @@ def lino():  # shop floor, 1 tile = 1.2 m = 4 x 4 squares
 
 def metal():  # neutral painted metal; the models tint it. 1 tile = 1 m
     n, fine = noise(2, 120, 1.3, 61), noise(60, 500, 0.6, 62)
-    chips = step(0.93, 0.96, noise(4, 200, 1.05, 63))
+    chips = step(0.985, 0.995, noise(4, 200, 1.05, 63))
     grime = step(0.5, 1.0, noise(1, 16, 1.4, 64))
     color = rgb(214, 212, 208) * (0.9 + 0.12 * n)[..., None]
     color = mix(color, color * 0.72, grime * 0.6)
     color = mix(color, mix(rgb(88, 48, 28), rgb(132, 74, 38), fine), chips)
     save("PaintedMetal", color, 0.5 - 0.25 * chips + 0.05 * fine, 0.42 + 0.2 * grime + 0.35 * chips, 3.0)
+
+
+def ribs():  # sheet metal for sheds and factories, ribs up and down. 1 tile = 2 m, 8 ribs
+    n, fine = noise(2, 60, 1.3, 65), noise(60, 500, 0.6, 66)
+    streak = cv2.resize(cv2.resize(noise(3, 200, 0.8, 67), (SIZE, 8), interpolation=cv2.INTER_AREA), (SIZE, SIZE), interpolation=cv2.INTER_LINEAR)
+    u = (X * 8) % 1
+    rib = step(0.0, 0.07, u) * (1 - step(0.17, 0.24, u))
+    low = step(0.55, 0.59, u) * (1 - step(0.63, 0.67, u))
+    lap = step(0.0, 0.002, np.minimum(Y, 1 - Y))
+    color = rgb(212, 211, 208) * (0.93 + 0.06 * n + 0.08 * (streak - 0.5))[..., None]
+    color *= (0.94 + 0.06 * rib)[..., None] * (0.85 + 0.15 * lap)[..., None]
+    save("RibMetal", color, 0.4 * rib + 0.12 * low + 0.01 * fine, 0.46 + 0.1 * n, 9.0)
 
 
 def wood():  # 1 tile = 1 m, 5 planks, grain runs along U
@@ -270,6 +282,6 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     bricks()
     bricks("BrickPale", True)
-    for make in (stucco, siding, shingles, grass, plaster, concrete, asphalt, lino, metal, wood, ceiling, labels, leaves):
+    for make in (stucco, siding, shingles, grass, plaster, concrete, asphalt, lino, metal, ribs, wood, ceiling, labels, leaves):
         make()
         print("made", make.__name__)
