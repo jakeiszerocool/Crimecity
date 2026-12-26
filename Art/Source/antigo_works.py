@@ -394,7 +394,7 @@ def potato(Site, put):
         for i in range(int(L // 4) + 1):  # siding joints
             x = -L / 2 + i * L / max(1, int(L // 4))
             p.box(x - 0.05, x + 0.05, 0, 0.06, 0.9, h - 0.2, "MetalWhite")
-    shell(p, w.pts, h, "MetalWhite", "Concrete", 1.1, ((h - 1.0, h - 0.5, "MetalGreen"),), "MetalGreen", "MetalSteel", wall)
+    shell(p, w.pts, h, "RibWhite", "Concrete", 1.1, ((h - 1.0, h - 0.5, "MetalGreen"),), "MetalGreen", "MetalSteel", wall)
     for way in "EW":
         for L, x, y, turn in facing(w.pts, way):
             if L < 30:
@@ -420,7 +420,7 @@ def freight(Site, put):
     """A truck terminal, with docks down both ends."""
     w = Yard(Site, put, "freight")
     p, h = w.p, 6.6
-    shell(p, w.pts, h, "MetalWhite", "Concrete", 1.1, ((h - 1.2, h - 0.35, "MetalBlue"),), "MetalBlue", "MetalSteel")
+    shell(p, w.pts, h, "RibWhite", "Concrete", 1.1, ((h - 1.2, h - 0.35, "MetalBlue"),), "MetalBlue", "MetalSteel")
     w.docks("E", [-22 + i * 4.9 for i in range(10)], "tst tts xt")
     w.docks("W", [-20 + i * 4.9 for i in range(8)], "xt  t tt")
     L, at = w.on("N")
@@ -444,8 +444,8 @@ def millwork(Site, put):
     """Doors and trim: two joined steel sheds, dust collectors and a lumber yard."""
     w = Yard(Site, put, "millwork")
     p = w.p
-    pitched(p, -9.2, 0, 18.6, 87, 0, 6.2, 2.2, "MetalSteel", "MetalGreen")
-    pitched(p, 9.6, 0, 18.6, 87, 0, 6.2, 2.2, "MetalSteel", "MetalGreen")
+    pitched(p, -9.2, 0, 18.6, 87, 0, 6.2, 2.2, "RibSteel", "MetalGreen")
+    pitched(p, 9.6, 0, 18.6, 87, 0, 6.2, 2.2, "RibSteel", "MetalGreen")
     with p.moved(18.9, 0, -90):
         p.box(-43, 43, 0, 0.06, 0, 1.2, "StoneTan")
         for x in (-34, -26, 4, 12, 20):
@@ -481,7 +481,7 @@ def castings(Site, put):
     shell(p, w.pts, h, "BrickBrown", "Concrete", 1.0, cap="MetalDark", roof="MetalSteel", each=wall)
     turn = 13
     with p.moved(2, 2, turn):
-        pitched(p, 0, 0, 17, 50, 90, h + 4.5, 2.4, "MetalSteel", "MetalDark")  # tall casting hall
+        pitched(p, 0, 0, 17, 50, 90, h + 4.5, 2.4, "RibSteel", "MetalDark")  # tall casting hall
         for x in range(-20, 21, 5):
             for y, t in ((8.5, 0), (-8.5, 180)):
                 with p.moved(x, y, t, h):
@@ -694,7 +694,7 @@ def machine(Site, put):
         for x in spread(L, 8, 2):
             p.box(x - 1.3, x + 1.3, 0, 0.08, 3.9, 4.9, "PaintWhite")
             p.box(x - 1.2, x + 1.2, 0.08, 0.1, 4.0, 4.8, "PaneDark")
-    shell(p, w.pts, h, "MetalBlue", "StoneTan", 1.2, cap="MetalWhite", roof="MetalSteel", each=wall)
+    shell(p, w.pts, h, "RibBlue", "StoneTan", 1.2, cap="MetalWhite", roof="MetalSteel", each=wall)
     L, at = w.on("S")
     with at:
         p.box(-L / 2 + 0.3, 2, 0, 0.5, 0, h + 1.0, "BrickBrown")

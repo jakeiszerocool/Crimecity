@@ -38,7 +38,7 @@ def materials(textured, plain):
         textured("Siding" + n, "Siding", 1.0, t)
     for n, t in {"Brown": (0.38, 0.22, 0.14), "Red": (0.52, 0.20, 0.14), "Grey": (0.40, 0.34, 0.28)}.items():
         textured("Shingle" + n, "Shingle", 2.0, t)
-    textured("Grass", "Grass", 5.0)
+    textured("Grass", "Grass", 5.0, (0.72, 0.90, 1.0))
     textured("Pavers", "Brick", 1.1, (0.85, 0.75, 0.75))
     textured("Mulch", "Gravel", 1.5, (0.62, 0.16, 0.10))
     for n, c in {"Navy": (0.012, 0.022, 0.075), "Black": (0.012, 0.012, 0.014), "Green": (0.02, 0.09, 0.05), "Maroon": (0.17, 0.012, 0.02), "Blue": (0.02, 0.16, 0.62), "White": (0.75, 0.74, 0.70), "Gold": (0.62, 0.42, 0.10), "Red": (0.45, 0.03, 0.025), "Olive": (0.20, 0.20, 0.09), "Brown": (0.10, 0.045, 0.025), "Cream": (0.72, 0.60, 0.40), "Teal": (0.12, 0.32, 0.33)}.items():

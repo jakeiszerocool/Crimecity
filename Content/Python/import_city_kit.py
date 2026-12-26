@@ -1,6 +1,8 @@
 """Imports every Art/Export/CityKit*.glb into /Game/CityKit. In Unreal: Tools > Execute Python Script, then pick this file."""
 import glob
+import json
 import os
+import struct
 
 import unreal
 
@@ -26,6 +28,24 @@ for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path
         if body:
             body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
             unreal.EditorAssetLibrary.save_loaded_asset(asset.get_asset())
+
+# Nanite can't draw glass. It would show a rough stand-in for the whole building, so meshes with glass in them go without it.
+glassy = set()
+for source in SOURCES:
+    with open(source, "rb") as file:
+        kit = json.loads(file.read(struct.unpack("<5I", file.read(20))[3]))
+    clear = {i for i, m in enumerate(kit["materials"]) if m.get("alphaMode") == "BLEND"}
+    glassy |= {m["name"] for m in kit["meshes"] if any(p.get("material") in clear for p in m["primitives"])}
+plainer = 0
+for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):
+    if str(asset.asset_name) in glassy:
+        mesh = asset.get_asset()
+        settings = mesh.get_editor_property("nanite_settings")
+        settings.set_editor_property("enabled", False)
+        unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_nanite_settings(mesh, settings, True)
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+        plainer += 1
+unreal.log(f"City kit: Nanite is off for {plainer} of {len(glassy)} meshes with glass.")
 
 # Leaves let light through. If this Unreal version won't take the setting, trees still work, just darker.
 for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):

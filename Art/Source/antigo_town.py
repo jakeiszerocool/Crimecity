@@ -40,23 +40,28 @@ rnd = random.Random(1878)
 SPOTS = []  # (mesh, x, y, z, yaw, scale x, y, z): the many repeated things
 
 
-def materials(textured, plain, leafy):
+def materials(textured, plain, leafy, picture):
     leafy("Leaves", "LeafBroad", (1.0, 1.0, 1.0))
     leafy("LeavesDark", "LeafBroad", (0.62, 0.78, 0.72))
     leafy("LeavesRed", "LeafBroad", (0.95, 0.20, 0.34))
     leafy("Needles", "LeafNeedle", (0.80, 0.92, 0.95))
     leafy("NeedlesPine", "LeafNeedle", (0.95, 0.98, 0.72))
-    textured("Road", "Asphalt", 8.0, (1.0, 0.98, 0.95))
+    textured("Road", "Asphalt", 8.0, (0.72, 0.76, 0.80))
     textured("Lot", "AsphaltOld", 7.0, (0.98, 0.95, 0.92))
     textured("Blacktop", "AsphaltOld", 7.0, (0.42, 0.42, 0.43))
     # Real roof colors, each as shingles, as sheet metal and as a flat roof.
     for i, paint in enumerate(SURVEY["paints"]):
-        for kind, texture, tile, own in (("Roof", "Shingle", 2.0, 0.54), ("Sheet", "PaintedMetal", 4.0, 0.55), ("Flat", "Plaster", 4.0, 0.60)):
+        for kind, texture, tile, own in (("Roof", "Shingle", 2.0, 0.54), ("Sheet", "RibMetal", 2.0, 0.55), ("Flat", "Plaster", 4.0, 0.60)):
             textured(f"{kind}{i}", texture, tile, tuple(min(1.0, v / own) for v in paint))
     textured("Gravel", "Gravel", 2.0)
-    textured("Field", "GrassWild", 6.0, (0.92, 0.95, 0.70))
+    picture("Country", "Country", COUNTRY)
+    textured("Marble", "Plaster", 1.5, (0.95, 0.94, 0.90))
+    textured("GraniteGray", "Plaster", 1.2, (0.42, 0.45, 0.52))
+    textured("GraniteRed", "Plaster", 1.2, (0.42, 0.24, 0.21))
+    plain("GraniteDark", (0.06, 0.06, 0.065), 0.25)
+    textured("Field", "GrassWild", 6.0, (0.66, 0.86, 1.0))
     textured("ForestFloor", "Soil", 5.0, (0.85, 0.80, 0.62))
-    textured("Turf", "Grass", 5.0, (0.88, 1.0, 0.85))
+    textured("Turf", "Grass", 5.0, (0.64, 0.90, 1.0))
     textured("Bark", "Bark", 1.2)
     textured("PoleWood", "Bark", 2.4, (0.95, 0.86, 0.76))
     plain("Wire", (0.02, 0.02, 0.022), 0.6)
@@ -230,7 +235,7 @@ def car(Part, name, paint, kind):
     loft(rings, lambda i, j: paint)
     for r in (rings[0], rings[-1]):  # nose and tail
         t = bmesh.new()
-        t.faces.new([t.verts.new(q) for q in (r if r is rings[0] else r[::-1])])
+        t.faces.new([t.verts.new(q) for q in (r[::-1] if r is rings[0] else r)])
         p._take(t, paint)
     p.box(-W * 0.80, W * 0.80, -h + 0.15, h - 0.2, 0.2, 0.42, "Rubber")
 
@@ -438,6 +443,41 @@ SIGNS = ("Navy", "Maroon", "Red", "Green", "Blue", "Black", "Gold", "Orange", "P
 PUMPS = {"Red": "White", "Green": "Gold", "Blue": "Red", "Gold": "Red", "Orange": "Blue"}  # gas station colors, with the stripe
 
 
+GRAVES = ("GraveRound", "GraveSlab", "GraveWide", "GraveLow", "GraveCross", "GravePillar")
+
+
+def graves(Part):
+    """Headstones, blank like the shop signs. They face +X."""
+    p = Part("GraveRound")
+    p.box(-0.2, 0.2, -0.38, 0.38, 0, 0.12, "Concrete")
+    p.box(-0.06, 0.06, -0.28, 0.28, 0.12, 0.62, "Marble", 0.01)
+    p.tube((-0.054, 0, 0.62), (0.054, 0, 0.62), 0.279, "Marble", sides=20)
+    p.done()
+    p = Part("GraveSlab")
+    p.box(-0.22, 0.22, -0.48, 0.48, 0, 0.2, "GraniteGray", 0.01)
+    p.box(-0.1, 0.1, -0.36, 0.36, 0.2, 0.86, "GraniteGray", 0.02)
+    p.done()
+    p = Part("GraveWide")
+    p.box(-0.25, 0.25, -0.85, 0.85, 0, 0.2, "GraniteRed", 0.01)
+    p.box(-0.11, 0.11, -0.66, 0.66, 0.2, 0.8, "GraniteRed", 0.02)
+    p.box(0.11, 0.115, -0.5, 0.5, 0.3, 0.7, "GraniteDark")
+    p.done()
+    p = Part("GraveLow")
+    p.box(-0.18, 0.18, -0.32, 0.32, 0, 0.16, "GraniteGray", 0.02)
+    p.done()
+    p = Part("GraveCross")
+    p.box(-0.22, 0.22, -0.3, 0.3, 0, 0.25, "Concrete", 0.01)
+    p.box(-0.06, 0.06, -0.07, 0.07, 0.25, 1.25, "Marble", 0.01)
+    p.box(-0.06, 0.06, -0.3, 0.3, 0.84, 0.98, "Marble", 0.01)
+    p.done()
+    p = Part("GravePillar")
+    p.box(-0.42, 0.42, -0.42, 0.42, 0, 0.3, "GraniteGray", 0.01)
+    p.box(-0.3, 0.3, -0.3, 0.3, 0.3, 0.9, "GraniteGray", 0.01)
+    p.tube((0, 0, 0.9), (0, 0, 2.6), 0.28, "GraniteGray", 0.16, 4)
+    p.tube((0, 0, 2.6), (0, 0, 2.85), 0.16, "GraniteGray", 0.01, 4)
+    p.done()
+
+
 def roadside(Part):
     """Poles, lights, signs and the other clutter beside every real road."""
     for name, lamp in (("PowerPole", False), ("PowerPoleLight", True)):
@@ -496,6 +536,7 @@ def roadside(Part):
         p.box(-2.3, 2.3, -0.2, 0.2, 4.2, 6.2, "PaintWhite")
         p.box(-2.2, 2.2, -0.215, 0.215, 4.3, 6.1, "Paint" + name)
         p.done()
+    graves(Part)
     p = Part("PoolRound")  # above-ground pool, 2 m across, stretched to fit
     p.tube((0, 0, 0), (0, 0, 1.2), 1.0, "MetalWhite", sides=24)
     p.tube((0, 0, 1.2), (0, 0, 1.26), 1.03, "PaintWhite", sides=24)
@@ -637,16 +678,46 @@ def simple(g, lo=0.4):
     return MultiPolygon([q for q in getattr(g, "geoms", [g]) if q.geom_type == "Polygon" and q.area > lo])
 
 
-def road_width(r):
+COUNTRY = 15800.0  # width of the country photo around town, the same as in survey.py
+
+
+def countryside(limits, KIT, MATS, put):
+    """The real fields and woods out to the horizon, simple because nobody gets close."""
+    r = Raw("Ground_Country", MATS)
+    x0, y0, x1, y1 = limits.bounds
+    e = COUNTRY / 2
+    r.flat(box(-e, -e, e, e).difference(limits), CURB - 0.02, "Country")
+    n, k = len(SURVEY["woods"]), 40.0
+    start = -n * k / 2
+    wood = np.array([[c == "1" for c in row] for row in SURVEY["woods"]])
+    for j in range(n):
+        for i in range(n):
+            x, y = start + i * k, start + j * k
+            if x + k > x0 - 20 and x < x1 + 20 and y + k > y0 - 20 and y < y1 + 20:
+                wood[j, i] = False
+    own = np.random.default_rng(8)
+    high = 10 + 5 * own.random((n + 1, n + 1))
+    bend = own.uniform(-13, 13, (n + 1, n + 1, 2))  # so that the edges of the woods aren't straight
+    at = lambda i, j: (start + i * k + bend[j, i, 0], start + j * k + bend[j, i, 1])
+    uv = lambda q: (q[0] / COUNTRY, q[1] / COUNTRY)
+    for j, i in zip(*np.nonzero(wood)):
+        ring = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+        r.face([(*at(a, b), high[b, a]) for a, b in ring], [uv(at(a, b)) for a, b in ring], "Country")
+        for (a, b), (c, d), (di, dj) in zip(ring, ring[1:] + ring[:1], ((0, -1), (1, 0), (0, 1), (-1, 0))):
+            if 0 <= i + di < n and 0 <= j + dj < n and not wood[j + dj, i + di]:
+                p, q = at(a, b), at(c, d)
+                r.face([(*p, 0), (*q, 0), (*q, high[d, c]), (*p, high[b, a])], [uv(p), uv(q), uv((q[0] - di * 18, q[1] - dj * 18)), uv((p[0] - di * 18, p[1] - dj * 18))], "Country")
+    r.done(KIT, (0, 0))
+    put(r.name, 0, 0)
+
+
+def road_width(r, seen):
+    """seen is the width measured from the aerial photo."""
     line = LineString(r["p"])
     c = line.centroid
-    if r["k"] == "trunk":
-        return 15.0
-    if r["k"] == "prim":
-        return 15.0
     if abs(c.x) < 430 and abs(c.y - 5) < 9 and abs(r["p"][0][1] - r["p"][-1][1]) < 12 and r["w"] > 9:
         return CURB_N - CURB_S  # 5th Avenue downtown
-    return 5.0 if r["w"] < 7 else min(11.0, max(8.2, r["w"]))
+    return min(5.8, max(2.8, seen)) if r["w"] < 7 else min(14.0, max(6.5, seen))
 
 
 def town(Part, KIT, MATS, put):
@@ -655,12 +726,13 @@ def town(Part, KIT, MATS, put):
     repeated(Part, KIT, MATS)
     antigo_streets.things(Part)
     landmarks(Part)
-    roads = [(LineString(r["p"]), road_width(r), r["k"]) for r in M["roads"] if len(r["p"]) > 1]
-    surfaces = [k for r, k in zip(M["roads"], SURVEY["streets"]) if len(r["p"]) > 1]
+    streets = [(r, q) for r, q in zip(M["roads"], SURVEY["streets"]) if len(r["p"]) > 1 and q[2]]
+    roads = [(LineString(q[1]), road_width(r, q[2]), "main" if r["k"] == "road" and r["w"] > 10.4 else r["k"]) for r, q in streets]
+    surfaces = [q[0] for _, q in streets]
     pave = unary_union([l.buffer(w / 2, quad_segs=5) for l, w, _ in roads]).buffer(2.5, quad_segs=4).buffer(-2.5, quad_segs=4)
     topping = {}  # streets that aren't the usual pale old asphalt
     for k, mat in (("blacktop", "Blacktop"), ("gravel", "Gravel"), ("concrete", "Concrete")):
-        topping[mat] = unary_union([l.buffer(w / 2 + 0.5, cap_style="flat") for (l, w, _), s in zip(roads, surfaces) if s == k and (k != "gravel" or w < 8)] or [Polygon()])
+        topping[mat] = unary_union([l.buffer(w / 2 + 0.5, cap_style="flat") for (l, w, _), s in zip(roads, surfaces) if s == k and (k != "gravel" or w < 6)] or [Polygon()])
     land = {}
     for a in M["land"]:
         g = Polygon(a["p"], a["h"]).buffer(0)
@@ -693,15 +765,22 @@ def town(Part, KIT, MATS, put):
     walks = []
     central = box(-1000, -900, 1250, 1050)
     town_land = prep(limits.difference(unary_union([land[k] for k in ("farm", "forest", "water") if k in land])))
-    for l, w, k in roads:
-        if w >= 8 and k != "prim" and central.contains(l.centroid) and town_land.contains(l.centroid.buffer(0.5)):
-            walks.append(l.buffer(w / 2 + 3.9, cap_style="flat").difference(l.buffer(w / 2 + 2.4, cap_style="flat")))
+    for (l, w, k), (r, (*_, left, right)) in zip(roads, streets):
+        if r["w"] < 7 or k == "prim":
+            continue
+        downtown = central.contains(l.centroid) and town_land.contains(l.centroid.buffer(0.5))
+        for turn, far in ((1, left), (-1, right)):
+            if far is None and downtown:
+                far = w / 2 + 3.15  # hidden in the photo, so the usual distance
+            if far:
+                far = max(far, w / 2 + 1)
+                walks.append(l.buffer(turn * (far + 0.75), cap_style="flat", single_sided=True).difference(l.buffer(turn * (far - 0.75), cap_style="flat", single_sided=True)))
     water = land.get("water", MultiPolygon())
     walks = simple(unary_union(walks).difference(pave.buffer(0.3)).difference(water).difference(CORE))
     curbs = simple(pave.buffer(0.18, quad_segs=3).difference(pave).difference(CORE).difference(water))
 
     gutter = simple(pave.difference(pave.buffer(-0.45)).intersection(central).difference(CORE.buffer(1)).difference(water))
-    country = unary_union([l.buffer(w / 2 + 1.3, cap_style="flat") for l, w, k in roads if w >= 8 and not central.contains(l.centroid)] or [Polygon()])
+    country = unary_union([l.buffer(w / 2 + 1.3, cap_style="flat") for l, w, k in roads if w > 6 and not central.contains(l.centroid)] or [Polygon()])
     shoulder = simple(country.difference(pave.buffer(0.18)).difference(water).difference(CORE))
     for k in drives:
         drives[k] = simple(drives[k].difference(walks).difference(water))
@@ -779,12 +858,16 @@ def town(Part, KIT, MATS, put):
                 put(r.name, ax, ay)
                 count += 1
     print(count, "ground pieces")
+    countryside(limits, KIT, MATS, put)
 
     big = place_buildings(real, land, roads, M, KIT, MATS, put, limits)
-    plant(prints, pave, land)
+    plant(prints, pave.union(walks), land)
     for x, y, w, d in SURVEY["pools"]:
         SPOTS.append(("PoolRound", x, y, CURB, 0, w / 2, d / 2, 1))
-    clutter(M, real, roads, prints, pave, stalls, central, limits, KIT, MATS, put)
+    yard = random.Random(1878)
+    for x, y in SURVEY["graves"]:
+        SPOTS.append((yard.choices(GRAVES, (22, 30, 16, 24, 4, 4))[0], x, y, CURB, yard.choice((0, 180)) + yard.uniform(-3, 3), 1, 1, yard.uniform(0.85, 1.15)))
+    clutter(M, real, roads, prints, pave.union(walks), stalls, central, limits, KIT, MATS, put)
     park_cars(roads)
     for x, y, t, busy in stalls:
         if rnd.random() < busy:
@@ -846,7 +929,7 @@ def tidy(g):
 def stripes(r, roads, cell):
     """Center lines on the main streets."""
     for l, w, k in roads:
-        main = k in ("trunk", "prim") or w > 10.4
+        main = k in ("trunk", "prim", "main")
         if not main or not l.intersects(cell):
             continue
         part = l.intersection(cell).difference(CORE)
@@ -1113,7 +1196,7 @@ def extrude(r, g, kind, toward, rnd, height, about, blocked):
     elif kind == "school":
         h, wall, floors = (8.5 if big > 1500 else 5), rnd.choice(("PaleTan", "BrickRed", "PaleTaupe")), 2 if big > 1500 else 1
     elif works:
-        h, wall, floors = rnd.choice((5.5, 6.5, 8)), rnd.choice(("MetalWhite", "MetalSteel", "SidingTan", "SidingGrey", "SidingWhite")), 1
+        h, wall, floors = rnd.choice((5.5, 6.5, 8)), rnd.choice(("RibWhite", "RibSteel", "SidingTan", "SidingGrey", "SidingWhite")), 1
     elif shop:
         floors = 2 if rnd.random() < 0.4 and big < 900 else 1
         h, wall = 4.6 + 3.4 * (floors - 1), rnd.choice(("BrickRed", "BrickBrown", "PaleTan", "PaleCream", "StuccoCream", "StoneTan", "PaleTaupe", "SidingCream"))
@@ -1274,12 +1357,29 @@ def plant(prints, pave, land):
     solid = [g.buffer(0.4) for g, _ in prints]
     tree = STRtree(solid)
     shapely.prepare(pave)
+    rings = [np.array(r.coords) for g in shapely.get_parts(pave) for r in (g.exterior, *g.interiors)]
+    edges = shapely.linestrings(np.concatenate([np.stack([r[:-1], r[1:]], 1) for r in rings]))
+    curb = STRtree(edges)
+    near = STRtree([Point(t[0], t[1]) for t in SURVEY["trees"]])
     n = 0
     for x, y, high, wide, green in SURVEY["trees"]:
         q = Point(x, y)
+        own = random.Random(round(x * 10) * 7919 + round(y * 10))
+        k = curb.nearest(q)
+        off = edges[k].distance(q)
+        if off < (4.0 if pave.contains(q) else 0.6):  # the top leans over the street; the trunk stands beside it
+            e = edges[k].interpolate(edges[k].project(q))
+            (ax, ay), (bx, by) = edges[k].coords
+            d = math.hypot(bx - ax, by - ay) or 1.0
+            for side in (0.7, -0.7):
+                q = Point(e.x + (by - ay) / d * side, e.y - (bx - ax) / d * side)
+                if not pave.contains(q):
+                    x, y = q.x, q.y
+                    break
         if CORE.contains(q) or pave.contains(q) or len(tree.query(q, "within")):
             continue
-        own = random.Random(round(x * 10) * 7919 + round(y * 10))
+        if high > 18 and high > 8 * wide and len(near.query(q.buffer(12))) < 2:
+            continue  # a tower or a chimney, not a tree
         if green:
             kind = "RedPine" if high > 13 and wide / high < 0.24 and own.random() < 0.6 else "Pine"
         else:
@@ -1316,16 +1416,19 @@ def clutter(M, real, roads, prints, pave, stalls, central, limits, KIT, MATS, pu
 
     n = 0
     for l, w, k in roads:
-        if w < 8 or l.length < 40:
+        if w < 6 or l.length < 40:
             continue
         big = k in ("trunk", "prim")
         if not big and not limits.buffer(-30).contains(l.centroid):
             continue
-        t, last = 9.0, None
+        t, last = 13.0, None
         while t < l.length - 4:
             p, q = np.array(l.interpolate(t).coords[0]), np.array(l.interpolate(t + 1).coords[0])
             d = (q - p) / max(np.hypot(*(q - p)), 1e-6)
-            e = p + np.array([d[1], -d[0]]) * (w / 2 + (3.2 if big else 1.0))
+            for beside in (3.2, 5.5) if big else (1.0, 5.2):  # between curb and sidewalk, or else behind the sidewalk
+                e = p + np.array([d[1], -d[0]]) * (w / 2 + beside)
+                if free(*e):
+                    break
             if free(*e):
                 face = math.degrees(math.atan2(d[1], d[0])) + 90  # +X points at the road
                 SPOTS.append(("PowerPoleLight" if n % 3 == 0 and not big else "PowerPole", e[0], e[1], CURB, face, 1, 1, 1))

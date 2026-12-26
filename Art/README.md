@@ -26,10 +26,12 @@ These are Blender renders. The game will look different until its lighting is tu
 | Part | Real | Made up |
 | --- | --- | --- |
 | 5th Avenue, two blocks | Building order, sizes, rough shapes and colors | Mural, interiors |
-| Roads, water, parks | Traced from OpenStreetMap | Sidewalks, curbs, exact widths, and which corners have traffic lights or stop signs |
-| Streets, lots, driveways | Lots and driveways: position, shape, and whether they are asphalt, concrete or gravel | Stall lines, patches |
-| About 6,500 houses, garages, shops and other buildings | Outline, height, roof shape and roof color. About 160 newer or tree-covered ones have only a real outline | Siding, windows, doors, porches' posts, chimneys |
+| Streets, water, parks | Position from OpenStreetMap; street widths, alleys and most sidewalks measured on the aerial photo | Curbs, sidewalks where trees hide them, and which corners have traffic lights or stop signs |
+| Lots, driveways | Lots and driveways: position, shape, and whether they are asphalt, concrete or gravel | Stall lines, patches |
+| About 6,600 houses, garages, shops and other buildings | Outline, height, roof shape and roof color. About 160 newer or tree-covered ones have only a real outline | Siding, windows, doors, porches' posts, chimneys |
 | About 79,000 trees | Position, height, crown width, evergreen or not | Species |
+| Two cemeteries | About 2,400 headstones, each where the photo shows one | The kind of stone. They are blank |
+| Farmland and woods for 5 miles around | The aerial photo, laid on flat ground, with raised woods | Tree tops are flat blocks: this is only for looking at from town |
 | Backyard pools | Position and size | Type |
 | Businesses | About 210 have their kind (diner, garage, bar...), 44 of them also their main colors | Fronts |
 | Courthouse, museum, water tower | Position and general look | Details |

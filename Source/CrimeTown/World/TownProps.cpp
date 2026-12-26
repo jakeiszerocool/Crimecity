@@ -289,7 +289,7 @@ void ATownTestBlock::BeginPlay()
 		// Small things vanish first, trees last.
 		const bool bPlant = Name.StartsWith(TEXT("SM_Tree")) || Name.EndsWith(TEXT("Pine"));
 		const bool bSmall = Name == TEXT("SM_Shrub") || Name == TEXT("SM_Mailbox") || Name == TEXT("SM_TrashCart") || Name == TEXT("SM_Hydrant");
-		if (bPlant) { Art->SetCullDistances(60000, 90000); }
+		if (bPlant) { Art->SetCullDistances(150000, 220000); }
 		if (bSmall) { Art->SetCullDistances(9000, 14000); }
 		if (Name.StartsWith(TEXT("SM_Wires"))) { Art->SetCastShadow(false); }
 		Art->SetupAttachment(RootComponent);

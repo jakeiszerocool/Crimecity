@@ -48,7 +48,7 @@ def plan(roads, pave, prints, central, limits, spots):
     for (x, y), arms in corners(roads).items():
         if core.contains(Point(x, y)) or not limits.buffer(-20).contains(Point(x, y)):
             continue
-        arms = [a for a in arms if a[1] >= 8]  # alleys get no signs or crosswalks
+        arms = [a for a in arms if a[1] > 6]  # alleys get no signs or crosswalks
         if len(arms) < 3:
             continue
         wide = max(a[1] for a in arms)
@@ -59,7 +59,7 @@ def plan(roads, pave, prints, central, limits, spots):
         through = [] if len(arms) > 3 and not any(big(a[2]) for a in arms) and own.random() < 0.4 else straight(main)
         for arm in arms:
             d, w, kind, L = arm
-            if w < 8 or L < 14:
+            if w < 6 or L < 14:
                 continue
             across = max([a[1] for a in arms if abs(a[0][0] * d[1] - a[0][1] * d[0]) > 0.5] or [wide]) / 2
             stops = lights or arm not in through
@@ -86,7 +86,7 @@ def plan(roads, pave, prints, central, limits, spots):
             disc(x + own.uniform(-1.5, 1.5), y + own.uniform(-1.5, 1.5), 0.38, "MetalDark")
     inside = prep(limits.buffer(-10))
     for line, w, kind in roads:  # patches, sealed cracks, drains and lane edges between corners
-        if w < 8 or line.length < 30:
+        if w < 6 or line.length < 30:
             continue
         for g in getattr(line.difference(core), "geoms", [line.difference(core)]):
             if g.geom_type != "LineString" or g.length < 30:

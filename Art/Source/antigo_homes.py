@@ -12,7 +12,7 @@ from shapely.geometry import Point
 
 SIDING = (("SidingWhite", 9), ("SidingCream", 5), ("SidingGrey", 5), ("SidingTan", 5), ("SidingSage", 2), ("SidingSky", 3), ("SidingBrown", 2), ("SidingYellow", 2), ("SidingRed", 1), ("SidingSlate", 3), ("SidingGreen", 1))
 BRICKS = (("BrickRed", 3), ("BrickBrown", 2), ("PaleTan", 2))
-METAL = (("MetalWhite", 4), ("SidingTan", 3), ("MetalSteel", 2), ("SidingGrey", 2), ("SidingWhite", 2), ("SidingGreen", 1), ("SidingRed", 1), ("SidingBrown", 1))
+METAL = (("RibWhite", 4), ("SidingTan", 3), ("RibSteel", 2), ("SidingGrey", 2), ("SidingWhite", 2), ("SidingGreen", 1), ("SidingRed", 1), ("SidingBrown", 1))
 DOORS = ("PaintMaroon", "PaintNavy", "Wood", "PaintWhite", "PaintGreen", "PaintBrown", "PaintBlack", "PaintRed")
 SHUTTERS = ("PaintBlack", "PaintNavy", "PaintGreen", "PaintMaroon", "PaintBrown")
 
@@ -68,7 +68,7 @@ class Home:
         self.lift = self.own.choice(("PaintWhite", "PaintWhite", "PaintWhite", "PaintCream", "PaintBrown"))
         if trade == "works":
             self.wall = pick(self.own, METAL)
-            self.trim = "MetalWhite" if self.wall != "MetalWhite" else self.own.choice(("MetalSteel", "MetalDark", "PaintWhite"))
+            self.trim = "MetalWhite" if self.wall != "RibWhite" else self.own.choice(("MetalSteel", "MetalDark", "PaintWhite"))
         elif trade == "church":
             self.wall, self.shutters = pick(self.own, BRICKS + (("SidingWhite", 3),)), None
 
@@ -418,7 +418,7 @@ class Home:
             if ahead > 0.6 and z > 2.5 and (k == self.front or self.own.random() < 0.6):
                 wide, tall = min(3.7, L - 0.6), min(3.9, z - 0.35)
                 r.wall(at(s - wide / 2 - 0.12), at(s + wide / 2 + 0.12), 0, tall + 0.12, "MetalDark", 0.03)
-                r.wall(at(s - wide / 2), at(s + wide / 2), 0.03, tall, "MetalSteel" if self.wall != "MetalSteel" else "MetalWhite", 0.05)
+                r.wall(at(s - wide / 2), at(s + wide / 2), 0.03, tall, "MetalSteel" if self.wall != "RibSteel" else "MetalWhite", 0.05)
                 for j in range(1, 6):
                     r.wall(at(s - wide / 2), at(s + wide / 2), tall * j / 6 - 0.02, tall * j / 6 + 0.02, "MetalDark", 0.06)
                 if L / n > 6.5 and i == 0:
