@@ -7,9 +7,12 @@ UE=/home/ue4/UnrealEngine/Engine
 LIGHT="r.DynamicGlobalIlluminationMethod=0,r.ReflectionMethod=0,r.Shadow.Virtual.Enable=0,r.Nanite=0,r.AntiAliasingMethod=1,r.VolumetricFog=0,r.PSOPrecaching=0"
 mkdir -p logs
 
-root=$(docker inspect -f '{{.GraphDriver.Data.MergedDir}}' ue 2> /dev/null)
-[ -d "$root" ] || root=/run/containerd/io.containerd.runtime.v2.task/moby/$(docker inspect -f '{{.Id}}' ue)/rootfs
-sudo test -d "$root$UE" || { echo "Can't find Unreal's files at $root"; exit 1; }
+# Where the first container's files are on this machine depends on how Docker stores them. Only root can look.
+root=""
+for try in "$(docker inspect -f '{{.GraphDriver.Data.MergedDir}}' ue 2> /dev/null)" $(sudo findmnt -rn -t overlay -o TARGET); do
+  if sudo test -d "$try$UE/Binaries/Linux"; then root=$try; break; fi
+done
+if [ -z "$root" ]; then echo "Can't find Unreal's files. Docker uses $(docker info -f '{{.Driver}}')"; sudo findmnt -rn -o TARGET,FSTYPE | tail -n 20; exit 1; fi
 docker run -d --name camera -v "$root/home/ue4:/home/ue4" -v "$PWD:/project" -w /project ubuntu:26.04 sleep infinity > /dev/null
 docker exec camera bash -c 'apt-get update -q && apt-get install -yq mesa-vulkan-drivers vulkan-tools fontconfig libnss3 libgbm1 libxkbcommon0 libdrm2 libx11-xcb1 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libpango-1.0-0 libcairo2 "libasound2*" "libatk1.0-0*" "libatk-bridge2.0-0*" "libcups2*"' > logs/camera.log 2>&1 || tail -n 5 logs/camera.log
 docker exec camera bash -c 'vulkaninfo --summary 2>&1 | grep -E "deviceName|driverInfo|apiVersion"'
