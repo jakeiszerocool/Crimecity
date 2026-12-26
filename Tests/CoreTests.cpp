@@ -1,6 +1,7 @@
 // Tests for the NPC brain. No Unreal needed: see README.
 #include "StarterTown.h"
 #include "TownTalk.h"
+#include <algorithm>
 #include <cstdio>
 
 using namespace Town;
@@ -36,6 +37,18 @@ struct Setup
 		Hanley = Id(World, "Officer Hanley"); Nix = Id(World, "Nix"); Priya = Id(World, "Priya Nair");
 	}
 	void Begin() { World.FindPlayer(Jake)->Ready = 1; } // skip handing out points
+	// Plays whatever mini-game is open, perfectly or as badly as possible.
+	std::string Play(const Nearby& Here, bool bWell = true)
+	{
+		std::string Text;
+		for (int Move = 0; Move < 200 && World.GameOf(Jake); ++Move)
+		{
+			GameMove Next = BestMove(*World.GameOf(Jake));
+			if (!bWell) { Next.Choice = StyleOf(World.GameOf(Jake)->Kind) == GameStyle::Grid ? (Move % 2 ? 0 : 2) : Next.Choice == 0 ? 1 : 0; Next.Value = StyleOf(World.GameOf(Jake)->Kind) == GameStyle::Dial ? (Next.Value > 0.5f ? 0.f : 1.f) : 0.f; }
+			Text = World.PlayMove(Jake, Here, Next);
+		}
+		return Text;
+	}
 	bool Can(const Nearby& Here, Act What) const
 	{
 		for (const Choice& Next : World.Choices(Jake, Here)) { if (Next.What == What) { return true; } }
@@ -652,13 +665,15 @@ int main()
 			Alarms += Sim::LookUpHouse(House).Alarm;
 			CHECK(!T.World.Do(T.Jake, Here, Act::LookInside, 0).empty());
 			T.World.Do(T.Jake, Here, Act::Burgle, 0);
+			CHECK(T.World.FindPlayer(T.Jake)->Inside == -1 && T.World.GameOf(T.Jake)); // the lock comes first
+			T.Play(Here);
 			CHECK(T.World.FindPlayer(T.Jake)->Inside == House);
 			Nearby Room;
 			const std::vector<HouseItem> Items = T.World.ItemsIn(House);
-			for (int Item = 0; Item < static_cast<int>(Items.size()); ++Item) { Room.Item = Item; T.World.Do(T.Jake, Room, Act::TakeItem, 0); }
+			for (int Item = 0; Item < static_cast<int>(Items.size()); ++Item) { Room.Item = Item; T.World.Do(T.Jake, Room, Act::TakeItem, 0); T.Play(Room); }
 			CHECK(T.World.FindPlayer(T.Jake)->Taken <= 3); // strength 1 carries three things
-			const int Haul = T.World.FindPlayer(T.Jake)->Carried;
-			CHECK(Haul > 0);
+			CHECK(T.World.FindPlayer(T.Jake)->Carried > 0 || !T.World.FindPlayer(T.Jake)->Bag.empty());
+			CHECK(T.World.BagRoom(T.Jake) >= 0);
 			for (int Item = 0; Item < static_cast<int>(Items.size()); ++Item) { if (T.World.IsTaken(House, Item)) { Room.Item = Item; CHECK(!T.Can(Room, Act::TakeItem)); } }
 			CHECK(!T.Can(Room, Act::Leave));
 			Room.AtDoor = true;
@@ -703,6 +718,7 @@ int main()
 		T.World.Do(T.Jake, Door, Act::Knock, 0);
 		CHECK(T.World.FindPlayer(T.Jake)->Inside == -1); // it's one in the morning
 		T.World.Do(T.Jake, Door, Act::Burgle, 0);
+		T.Play(Door);
 		T.World.FindNpc(Family[0])->AwakeUntil = 0;
 		Nearby Bedside; Bedside.Who = Family[0];
 		T.World.FindPlayer(T.Jake)->Bonds[Family[0]].Love = 100;
@@ -807,6 +823,182 @@ int main()
 		for (int Hour = 0; Hour < 24 * 14; ++Hour) { T.World.AdvanceHour(); }
 		CHECK(T.World.FindPlayer(T.Jake)->Children.empty()); // nobody looked after them
 	}
+	{ // Every mini-game can be won, lost and left to skill, and shows a proper question each round.
+		for (int Kind = 0; Kind < static_cast<int>(GameKind::Count); ++Kind)
+		{
+			for (unsigned Seed = 1; Seed <= 400; ++Seed)
+			{
+				MiniGame Game(static_cast<GameKind>(Kind), Seed);
+				for (Game.Round = 0; Game.Round < 4; ++Game.Round)
+				{
+					const GameBoard Board = BoardOf(Game);
+					CHECK(!Board.Title.empty() && !Board.Prompt.empty() && Board.Style == StyleOf(Game.Kind));
+					if (Board.Style == GameStyle::Pick)
+					{
+						CHECK(Board.Options.size() >= 4 && Board.Answer >= 0 && Board.Answer < static_cast<int>(Board.Options.size()));
+						for (size_t A = 0; A < Board.Options.size(); ++A) { for (size_t B = A + 1; B < Board.Options.size(); ++B) { CHECK(Board.Options[A] != Board.Options[B]); } }
+					}
+					if (Board.Style == GameStyle::Meter)
+					{
+						CHECK(Board.Low > 0.f && Board.High < 1.f && Board.Low < Board.High);
+						const float At = MeterAt(Game, BestMove(Game).Value);
+						CHECK(At > Board.Low && At < Board.High);
+					}
+				}
+			}
+		}
+	}
+	{ // Each job has its own task, once an hour, only on shift. Doing it well pays more than doing it badly.
+		int Paid[2] = {0, 0};
+		for (int Work = 0; Work < static_cast<int>(Workplaces().size()); ++Work)
+		{
+			for (const bool bWell : {true, false})
+			{
+				Setup T;
+				T.Begin();
+				while (T.World.Hour() % 24 != 16) { T.World.AdvanceHour(); }
+				Nearby Here; Here.Work = Work;
+				Player& Me = *T.World.FindPlayer(T.Jake);
+				Me.Employer = Work;
+				Me.Stashed = 0;
+				CHECK(!T.Can(Here, Act::WorkTask));
+				T.World.Do(T.Jake, Here, Act::StartShift, 0);
+				CHECK(T.Can(Here, Act::WorkTask));
+				T.World.Do(T.Jake, Here, Act::WorkTask, 0);
+				CHECK(T.World.GameOf(T.Jake) && IsWork(T.World.GameOf(T.Jake)->Kind) && !T.Can(Here, Act::EndShift));
+				CHECK(!T.Play(Here, bWell).empty());
+				CHECK(!T.World.GameOf(T.Jake) && !T.Can(Here, Act::WorkTask));
+				Paid[bWell ? 0 : 1] += Me.Stashed;
+				CHECK(!bWell || Me.Stashed * 10 >= T.World.Wage(T.Jake) * 7);
+				T.World.AdvanceHour();
+				CHECK(T.Can(Here, Act::WorkTask));
+				T.World.Do(T.Jake, Here, Act::WorkTask, 0);
+				T.World.Do(T.Jake, Here, Act::LetSkillDecide, 0);
+				CHECK(!T.World.GameOf(T.Jake));
+			}
+		}
+		CHECK(Paid[1] * 3 < Paid[0]);
+	}
+	{ // Loot: each place pays about what it should, never the same thing twice in a day, and never empty forever.
+		const char* const Names[] = {"trash", "dumpster", "mailbox", "car", "wallet"};
+		for (int Kind = 0; Kind < 5; ++Kind)
+		{
+			int Worth = 0, Empty = 0;
+			for (int Number = 0; Number < 4000; ++Number)
+			{
+				const Haul Found = Sim::HaulOf(static_cast<StashKind>(Kind), Number * 7919, 3);
+				const Haul Again = Sim::HaulOf(static_cast<StashKind>(Kind), Number * 7919, 3);
+				CHECK(Found.Cash == Again.Cash && Found.Things == Again.Things);
+				Worth += Found.Cash;
+				Empty += Found.Cash == 0 && Found.Things.empty();
+				for (int Thing : Found.Things) { Worth += Things()[static_cast<size_t>(Thing)].Value; }
+			}
+			std::printf("%s: worth $%d on average, empty %d%% of the time\n", Names[Kind], Worth / 4000, Empty / 40);
+			CHECK(Worth / 4000 < 100 && Empty < 3400);
+		}
+		Setup T;
+		T.Begin();
+		int Dry = 0, Longest = 0;
+		for (int Number = 0; Number < 200; ++Number)
+		{
+			Nearby Here; Here.Stash = Number; Here.StashOf = StashKind::Trash;
+			CHECK(T.Can(Here, Act::SearchStash));
+			const std::string Text = T.World.Do(T.Jake, Here, Act::SearchStash, Number);
+			CHECK(!T.Can(Here, Act::SearchStash));
+			Dry = Text == "Nothing worth keeping." ? Dry + 1 : 0;
+			Longest = std::max(Longest, Dry);
+			CHECK(T.World.BagRoom(T.Jake) >= 0);
+		}
+		CHECK(Longest == 3);
+		CHECK(T.World.Truth().empty()); // trash is nobody's
+		for (int Hour = 0; Hour < 72; ++Hour) { T.World.AdvanceHour(); }
+		Nearby First; First.Stash = 0; First.StashOf = StashKind::Trash;
+		CHECK(T.Can(First, Act::SearchStash));
+	}
+	{ // Breaking into a car is a crime people can see. It is theft, and doesn't count as robbing the store.
+		Setup T;
+		T.Begin();
+		T.World.DoBusiness(T.Jake, T.Nix);
+		T.World.DoBusiness(T.Jake, T.Nix);
+		CHECK(T.World.Gigs().size() == 1 && T.World.Gigs()[0].Kind == GigKind::Rob);
+		for (int Number = 0; Number < 12; ++Number)
+		{
+			Nearby Here; Here.Stash = Number; Here.StashOf = StashKind::Car; Here.Witnesses = {T.Ruiz};
+			T.World.Do(T.Jake, Here, Act::StealStash, Number);
+			T.Play(Here, Number % 2 == 0);
+			CHECK(!T.Can(Here, Act::StealStash));
+		}
+		CHECK(T.World.Truth().size() == 12 && T.World.Gigs()[0].State == GigState::Taken);
+		CHECK(T.World.ReactTo(T.Ruiz, T.Jake) == Reaction::Arrest);
+		CHECK(!T.World.FindPlayer(T.Jake)->Bag.empty());
+		T.World.Arrest(T.Jake);
+		CHECK(T.World.FindPlayer(T.Jake)->Bag.empty() && T.World.FindPlayer(T.Jake)->Charges[0].What == Crime::Theft);
+	}
+	{ // A lost wallet: keep it, or make a friend.
+		Setup T;
+		T.Begin();
+		Nearby Here; Here.Stash = 5; Here.StashOf = StashKind::Wallet;
+		CHECK(T.Can(Here, Act::StealStash) && T.Can(Here, Act::ReturnWallet));
+		T.World.Do(T.Jake, Here, Act::ReturnWallet, 5);
+		CHECK(T.World.OpinionOf(T.World.MeetHousehold(5)[0], T.Jake).Trust > 0.f && !T.Can(Here, Act::StealStash));
+		Here.Stash = 6;
+		T.World.FindPlayer(T.Jake)->Carried = 0;
+		T.World.Do(T.Jake, Here, Act::StealStash, 6);
+		CHECK(T.World.FindPlayer(T.Jake)->Carried >= 15 && !T.Can(Here, Act::ReturnWallet));
+	}
+	{ // Pockets: done well nobody knows. Done badly the victim does. Then the goods need a buyer who doesn't ask.
+		Setup T;
+		T.Begin();
+		Nearby Tomas; Tomas.Who = T.Tomas; Tomas.Witnesses = {T.Tomas};
+		T.World.Do(T.Jake, Tomas, Act::PickPocket, 0);
+		T.Play(Tomas);
+		CHECK(T.World.FindPlayer(T.Jake)->Carried >= 6 && T.World.FindNpc(T.Tomas)->Memories.empty() && !T.Can(Tomas, Act::PickPocket));
+		Nearby Dee; Dee.Who = T.Dee;
+		T.World.Do(T.Jake, Dee, Act::PickPocket, 0);
+		T.Play(Dee, false);
+		CHECK(T.World.FindNpc(T.Dee)->Memories.size() == 1 && T.World.OpinionOf(T.Dee, T.Jake).Trust < 0.f);
+		Player& Me = *T.World.FindPlayer(T.Jake);
+		Me.Carried = 0;
+		Me.Bag.clear();
+		Me.Bag[ThingCalled("a laptop")] = {1, 180};
+		Me.Bag[ThingCalled("a wrapped sandwich")] = {1, 0};
+		Me.Hunger = 50;
+		Nearby Sal; Sal.Who = T.Sal;
+		Nearby Marcus; Marcus.Who = T.Marcus;
+		CHECK(T.Can(Sal, Act::SellThings) && !T.Can(Marcus, Act::SellThings));
+		T.World.Do(T.Jake, Sal, Act::SellThings, 0);
+		CHECK(Me.Carried >= 90 && Me.Carried < 180 && Me.Bag.size() == 1 && !T.Can(Sal, Act::SellThings));
+		T.World.Do(T.Jake, Sal, Act::UseThing, ThingCalled("a wrapped sandwich"));
+		CHECK(Me.Hunger == 20 && Me.Bag.empty());
+	}
+	{ // The alarm can be shut off at the panel, until somebody has called it in. A botched lock is heard.
+		int House = 0;
+		while (!Sim::LookUpHouse(House).Alarm) { ++House; }
+		for (const bool bWell : {true, false})
+		{
+			Setup T;
+			T.Begin();
+			for (PersonId Who : T.World.MeetHousehold(House)) { T.World.FindNpc(Who)->Where = Place::Motel; } // nobody home
+			Nearby Door; Door.House = House;
+			T.World.Do(T.Jake, Door, Act::Burgle, 0);
+			T.Play(Door);
+			CHECK(T.World.FindPlayer(T.Jake)->AlarmHour > 0);
+			Nearby Hall; Hall.AtDoor = true;
+			T.World.Do(T.Jake, Hall, Act::ShutAlarm, 0);
+			T.Play(Hall, bWell);
+			CHECK((T.World.FindPlayer(T.Jake)->AlarmHour == 0) == bWell && !T.Can(Hall, Act::ShutAlarm));
+		}
+		Setup T;
+		T.Begin();
+		std::vector<PersonId> Family = T.World.MeetHousehold(House);
+		while (!T.World.IsHome(Family[0]) || T.World.IsSleeping(Family[0])) { T.World.AdvanceHour(); T.World.FindNpc(Family[0])->Where = Place::City; }
+		Nearby Door; Door.House = House;
+		T.World.Do(T.Jake, Door, Act::Burgle, 0);
+		T.Play(Door, false);
+		CHECK(T.World.FindPlayer(T.Jake)->Inside == -1 && T.World.FindNpc(Family[0])->Memories.size() == 1);
+		T.World.Do(T.Jake, Door, Act::Burgle, 0);
+		CHECK(!T.World.GameOf(T.Jake)); // jammed for now
+	}
 	{ // A long random life must never break a rule, and must save and load exactly.
 		for (unsigned Seed = 1; Seed <= 6; ++Seed)
 		{
@@ -822,6 +1014,7 @@ int main()
 				if (!Next(4)) { Here.Work = static_cast<int>(Next(6)); }
 				if (!Next(4)) { Here.Spot = static_cast<int>(Next(4)); }
 				if (!Next(6)) { Here.House = static_cast<int>(Next(40)); }
+				if (!Next(3)) { Here.Stash = static_cast<int>(Next(60)); Here.StashOf = static_cast<StashKind>(Next(5)); }
 				if (!Next(2)) { Here.Item = static_cast<int>(Next(8)); }
 				Here.AtDoor = Next(4) == 0;
 				if (World.FindPlayer(Me)->Inside != -1) { Here.House = -1; if (!Next(3)) { World.Spotted(Me, World.Npcs()[Next(static_cast<unsigned>(World.Npcs().size()))].Id); } }
@@ -829,6 +1022,14 @@ int main()
 				if (!Next(3)) { Here.Witnesses.push_back(World.Npcs()[Next(10)].Id); }
 				const std::vector<Choice> Offered = World.Choices(Me, Here);
 				if (!Offered.empty()) { const Choice Pick = Offered[Next(static_cast<unsigned>(Offered.size()))]; CHECK(!Pick.Label.empty()); World.Do(Me, Here, Pick.What, Pick.Extra); }
+				for (int Move = 0; Move < 60 && World.GameOf(Me) && Next(20); ++Move)
+				{
+					GameMove Try;
+					Try.Choice = static_cast<int>(Next(7)) - 1;
+					Try.Value = static_cast<float>(Next(1000)) / 500.f;
+					World.PlayMove(Me, Here, Next(2) ? BestMove(*World.GameOf(Me)) : Try);
+				}
+				CHECK(World.BagRoom(Me) >= -4);
 				const PersonId Other = World.Npcs()[Next(static_cast<unsigned>(World.Npcs().size()))].Id;
 				if (!Next(3)) { World.HadTalk(Me, Other); World.AskAround(Me, Other, "drugs"); }
 				if (!Next(4))
@@ -930,6 +1131,10 @@ int main()
 		CHECK(T.World.PlaceName(T.Jake, Here).empty());
 		Here.Work = 1;
 		CHECK(T.World.PlaceName(T.Jake, Here) == "The library");
+		Here.Stash = 77;
+		Here.StashOf = StashKind::Car;
+		CHECK(T.World.PlaceName(T.Jake, Here) == "The library, a parked car");
+		Here.Stash = -1;
 		CHECK(Reads(T.World, T.Jake).find("Home: Living with your parents") != std::string::npos);
 	}
 	{ // Saving and loading brings back the exact same town, and the same future.

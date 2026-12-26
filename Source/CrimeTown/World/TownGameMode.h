@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "TownGameMode.generated.h"
 
+class ATownDrop;
 class ATownInterior;
 class ATownNpc;
 
@@ -32,12 +33,15 @@ public:
 
 private:
 	void PassHour();
+	void SyncDrops(); // today's lost wallets
 	void SyncInteriors(); // rooms exist only while a player is in them
 	FVector SpotFor(const Town::Npc& Person, int32 Number) const;
 
 	UPROPERTY() TMap<int32, TObjectPtr<ATownNpc>> Bodies;
 	UPROPERTY() TMap<int32, TObjectPtr<ATownInterior>> Interiors;
 	TMap<int32, uint8> BodyPlaces; // which place each body was put in
+	UPROPERTY() TArray<TObjectPtr<ATownDrop>> Drops;
+	int32 DropDay = -1;
 	TMap<int32, int32> Grudges;
 	float ClockSpeed = 0.f;
 	int32 CrackdownUntil = 0;

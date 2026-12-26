@@ -62,6 +62,7 @@ void Sim::InsideHouseChoices(const Player& Who, const Nearby& Here, std::vector<
 		const HouseItem& Item = Items[static_cast<size_t>(Here.Item)];
 		Offer(Act::TakeItem, std::string("Take ") + Item.Name + " (worth $" + std::to_string(Item.Value) + ")");
 	}
+	if (Here.AtDoor && Who.Panel) { Offer(Act::ShutAlarm, "Open the alarm panel"); }
 	if (Here.AtDoor) { Offer(Act::Leave, "Go outside"); }
 }
 
@@ -79,6 +80,13 @@ std::string Sim::DoHouse(Player& Who, const Nearby& Here, Act What)
 		Shift(*FindNpc(Here.Who), Who.Id, -2.f, 0.f, 0.f);
 		return FindNpc(Here.Who)->Name + " wakes up.";
 	case Act::TakeItem: return TakeItem(Who, Here.Item);
+	case Act::ShutAlarm: BeginGame(Who, GameKind::Wires, Here, 2); return std::string();
+	case Act::Burgle:
+		if (IsSearched(StashKind::Door, Here.House)) { return "The lock is jammed. Force the door, or come back later."; }
+		if (Burgled.count(Here.House) && Clock - Burgled[Here.House] < HouseRest) { return BreakIn(Who, Here, false); } // says why not
+		BeginGame(Who, GameKind::Lock, Here, 1 + (LookUpHouse(Here.House).Wealth + 1) / 2);
+		SpendPicks(Who);
+		return std::string();
 	case Act::Knock:
 	{
 		for (PersonId Id : MeetHousehold(Here.House))
@@ -132,35 +140,66 @@ std::string Sim::BreakIn(Player& Who, const Nearby& Here, bool bByForce)
 	else
 	{
 		Who.BreakIn = Commit(Deed::Burglary, Who.Id, Nobody, Place::City, Here.Witnesses);
-		Text += bByForce ? "You kick the door in. Nobody's home. " : "You slip in through a window. ";
+		Text += bByForce ? "You kick the door in. Nobody's home. " : "The lock turns and you slip inside. ";
 		// A dog wakes the house. Noise does too, unless you have a light touch.
 		const float Wakes = ((Facts.Dog && !Has(Who.Id, Perk::Ghost) ? 0.45f : 0.1f) - 0.02f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking))) * (Has(Who.Id, Perk::LightFeet) ? 0.5f : 1.f);
 		for (PersonId Id : Residents) { if (IsSleeping(Id) && Roll() < Wakes) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += "Somebody stirs. "; } }
 	}
-	// A quiet way in gives you a chance at the alarm. A kicked door does not.
-	const bool bBeatsAlarm = !bByForce && (Has(Who.Id, Perk::LocksAndWires) || SkillLevel(Who.Id, Skill::Streetwise) >= 3 || Who.Traits[static_cast<int>(Base::Smarts)] >= 5);
+	// Anyone can try the panel by the door. Somebody who knows alarms is done with it before it makes a sound.
+	const bool bBeatsAlarm = !bByForce && Has(Who.Id, Perk::LocksAndWires);
 	if (Facts.Alarm && bBeatsAlarm) { Text += "You shut the alarm off in time."; }
-	else if (Facts.Alarm) { Who.AlarmHour = Clock + 2; Text += "The alarm is going off. You don't have long."; }
+	else if (Facts.Alarm) { Who.AlarmHour = Clock + 2; Who.Panel = 1; Text += "The alarm is going off. The panel is by the door."; }
 	return Text;
 }
 
-std::string Sim::TakeItem(Player& Who, int Item)
+std::string Sim::TakeItem(Player& Who, int Item, bool bOpened)
 {
 	const HouseItem Thing = ItemsIn(Who.Inside)[static_cast<size_t>(Item)];
 	const int Hands = 2 + Who.Traits[static_cast<int>(Base::Strength)] + (Has(Who.Id, Perk::BigBag) ? 2 : 0);
 	if (Who.Taken >= Hands) { return "You can't carry any more. Stronger people carry more."; }
-	if (Thing.Locked && !Has(Who.Id, Perk::LocksAndWires) && SkillLevel(Who.Id, Skill::Streetwise) < 2 && Who.Traits[static_cast<int>(Base::Smarts)] < 4) { return "You can't get the safe open. It takes smarts 4 or streetwise 2."; }
+	if (Thing.Locked && !bOpened && !Has(Who.Id, Perk::LocksAndWires))
+	{
+		if (IsSearched(StashKind::Safe, Who.Inside)) { return "The dial won't turn anymore."; }
+		Nearby Here;
+		Here.Item = Item;
+		BeginGame(Who, GameKind::Safe, Here, 3);
+		return std::string();
+	}
+	const int Kind = ThingCalled(Thing.Name); // -1 for cash
+	if (Kind >= 0 && !PutInBag(Who, Kind, Thing.Value)) { return "Your bag is too full for that."; }
 	if (Who.BreakIn == 0) { Who.BreakIn = Commit(Deed::Robbery, Who.Id, Nobody, Place::City, {}); } // a guest who steals
 	Emptied[Who.Inside] |= 1 << Item;
 	++Who.Taken;
-	const int Value = PickUpLoot(Who.Id, Thing.Value);
+	if (Kind < 0) { PickUpLoot(Who.Id, Thing.Value); }
 	Practise(Who.Id, Skill::Sneaking, 6);
-	std::string Text = std::string("You take ") + Thing.Name + ", worth $" + std::to_string(Value) + ".";
+	std::string Text = std::string("You take ") + Thing.Name + (Kind < 0 ? ": $" : ", worth $") + std::to_string(Thing.Value) + (Kind < 0 ? "." : " new. Now find a buyer.");
 	for (PersonId Id : MeetHousehold(Who.Inside))
 	{
 		if (IsSleeping(Id) && Roll() < (0.12f - 0.01f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking))) * (Has(Who.Id, Perk::LightFeet) ? 0.5f : 1.f)) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += " A floorboard creaks upstairs."; }
 	}
 	return Text;
+}
+
+// Noise at the door. Whoever is up comes to look, and whoever isn't might be soon.
+std::string Sim::JamDoor(Player& Who, const Nearby& Here)
+{
+	MarkSearched(StashKind::Door, Here.House);
+	Practise(Who.Id, Skill::Streetwise, 3);
+	for (PersonId Id : MeetHousehold(Here.House))
+	{
+		if (!IsHome(Id)) { continue; }
+		if (IsSleeping(Id)) { if (Roll() >= 0.4f) { continue; } WakeUp(Id); }
+		Report(Id, Commit(Deed::Burglary, Who.Id, Id, Place::City, Here.Witnesses, true));
+		return "The pick snaps. " + NameOf(Id) + " looks out and sees you.";
+	}
+	return "The pick snaps off in the lock. Nobody seems to have heard.";
+}
+
+std::string Sim::LockSafe(Player& Who)
+{
+	MarkSearched(StashKind::Safe, Who.Inside);
+	for (PersonId Id : MeetHousehold(Who.Inside)) { if (IsSleeping(Id) && Roll() < 0.3f) { WakeUp(Id); return "The dial locks up with a clank. Somebody stirs."; } }
+	return "The dial locks up. It won't turn again tonight.";
 }
 
 // Seeing the thief is what turns a missing television into a case. It also makes it burglary of an occupied home.
@@ -209,6 +248,7 @@ void Sim::UpdateReports()
 		// Still in the house when they answer the call.
 		Player* Who = FindPlayer(Fact.Actor);
 		if (Who && Who->BreakIn == Id && Who->Inside >= 0 && (Who->AlarmHour == 0 || Who->AlarmHour > Clock + 1)) { Who->AlarmHour = Clock + 1; }
+		if (Who && Who->BreakIn == Id) { Who->Panel = 0; } // cutting wires won't call them off
 	}
 }
 
@@ -234,6 +274,6 @@ void Sim::StepOutside(PersonId PlayerId)
 	Player* Who = FindPlayer(PlayerId);
 	if (!Who) { return; }
 	Who->Inside = -1;
-	Who->Invited = Who->BreakIn = Who->AlarmHour = Who->Taken = 0;
+	Who->Invited = Who->BreakIn = Who->AlarmHour = Who->Taken = Who->Panel = 0;
 }
 }

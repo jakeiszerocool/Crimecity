@@ -66,6 +66,11 @@ TMap<FName, FAssetData> KitAssets()
 }
 }
 
+void ForEachKitPiece(TFunctionRef<void(const TCHAR* Mesh, const FVector& Where)> Visit)
+{
+	for (const FKitPiece& Piece : KitPieces) { Visit(Piece.Mesh, FVector(Piece.X, Piece.Y, Piece.Z)); }
+}
+
 UStaticMesh* FindKitMesh(const FString& Name)
 {
 	const TMap<FName, FAssetData> Assets = KitAssets();

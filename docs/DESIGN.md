@@ -31,6 +31,10 @@ Only the current map is loaded. The others move on through simple background upd
 
 **Houses:** every house stands where a real one does, but its residents are made up. They come from its number, so nothing is saved until you get involved with them. From then on they are full townspeople. Interiors come from the house number too: four rooms, with valuables that suit how rich the house is. Being seen by someone who is awake is what brings the police, unless an alarm does it first.
 
+**Loot:** what's in a container comes from its number and the day, so walking away or loading a save doesn't change it. Trash refills after three days, cars after two, most others after one. After three empty ones in a row, the next has something. Prices depend on who you sell to.
+
+**Mini-games:** short, and each one feels like what it stands for. They are worked out from one number, so the host can check every move and the screen only draws. Skill makes them more forgiving. Nothing needs button mashing, and "Let your skill decide" skips any of them. At work they only add to the pay; failing a crime has the usual consequences.
+
 **Limits:** everyone who can be dated, hurt or taken is an adult. Children are kept in a separate list that no crime can reach. Intimate scenes happen off screen and both people have to want them.
 
 **Later modes:** co-op travels together and shares the host's town. 3v3 is cops against robbers in separate short matches.
@@ -44,5 +48,6 @@ Only the current map is loaded. The others move on through simple background upd
 5. AI-driven game master
 6. Realistic art pass on the finished block **(started: Antigo, Wisconsin, with 5th Avenue built by hand and every other building and tree placed from aerial surveys)**
 7. Life sim: skills, needs, jobs, courts, prison, family, drugs, houses **(rules done and tested; first pass in Unreal, not yet played)**
-8. House interiors **(rules done and tested; compiled in Unreal, not yet played)**, driving, character models
-9. Sales center, raids, more city, co-op, 3v3
+8. Loot and mini-games **(rules done and tested; first pass in Unreal, not yet played)**
+9. House interiors **(rules done and tested; compiled in Unreal, not yet played)**, driving, character models
+10. Sales center, raids, more city, co-op, 3v3

@@ -23,6 +23,8 @@ The code still uses the working title `CrimeTown` for its files and folders.
 - **Crime:** jobs from townspeople, drug deals once somebody trusts you, burglary, robbery, kidnapping for ransom, blackmail, bribes and a crew
 - **The law:** charges, bail, plea offers, jury trials, jail, prison and supervision, modeled on Wisconsin ([how it works](docs/LAW.md))
 - News that spreads only when someone who knows it meets someone else
+- **Things to find:** trash cans, dumpsters, mailboxes, parked cars, lost wallets and pockets, all where they stand in town. What you find goes in a bag with limited room. Eat it, use it, or sell it to somebody who buys that sort of thing
+- **Mini-games:** pick a lock, crack a safe, cut an alarm, lift a wallet, or do a task at work (stock shelves, sort books, mop, deliver trays, pour metal, count change). Skills make them easier, and you can always let your character's skill decide instead
 - One store to rob, cops, arrests, and a way out that makes the loot yours
 - Conversations: type anything or pick a suggested line. People answer from what they saw, heard and feel, won't tell a stranger everything, and remember your name and what you told them. An AI can put it in better words, but none is needed
 - A simple rule-based game master: revenge, police crackdowns, job offers

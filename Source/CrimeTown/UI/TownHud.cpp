@@ -13,6 +13,7 @@
 #include "UI/STownDisplay.h"
 #include "UI/STownFocus.h"
 #include "UI/STownMenu.h"
+#include "UI/STownPlay.h"
 #include "UI/STownSetup.h"
 #include "UI/TownShots.h"
 
@@ -53,6 +54,7 @@ void ATownHud::OpenPerson(ATownNpc* Who)
 }
 
 void ATownHud::OpenPlace() { if (!HasScreen()) { Show(SNew(STownFocus).Hud(this), false); } }
+void ATownHud::OpenPlay() { CloseScreen(); Show(SNew(STownPlay).Hud(this), false); }
 void ATownHud::OpenMenu(int32 Page) { if (!HasScreen()) { Show(SNew(STownMenu).Hud(this).Page(Page), true); } }
 
 void ATownHud::Show(const TSharedRef<STownScreen>& Fresh, bool bPause)

@@ -34,7 +34,7 @@ public:
 	int Hour() const { return Clock; }
 
 	// Something happened. Only the target and the listed witnesses learn of it. Returns the event id.
-	int Commit(Deed What, PersonId Actor, PersonId Target, Place Where, const std::vector<PersonId>& Witnesses);
+	int Commit(Deed What, PersonId Actor, PersonId Target, Place Where, const std::vector<PersonId>& Witnesses, bool bPetty = false); // petty theft doesn't count as pulling off a job
 
 	// One NPC tells another something they do not know yet. False if there was nothing to tell.
 	bool Gossip(PersonId Teller, PersonId Listener);
@@ -105,6 +105,16 @@ public:
 	void WakeUp(PersonId NpcId);
 	void StepOutside(PersonId PlayerId);
 
+	// Loot. See TownLoot.cpp.
+	static Haul HaulOf(StashKind What, int Id, int Day);
+	bool IsSearched(StashKind What, int Id) const;
+	int BagRoom(PersonId PlayerId) const;
+	std::string BagText(PersonId PlayerId) const;
+
+	// Mini-games. See TownGames.cpp.
+	const MiniGame* GameOf(PersonId PlayerId) const; // null when none is going on
+	std::string PlayMove(PersonId PlayerId, const Nearby& Here, const GameMove& Move); // what came of it, once it's over
+
 	// Work and family
 	int Wage(PersonId PlayerId) const;
 	void EndShift(PersonId PlayerId);
@@ -152,7 +162,9 @@ private:
 	void InsideHouseChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const; // TownHouse.cpp
 	std::string DoHouse(Player& Who, const Nearby& Here, Act What);
 	std::string BreakIn(Player& Who, const Nearby& Here, bool bByForce);
-	std::string TakeItem(Player& Who, int Item);
+	std::string TakeItem(Player& Who, int Item, bool bOpened = false);
+	std::string JamDoor(Player& Who, const Nearby& Here);
+	std::string LockSafe(Player& Who);
 	void Report(PersonId NpcId, int EventId);
 	void UpdateHouse(Player& Who);
 	void UpdateReports();
@@ -160,6 +172,21 @@ private:
 	void SetFree(Npc& Victim);
 	void UpdateHostages();
 	void ChargeForGoods(Player& Who);
+
+	void BeginGame(Player& Who, GameKind Kind, const Nearby& Here, int Rounds); // TownGames.cpp
+	std::string EndGame(Player& Who, const Nearby& Here, bool bWon, float Quality);
+	std::string SkillDecides(Player& Who, const Nearby& Here);
+	void StartTask(Player& Who, const Nearby& Here);
+	void MarkSearched(StashKind What, int Id); // TownLoot.cpp
+	void UpdateLoot();
+	bool PutInBag(Player& Who, int Thing, int Value);
+	std::string Receive(Player& Who, const Haul& Found);
+	std::string OpenStash(Player& Who, const Nearby& Here, bool bWon);
+	std::string LiftPocket(Player& Who, const Nearby& Here, bool bWon);
+	float BuyerRate(PersonId PlayerId, PersonId NpcId) const; // 0 if they won't buy
+	void LootChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const;
+	std::string DoLoot(Player& Who, const Nearby& Here, Act What, int Extra);
+	void SpendPicks(Player& Who);
 
 	Place LockupOf(const Player& Who) const; // TownInside.cpp
 	bool CanMeet(const Player& Who, const Npc& Person) const; // both locked up in the same place, or both free
@@ -187,6 +214,7 @@ private:
 	std::vector<TruthEvent> Log;
 	std::vector<Gig> OpenGigs;
 	std::map<int, int> Burgled;  // house -> hour
+	std::map<std::pair<int, int>, int> Searched; // StashKind and number -> hour
 	std::map<int, int> Emptied;  // house -> one bit for each item taken
 	std::map<PersonId, std::vector<std::string>> Messages; // shown once, not saved
 	int NextId = 1;

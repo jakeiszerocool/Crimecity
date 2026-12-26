@@ -44,7 +44,7 @@ const std::vector<PerkFacts>& Perks()
 		{"Thrifty", "Meals and rent cost 20% less.", Skill::Work, 4, 1},
 		{"Quick study", "Every skill improves 20% faster.", Skill::Work, 7, 2},
 		{"Haggler", "Dealers charge you 10% less.", Skill::Streetwise, 1, 0},
-		{"Locks and wires", "Open any safe, and shut off alarms when you sneak in.", Skill::Streetwise, 3, 1},
+		{"Locks and wires", "Open any safe, shut off alarms, and pick locks more easily.", Skill::Streetwise, 3, 1},
 		{"Friends in blue", "Bribes cost half as much.", Skill::Streetwise, 4, 1},
 		{"Top dollar", "Jobs for townspeople pay 20% more.", Skill::Streetwise, 7, 2}};
 	return List;
@@ -107,8 +107,10 @@ ChoiceGroup GroupOf(Act What)
 	case Act::ChooseBody: case Act::AddPoint: case Act::StartOver: case Act::FinishSetup: return ChoiceGroup::Setup;
 	case Act::Business: case Act::GetToKnow: case Act::Pressure: case Act::Recruit: case Act::Flirt: case Act::AskOut: case Act::GoOnDate: case Act::SpendNight:
 	case Act::TryForBaby: case Act::Propose: case Act::BreakUp: case Act::BuySome: case Act::BuyBulk: case Act::OfferGoods: case Act::Kidnap: case Act::WakeThem: case Act::AskGuard:
+	case Act::PickPocket: case Act::SellThings:
 		return ChoiceGroup::Person;
-	case Act::FamilyTime: case Act::SleepRough: case Act::DemandRansom: case Act::Release: return ChoiceGroup::Anytime;
+	case Act::FamilyTime: case Act::SleepRough: case Act::DemandRansom: case Act::Release:
+	case Act::UseThing: case Act::LetSkillDecide: case Act::StopGame: return ChoiceGroup::Anytime;
 	default: return ChoiceGroup::Place;
 	}
 }
@@ -118,7 +120,8 @@ bool IsCrime(Act What)
 	switch (What)
 	{
 	case Act::Pressure: case Act::BuySome: case Act::BuyBulk: case Act::OfferGoods: case Act::Kidnap: case Act::DemandRansom: case Act::AskGuard:
-	case Act::Burgle: case Act::RobHouse: case Act::TakeItem: return true;
+	case Act::Burgle: case Act::RobHouse: case Act::TakeItem:
+	case Act::StealStash: case Act::PickPocket: case Act::SellThings: case Act::ShutAlarm: return true;
 	default: return false;
 	}
 }
@@ -130,10 +133,18 @@ std::string Sim::PlaceName(PersonId PlayerId, const Nearby& Here) const
 	if (Human->Asleep > 0) { return "Asleep"; }
 	if (InCustody(PlayerId)) { return FindNpc(Human->Visitor) ? "Your cell door" : LockupOf(*Human) == Place::Prison ? "The prison" : "The county jail"; }
 	if (Human->Inside >= 0) { return "Inside the house"; }
-	if (Here.Court) { return "The courthouse"; }
-	if (Here.Spot >= 0 && Here.Spot < static_cast<int>(Spots().size())) { return Capital(Spots()[static_cast<size_t>(Here.Spot)].Name); }
-	if (Here.Work >= 0 && Here.Work < static_cast<int>(Workplaces().size())) { return Capital(Workplaces()[static_cast<size_t>(Here.Work)].Name); }
-	return Here.House >= 0 ? "Somebody's house" : std::string();
+	std::string Out;
+	if (Here.Court) { Out = "The courthouse"; }
+	else if (Here.Spot >= 0 && Here.Spot < static_cast<int>(Spots().size())) { Out = Capital(Spots()[static_cast<size_t>(Here.Spot)].Name); }
+	else if (Here.Work >= 0 && Here.Work < static_cast<int>(Workplaces().size())) { Out = Capital(Workplaces()[static_cast<size_t>(Here.Work)].Name); }
+	else if (Here.House >= 0) { Out = "Somebody's house"; }
+	if (Here.Stash >= 0 && Here.StashOf <= StashKind::Wallet && !IsSearched(Here.StashOf, Here.Stash))
+	{
+		static const char* const Names[] = {"a trash can", "a dumpster", "a mailbox", "a parked car", "a lost wallet"};
+		const std::string Name = Names[static_cast<int>(Here.StashOf)];
+		return Out.empty() ? Capital(Name) : Out + ", " + Name;
+	}
+	return Out;
 }
 
 PersonCard Sim::CardOf(PersonId PlayerId, PersonId NpcId) const
@@ -216,6 +227,7 @@ std::vector<JournalEntry> Sim::Journal(PersonId PlayerId) const
 	static const char* const Units[] = {" oz of weed", " g of cocaine", " pills"};
 	for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index) { if (Human->Goods[Index] > 0) { Pockets += (Pockets.empty() ? "" : ", ") + std::to_string(Human->Goods[Index]) + Units[Index]; } }
 	Note("On you", Pockets);
+	Note("In your bag", BagText(PlayerId));
 	return Out;
 }
 }
