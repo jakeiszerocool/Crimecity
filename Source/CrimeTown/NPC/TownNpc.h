@@ -1,7 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "AI/TownAiSubsystem.h"
-#include "Core/TownTypes.h"
+#include "Core/TownMind.h"
 #include "GameFramework/Character.h"
 #include "TownNpc.generated.h"
 
@@ -28,13 +28,17 @@ public:
 	bool CanSee(const AActor* Other) const;
 
 	// Host only
+	void BeginTalk(ATownPlayer* Speaker); // stands still, faces them and says something first
+	void EndTalk(const ATownPlayer* Speaker);
 	void HearFrom(ATownPlayer* Speaker, const FString& Line);
+	bool IsThinking() const { return bThinking; }
+	Town::Reaction ReactionTo(const ATownPlayer* Human) const;
+	const Town::TalkState& GetTalkState(int32 SpeakerId) { return Chats.FindOrAdd(SpeakerId).Mind; }
 	void TakeHit(ATownPlayer* Attacker);
 
 private:
 	void Say(const FString& Line);
 	void Act(float DeltaSeconds);
-	Town::Reaction ReactionTo(const ATownPlayer* Human) const;
 
 	UPROPERTY(Replicated) FString PersonName;
 	UPROPERTY(Replicated) FString LastLine;
@@ -46,7 +50,13 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Label;
 
-	TMap<int32, TArray<FTownChatLine>> Chats; // recent talk, per player
+	struct FTownChat
+	{
+		TArray<FTownChatLine> Lines; // the last few, for the AI
+		Town::TalkState Mind;        // where the conversation stands
+	};
+	TMap<int32, FTownChat> Chats;    // per player
+	TWeakObjectPtr<ATownPlayer> TalkingTo;
 	FVector HomeSpot = FVector::ZeroVector;
 	FVector WanderSpot = FVector::ZeroVector;
 	double NextWander = 0.0;

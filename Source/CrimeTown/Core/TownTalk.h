@@ -1,18 +1,11 @@
 // Turns an NPC's own knowledge into an AI prompt, and checks what the AI sends back.
 #pragma once
-#include "TownSim.h"
+#include "TownMind.h"
 
 namespace Town
 {
-// What the AI (or the offline fallback) decided the NPC does with one line of dialogue.
-struct TalkResult
-{
-	std::string Say;
-	std::string PlayerTone = "neutral"; // kind, neutral, insult, threat
-};
-
-std::string BuildNpcPrompt(const Sim& World, PersonId NpcId, PersonId SpeakerId);
-TalkResult FallbackTalk(const Sim& World, PersonId NpcId, PersonId SpeakerId, const std::string& PlayerLine);
+// What the online or local AI is told. Answer is what the NPC's own reasoning came up with, for the AI to put in its own words.
+std::string BuildNpcPrompt(const Sim& World, PersonId NpcId, PersonId SpeakerId, const TalkResult* Answer = nullptr);
 
 // Applies the player's tone to the town. Unknown tones are ignored, so the AI cannot invent effects.
 bool ApplyTone(Sim& World, PersonId NpcId, PersonId SpeakerId, const std::string& Tone, const std::vector<PersonId>& Witnesses);

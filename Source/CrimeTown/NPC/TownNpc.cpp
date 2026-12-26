@@ -14,6 +14,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/TownPlayer.h"
+#include "Player/TownTalkComponent.h"
 #include "UObject/ConstructorHelpers.h"
 #include "World/TownGameMode.h"
 #include "World/TownSubsystem.h"
@@ -134,6 +135,14 @@ void ATownNpc::Act(float DeltaSeconds)
 	const double Distance = ToPlayer.Size2D();
 	UCharacterMovementComponent* Legs = GetCharacterMovement();
 
+	// In a conversation: stay put and look at them, unless something worse is going on.
+	if (const ATownPlayer* Partner = TalkingTo.Get(); Partner && Mood != Town::Reaction::Arrest && Mood != Town::Reaction::Fight)
+	{
+		const FRotator Facing(0.0, (Partner->GetActorLocation() - GetActorLocation()).Rotation().Yaw, 0.0);
+		SetActorRotation(FMath::RInterpTo(GetActorRotation(), Facing, DeltaSeconds, 6.f));
+		return;
+	}
+
 	switch (Mood)
 	{
 	case Town::Reaction::Arrest:
@@ -176,6 +185,25 @@ void ATownNpc::Say(const FString& Line)
 	LineUntil = GetWorld()->GetTimeSeconds() + 5.0 + Line.Len() * 0.05;
 }
 
+void ATownNpc::BeginTalk(ATownPlayer* Speaker)
+{
+	if (bDown || !Speaker) { return; }
+	TalkingTo = Speaker;
+	FTownChat& Chat = Chats.FindOrAdd(Speaker->GetPersonId());
+	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	Say(ToUnreal(Town::OpenTalk(Sim, PersonId, Speaker->GetPersonId(), Chat.Mind)));
+	// The AI expects the player to go first.
+	Chat.Lines.Reset();
+	Chat.Lines.Add({true, TEXT("(walks up to you)")});
+	Chat.Lines.Add({false, LastLine});
+	Speaker->GetTalk()->HostAddLine(this, false, LastLine);
+}
+
+void ATownNpc::EndTalk(const ATownPlayer* Speaker)
+{
+	if (TalkingTo.Get() == Speaker) { TalkingTo.Reset(); }
+}
+
 void ATownNpc::HearFrom(ATownPlayer* Speaker, const FString& Line)
 {
 	if (bDown || bThinking || !Speaker) { return; }
@@ -183,18 +211,19 @@ void ATownNpc::HearFrom(ATownPlayer* Speaker, const FString& Line)
 	Sim.WakeUp(PersonId);
 	const std::string Clean = Town::TrimForPrompt(FromUnreal(Line));
 	const int32 SpeakerId = Speaker->GetPersonId();
-	const std::string Tip = Sim.AskAround(SpeakerId, PersonId, Clean); // decided by the game before the AI says a word
-
-	TArray<FTownChatLine>& Chat = Chats.FindOrAdd(SpeakerId);
-	Chat.Add({true, ToUnreal(Clean)});
-	while (Chat.Num() > 9) { Chat.RemoveAt(0, 2); } // drop whole exchanges, so it always starts with the player
+	FTownChat& Chat = Chats.FindOrAdd(SpeakerId);
+	Chat.Lines.Add({true, ToUnreal(Clean)});
+	while (Chat.Lines.Num() > 13) { Chat.Lines.RemoveAt(0, 2); } // drop whole exchanges, so it always starts with the player
 
 	bThinking = true;
+	Speaker->GetTalk()->HostAddLine(this, true, ToUnreal(Clean));
+	// The town works out the answer itself. An AI, if there is one, only puts it into better words.
+	const Town::TalkResult Answer = Town::HearLine(Sim, PersonId, SpeakerId, Chat.Mind, Clean);
 	Say(TEXT("..."));
-	const FString Prompt = ToUnreal(Town::BuildNpcPrompt(Sim, PersonId, SpeakerId));
+	const FString Prompt = ToUnreal(Town::BuildNpcPrompt(Sim, PersonId, SpeakerId, &Answer));
 	const TWeakObjectPtr<ATownNpc> Self(this);
 	const TWeakObjectPtr<ATownPlayer> Human(Speaker);
-	GetGameInstance()->GetSubsystem<UTownAiSubsystem>()->Ask(Prompt, Chat, [Self, Human, Clean, Tip, SpeakerId](const FTownAiReply& Reply)
+	GetGameInstance()->GetSubsystem<UTownAiSubsystem>()->Ask(Prompt, Chat.Lines, [Self, Human, Answer, SpeakerId](const FTownAiReply& Reply)
 	{
 		ATownNpc* Me = Self.Get();
 		if (!Me) { return; }
@@ -202,8 +231,7 @@ void ATownNpc::HearFrom(ATownPlayer* Speaker, const FString& Line)
 		if (Me->bDown) { return; }
 		Town::Sim& Brain = Me->GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 
-		Town::TalkResult Result = Town::FallbackTalk(Brain, Me->PersonId, SpeakerId, Clean);
-		if (!Tip.empty()) { Result.Say = Tip; }
+		Town::TalkResult Result = Answer;
 		if (Reply.bOk)
 		{
 			Result.Say = FromUnreal(Reply.Say);
@@ -216,9 +244,13 @@ void ATownNpc::HearFrom(ATownPlayer* Speaker, const FString& Line)
 		}
 		Town::ApplyTone(Brain, Me->PersonId, SpeakerId, Result.PlayerTone, Seen);
 		if (Result.PlayerTone == "kind" || Result.PlayerTone == "neutral") { Brain.HadTalk(SpeakerId, Me->PersonId); }
-		if (Human.IsValid()) { Human->RefreshFromTown(); }
 		Me->Say(ToUnreal(Result.Say));
-		Me->Chats.FindOrAdd(SpeakerId).Add({false, Me->LastLine});
+		Me->Chats.FindOrAdd(SpeakerId).Lines.Add({false, Me->LastLine});
+		if (Human.IsValid())
+		{
+			Human->GetTalk()->HostAddLine(Me, false, Me->LastLine);
+			Human->RefreshFromTown();
+		}
 	});
 }
 

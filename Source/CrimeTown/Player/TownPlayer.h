@@ -7,6 +7,7 @@
 class ATownLoot;
 class ATownNpc;
 class SWidget;
+class UTownTalkComponent;
 
 UCLASS()
 class ATownPlayer : public ACharacter
@@ -32,6 +33,7 @@ public:
 	const TArray<FString>& GetMenu() const { return MenuLabels; }
 	int32 GetMenuPage() const { return MenuPage; }
 	const FString& GetNotice() const { return Notice; }
+	UTownTalkComponent* GetTalk() const { return Conversation; } // the open conversation, if any
 	ATownNpc* FindNpc() const;
 	ATownLoot* FindLoot() const;
 
@@ -96,6 +98,7 @@ private:
 	bool bWantsRun = false;
 	float Breath = 6.f;      // seconds of sprinting left
 	double RunDistance = 0.0;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UTownTalkComponent> Conversation;
 	TSharedPtr<SWidget> ChatBox;
 	TWeakObjectPtr<ATownNpc> ChatWith;
 };

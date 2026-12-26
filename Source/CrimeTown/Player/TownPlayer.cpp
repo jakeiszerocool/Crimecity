@@ -16,6 +16,7 @@
 #include "InputCoreTypes.h"
 #include "NPC/TownNpc.h"
 #include "Net/UnrealNetwork.h"
+#include "Player/TownTalkComponent.h"
 #include "UI/STownChatBox.h"
 #include "UObject/ConstructorHelpers.h"
 #include "World/TownGameMode.h"
@@ -29,6 +30,7 @@ ATownPlayer::ATownPlayer()
 	bUseControllerRotationYaw = false;
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->MaxWalkSpeed = 480.f;
+	Conversation = CreateDefaultSubobject<UTownTalkComponent>(TEXT("Conversation"));
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Shape(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	UStaticMeshComponent* Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));

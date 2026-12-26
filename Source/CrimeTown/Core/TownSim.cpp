@@ -523,6 +523,11 @@ std::string Sim::Save() const
 			Out += "BOND\t" + Num(Tie.first) + "\t" + Num(B.Love) + "\t" + Num(B.Stage) + "\t" + Num(B.LastFlirt) + "\t" + Num(B.LastDate) + "\t" + Num(B.LastNight) + "\n";
 		}
 		for (const auto& Talk : P.LastTalks) { Out += "TALK\t" + Num(Talk.first) + "\t" + Num(Talk.second) + "\n"; }
+		for (const auto& Known : P.Met)
+		{
+			Out += "MET\t" + Num(Known.first) + "\t" + Num(Known.second.Talks) + "\t" + Num(Known.second.LastHour) + "\n";
+			for (const ToldFact& Fact : Known.second.Told) { Out += "TOLD\t" + Num(Known.first) + "\t" + Num(Fact.Hour) + "\t" + Clean(Fact.About) + "\t" + Clean(Fact.Text) + "\n"; }
+		}
 		for (const Expecting& E : P.Babies) { Out += "EXPECTING\t" + Num(E.With) + "\t" + Num(E.Due) + "\t" + Num(E.PlayerCarries ? 1 : 0) + "\n"; }
 		for (const Child& C : P.Children) { Out += "CHILD\t" + Clean(C.Name) + "\t" + Num(C.OtherParent) + "\t" + Num(C.Born) + "\t" + Num(C.Care) + "\n"; }
 	}
@@ -603,6 +608,17 @@ bool Sim::Load(const std::string& Text)
 			B.Love = Int(F[2]); B.Stage = Int(F[3]); B.LastFlirt = Int(F[4]); B.LastDate = Int(F[5]); B.LastNight = Int(F[6]);
 		}
 		else if (Kind == "TALK" && F.size() == 3 && !Fresh.Humans.empty()) { Fresh.Humans.back().LastTalks[Int(F[1])] = Int(F[2]); }
+		else if (Kind == "MET" && F.size() == 4 && !Fresh.Humans.empty())
+		{
+			Acquaintance& Known = Fresh.Humans.back().Met[Int(F[1])];
+			Known.Talks = Int(F[2]); Known.LastHour = Int(F[3]);
+		}
+		else if (Kind == "TOLD" && F.size() == 5 && !Fresh.Humans.empty())
+		{
+			ToldFact Fact;
+			Fact.Hour = Int(F[2]); Fact.About = F[3]; Fact.Text = F[4];
+			Fresh.Humans.back().Met[Int(F[1])].Told.push_back(Fact);
+		}
 		else if (Kind == "EXPECTING" && F.size() == 4 && !Fresh.Humans.empty())
 		{
 			Expecting E;

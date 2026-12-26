@@ -22,7 +22,7 @@ The code still uses the working title `CrimeTown` for its files and folders.
 - **The law:** charges, bail, plea offers, jury trials, jail, prison and supervision, modeled on Wisconsin ([how it works](docs/LAW.md))
 - News that spreads only when someone who knows it meets someone else
 - One store to rob, cops, arrests, and a way out that makes the loot yours
-- Typed conversations through an online AI, with pre-written lines when it's off
+- Conversations: type anything or pick a suggested line. People answer from what they saw, heard and feel, won't tell a stranger everything, and remember your name and what you told them. An AI can put it in better words, but none is needed
 - A simple rule-based game master: revenge, police crackdowns, job offers
 - A city modeled on Antigo, Wisconsin: two hand-built blocks of 5th Avenue, hand-built public buildings, and the rest of town from map data ([see it](Art/README.md)). People are still plain cylinders
 - **Houses you can go inside:** sneak in, force the door or get invited. People sleep, wake up, catch you and call the police, and you can only carry so much out
@@ -49,9 +49,13 @@ Not built yet: interiors for shops and public buildings, the home plot and sales
 
 Follow 5th Avenue east to the **US 45 - WAY OUT** sign to bank what you're carrying. To start the town over, delete `Saved/Town`. Towns saved by earlier versions can't be loaded; a copy is kept as `town.broken.txt`.
 
-## Turn on the AI
+## Conversations and the AI
 
-Without a key, NPCs use pre-written lines. To use the online AI, put your key in `Saved/AI/key.txt`, or in an environment variable called `CRIMETOWN_AI_KEY`. **Never commit a key.**
+People can hold a conversation without any AI: the game works out what you mean and what they know, and answers in simple sentences. An AI makes them sound more natural. There are two ways.
+
+**Free, on your own PC:** open [LM Studio](https://lmstudio.ai), load a model and turn its server on (Developer tab). The game finds it by itself, even while you're playing. It needs graphics memory next to Unreal, and models under about 7B often can't follow the reply format. Settings are `LocalUrl` and `LocalModel` in `Config/DefaultGame.ini`.
+
+**Online:** used first when there is a key. To use it, put your key in `Saved/AI/key.txt`, or in an environment variable called `CRIMETOWN_AI_KEY`. **Never commit a key.**
 
 - Spending stops at $5 a month by default. Put another number in `Saved/AI/monthly_cap.txt` to change it. The count is an estimate, so set a limit with your AI provider too.
 - What you type to NPCs is sent to the AI service.
@@ -64,6 +68,8 @@ cmake -S Tests -B Tests/build
 cmake --build Tests/build --config Release
 ctest --test-dir Tests/build -C Release --output-on-failure
 ```
+
+To try a conversation in the terminal, run `Tests/build/talk "Joy Okafor"` (on Windows, `Tests\build\Release\talk.exe`).
 
 ## Check the Unreal build online
 
