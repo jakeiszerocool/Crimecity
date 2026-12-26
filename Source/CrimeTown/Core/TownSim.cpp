@@ -527,7 +527,7 @@ bool Sim::Direct(WorldEvent& Out)
 		Out.Text = "Extra cops are on the streets.";
 		return true;
 	}
-	if (Heat == 0 && Clock - LastDirectedHour >= 24)
+	if (Heat == 0 && Clock - LastDirectedHour >= 72)
 	{
 		for (const Npc& Person : People)
 		{

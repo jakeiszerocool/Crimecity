@@ -515,6 +515,12 @@ std::string InterestText(const Npc& Person)
 
 std::string TradeText(const Npc& Person) { return Person.Trade < 0 ? std::string() : Raised(Trades()[static_cast<size_t>(Person.Trade)].Title); }
 
+float PaceOf(const Npc& Person)
+{
+	const float Pace = 1.03f + 0.0015f * static_cast<float>(Person.Looks.Muscle - 40) - 0.0025f * static_cast<float>(std::max(0, Person.Looks.Fat - 35)) - 0.009f * static_cast<float>(std::max(0, Person.Age - 58));
+	return std::min(1.12f, std::max(0.7f, Pace));
+}
+
 int InterestCalled(const char* Name)
 {
 	for (size_t Index = 0; Index < Interests().size(); ++Index) { if (std::string(Interests()[Index].Name) == Name) { return static_cast<int>(Index); } }

@@ -143,6 +143,7 @@ public:
 	std::string AskAround(PersonId PlayerId, PersonId NpcId, const std::string& Line); // what they let slip, or nothing
 	static HouseFacts LookUpHouse(int House);
 	std::vector<PersonId> MeetHousehold(int House); // the people who live there, made up the first time they matter
+	PersonId Arrive(Role Job);                       // somebody new, with nowhere to live yet
 	int FillStreets(const std::vector<int>& Near, int Most); // meets the next household on this list, nearest first. Never more than Most people in town. Returns how many are new
 	bool IsHome(PersonId NpcId) const;
 	bool IsSleeping(PersonId NpcId) const;

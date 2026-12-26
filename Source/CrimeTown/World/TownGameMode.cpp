@@ -1,4 +1,5 @@
 #include "World/TownGameMode.h"
+#include "Core/TownDice.h"
 #include "CrimeTown.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -33,12 +34,13 @@ void ATownGameMode::StartPlay()
 	World->SpawnActor<ATownLockup>();
 	Land = World->SpawnActor<ATownLand>();
 	Sites = World->SpawnActor<ATownLots>();
-	// The people from the houses around downtown are out and about from the start. Everyone else exists once somebody cares.
+	// The people from the houses around downtown are out and about from the start. Everyone else exists once a player comes close.
 	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 	for (const int32 House : ClosestHouses(FVector::ZeroVector, 14)) { Sim.MeetHousehold(House); }
 	SyncPeople();
 	Super::StartPlay();
 	SetClockSpeed();
+	GetWorldTimerManager().SetTimer(Spawner, this, &ATownGameMode::FillStreets, 3.f, true, 0.5f);
 	if (ATownGameState* State = GetGameState<ATownGameState>()) { State->TownHour = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Hour(); }
 }
 
@@ -128,8 +130,75 @@ void ATownGameMode::SetClockSpeed()
 	GetWorldTimerManager().SetTimer(Clock, this, &ATownGameMode::PassHour, Wanted, true);
 }
 
-FVector ATownGameMode::SpotFor(const Town::Npc& Person, int32 Number) const
+void ATownGameMode::FillStreets()
 {
+	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	TMap<int32, FVector> Seen;
+	bool bArrived = false; // a ride across town, or a fresh start: the street shouldn't fill up while you watch
+	for (TActorIterator<ATownPlayer> It(GetWorld()); It; ++It)
+	{
+		const Town::Player* Human = Sim.FindPlayer(It->GetPersonId());
+		if (!Human) { continue; }
+		const FVector* Before = Eyes.Find(Human->Id);
+		const bool bOutside = Human->Inside == -1 && !Sim.InCustody(Human->Id);
+		const FVector Now = bOutside ? It->GetActorLocation() : Before ? *Before : FVector::ZeroVector;
+		bArrived |= !Before || FVector::DistSquared2D(*Before, Now) > FMath::Square(8000.0);
+		Seen.Add(Human->Id, Now);
+	}
+	Eyes = MoveTemp(Seen);
+	TArray<TArray<int32>> Lists;
+	for (const TPair<int32, FVector>& Next : Eyes) { Lists.Add(ClosestHouses(Next.Value, HousesAround)); }
+	std::vector<int> Near; // everybody's closest house first, then everybody's second closest
+	for (int32 Index = 0; Index < HousesAround; ++Index) { for (const TArray<int32>& List : Lists) { if (List.IsValidIndex(Index)) { Near.push_back(List[Index]); } } }
+	// Nobody is forgotten while they stand in front of you, however far from home they are.
+	for (const TPair<int32, TObjectPtr<ATownNpc>>& Next : Bodies)
+	{
+		const Town::Npc* Person = Sim.FindNpc(Next.Key);
+		if (Person && Person->House >= 0 && IsValid(Next.Value) && IsNearPlayer(Next.Value->GetActorLocation(), 12000.0)) { Near.push_back(Person->House); }
+	}
+	for (int32 Doors = bArrived ? 24 : 3; Doors > 0 && Sim.FillStreets(Near, MostStrangers) > 0; --Doors) {}
+	SyncBodies();
+}
+
+bool ATownGameMode::IsNearPlayer(const FVector& Spot, double Reach) const
+{
+	if (Eyes.Num() == 0) { return FVector::DistSquared2D(Spot, PlayerSpawn().GetLocation()) < FMath::Square(Reach); }
+	for (const TPair<int32, FVector>& Next : Eyes) { if (FVector::DistSquared2D(Spot, Next.Value) < FMath::Square(Reach)) { return true; } }
+	return false;
+}
+
+bool ATownGameMode::IsDowntown(const Town::Npc& Person) const
+{
+	if (Person.House < 0 || Person.Where != Town::Place::City) { return false; }
+	const int32 Hour = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Hour();
+	return Town::Luck::Scramble(Person.Id, Hour / 3, 700u) % 100u < 40u && FrontOf(Person.House).Size2D() < 45000.0;
+}
+
+void ATownGameMode::SpawnPeople(int32 Count)
+{
+	const ATownPlayer* Human = nullptr;
+	for (TActorIterator<ATownPlayer> It(GetWorld()); It && !Human; ++It) { Human = *It; }
+	if (!Human) { return; }
+	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	const FRotator Facing(0.0, Human->GetActorRotation().Yaw, 0.0);
+	const int32 People = FMath::Clamp(Count, 1, 40);
+	for (int32 Index = 0; Index < People; ++Index)
+	{
+		const double Row = Index / 8, Column = Index % 8 - (FMath::Min(People, 8) - 1) / 2.0;
+		Placed.Add(Sim.Arrive(Town::Role::Civilian), Human->GetActorLocation() + Facing.RotateVector(FVector(450.0 + 160.0 * Row, 110.0 * Column, 10.0)));
+	}
+	SyncBodies();
+}
+
+FVector ATownGameMode::SpotFor(const Town::Npc& Person, int32 Number, bool bDowntown) const
+{
+	if (const FVector* Spot = Person.House < 0 && Person.Where == Town::Place::City ? Placed.Find(Person.Id) : nullptr) { return *Spot; }
+	if (bDowntown)
+	{
+		// Somewhere on the four blocks of 5th Avenue.
+		const uint32 Where = Town::Luck::Scramble(Person.Id, GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Hour() / 3, 701u);
+		return FVector(-9000.0 + static_cast<double>(Where % 18000u), Where / 18000u % 2u ? -1560.0 : 610.0, 110.0);
+	}
 	if (Person.Where == Town::Place::Jail || Person.Where == Town::Place::Prison)
 	{
 		return LockupSpot(Person.Where == Town::Place::Prison) + FVector(-500.0 + 250.0 * (Number % 5), -350.0 + 220.0 * (Number % 3), 0.0);
@@ -137,7 +206,7 @@ FVector ATownGameMode::SpotFor(const Town::Npc& Person, int32 Number) const
 	if (Person.Where == Town::Place::Motel) { return FVector(112100.0 - 700.0 + 280.0 * (Number % 6), -221400.0 - 3200.0, 110.0); }
 	if (Person.House >= 0) { return FrontOf(Person.House) + FVector(120.0 * (Number % 2), 0.0, 0.0); }
 	// The clerk stands behind the counter; everyone else is spread along both sidewalks.
-	return Person.Job == Town::Role::Clerk ? FVector(0.0, 1265.0, 105.0) : FVector(-1500.0 + 330.0 * Number, (Number % 2) ? -1560.0 : 610.0, 110.0);
+	return Person.Job == Town::Role::Clerk ? FVector(0.0, 1265.0, 105.0) : FVector(-1500.0 + 330.0 * (Number % 14), (Number % 2) ? -1560.0 : 610.0, 110.0);
 }
 
 void ATownGameMode::SyncInteriors()
@@ -222,7 +291,20 @@ void ATownGameMode::SyncPeople()
 	SyncInteriors();
 	if (Land) { Land->Sync(); }
 	if (Sites) { Sites->Sync(); }
+	SyncBodies();
+}
+
+void ATownGameMode::SyncBodies()
+{
 	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	// Strangers from the far side of town aren't kept in memory, and neither are their bodies.
+	for (auto It = Bodies.CreateIterator(); It; ++It)
+	{
+		if (Sim.FindNpc(It->Key)) { continue; }
+		if (IsValid(It->Value)) { It->Value->Destroy(); }
+		BodyPlaces.Remove(It->Key);
+		It.RemoveCurrent();
+	}
 	int32 Number = 0;
 	for (const Town::Npc& Person : Sim.Npcs())
 	{
@@ -243,21 +325,36 @@ void ATownGameMode::SyncPeople()
 		else if (Sim.IsHome(Person.Id)) { Room = Person.House; }
 		const bool bIndoors = Room != -1 && Interiors.Contains(Room);
 		const bool bSleeping = Sim.IsSleeping(Person.Id) && !Sim.IsOut(Person.Id); // knocked out people stay where they fell
-		const uint8 Wanted = static_cast<uint8>(bIndoors ? (bSleeping ? 101 : 100) : static_cast<int32>(Person.Where));
-		const bool bHere = bIndoors || (Person.HeldBy == Town::Nobody && Person.Where != Town::Place::Home && Person.Where != Town::Place::SalesCenter && !Sim.IsHome(Person.Id));
+		constexpr uint8 AtHome = 100, InBed = 101, Downtown = 102;
 		const uint8* PutIn = BodyPlaces.Find(Person.Id);
-		if (Body && (!bHere || !IsValid(*Body) || !PutIn || !(*PutIn == Wanted || (*PutIn == 101 && Wanted == 100))))
+		const bool bBody = Body && IsValid(*Body);
+		bool bDowntown = !bIndoors && IsDowntown(Person);
+		// Nobody vanishes from in front of you because it's time for an errand.
+		if (bBody && PutIn && (*PutIn == Downtown || *PutIn == static_cast<uint8>(Town::Place::City)) && Person.Where == Town::Place::City && IsNearPlayer((*Body)->GetActorLocation(), 8000.0)) { bDowntown = *PutIn == Downtown; }
+		const uint8 Wanted = bIndoors ? (bSleeping ? InBed : AtHome) : bDowntown ? Downtown : static_cast<uint8>(Person.Where);
+		const FTransform Spot(bIndoors ? ATownInterior::PersonSpot(Room, Number, bSleeping) : SpotFor(Person, Number, bDowntown));
+		const bool bOut = Person.HeldBy == Town::Nobody && Person.Where != Town::Place::Home && Person.Where != Town::Place::SalesCenter && Person.Where != Town::Place::Away && !Sim.IsHome(Person.Id);
+		// The people the town started with are always there. Everybody else needs a body only while somebody could see it.
+		const bool bNear = Person.House < 0 || IsNearPlayer(bBody ? (*Body)->GetActorLocation() : Spot.GetLocation(), bBody ? 26000.0 : 20000.0);
+		const bool bHere = bIndoors || (bOut && bNear);
+		// On their way in: they walk off first, if you're there to see it.
+		if (!bHere && bBody && bNear && Person.HeldBy == Town::Nobody && Person.House >= 0 && Sim.IsHome(Person.Id) && PutIn && *PutIn != AtHome && *PutIn != InBed && IsNearPlayer((*Body)->GetActorLocation(), 8000.0))
+		{
+			(*Body)->GoHome(FrontOf(Person.House));
+			if (!(*Body)->HasLeft()) { continue; }
+		}
+		if (Body && (!bHere || !bBody || !PutIn || !(*PutIn == Wanted || (*PutIn == InBed && Wanted == AtHome))))
 		{
 			if (IsValid(*Body)) { (*Body)->Destroy(); }
 			Bodies.Remove(Person.Id);
 			Body = nullptr;
 		}
+		if (Body) { (*Body)->Setup(Person); } // a new job or a new name shows
 		if (!bHere || Body) { continue; }
 
-		const FTransform Spot(bIndoors ? ATownInterior::PersonSpot(Room, Number, bSleeping) : SpotFor(Person, Number));
 		ATownNpc* Fresh = GetWorld()->SpawnActorDeferred<ATownNpc>(ATownNpc::StaticClass(), Spot, nullptr, nullptr,
 			ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn);
-		Fresh->Setup(Person.Id, ToUnreal(Person.Name), Person.Job);
+		Fresh->Setup(Person);
 		Fresh->FinishSpawning(Spot);
 		Bodies.Add(Person.Id, Fresh);
 		BodyPlaces.Add(Person.Id, Wanted);

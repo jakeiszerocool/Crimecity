@@ -2061,6 +2061,9 @@ int main()
 			Women += One.Woman; Tall += One.Looks.Height >= 185;
 			Looks.insert(LooksText(One)); Kinds.insert(std::to_string(One.Quirks[0]) + "," + std::to_string(One.Quirks[1]) + "," + std::to_string(One.Interests[0]) + "," + std::to_string(One.Interests[1]));
 		}
+		Npc Quick, Slow;
+		Quick.Age = 25; Quick.Looks.Muscle = 70; Quick.Looks.Fat = 15; Slow.Age = 80; Slow.Looks.Muscle = 20; Slow.Looks.Fat = 80;
+		CHECK(PaceOf(Quick) > 1.05f && PaceOf(Slow) < 0.8f && PaceOf(Npc()) > 0.98f && PaceOf(Npc()) < 1.08f);
 		CHECK(Women > 1300 && Women < 1700 && Tall > 50 && Tall < 900);
 		CHECK(Looks.size() > 1500 && Kinds.size() > 2900); // hardly ever the same person twice
 	}
@@ -2254,6 +2257,8 @@ int main()
 		for (int Hour = 0; Hour < 24 * 20; ++Hour) { World.AdvanceHour(); WorldEvent News; World.Direct(News); World.FillStreets(East, 60); }
 		CHECK(Loaded.Load(World.Save()) && Loaded.Save() == World.Save());
 		for (const Npc& Person : World.Npcs()) { CHECK(Person.Age >= 21); }
+		const PersonId Fresh = World.Arrive(Role::Civilian), Officer = World.Arrive(Role::Cop);
+		CHECK(World.FindNpc(Fresh)->House == -1 && World.FindNpc(Fresh)->Trade >= 0 && World.NameOf(Fresh) != World.NameOf(World.Arrive(Role::Civilian)) && World.FindNpc(Officer)->Job == Role::Cop);
 	}
 	{ // Saving and loading brings back the exact same town, and the same future.
 		Setup T;

@@ -265,6 +265,67 @@ void StartTownShots(ATownHud* Hud)
 			Steps.Add([Shoot, Place, Time](ATownHud&, ATownPlayer&) { Shoot(*FString::Printf(TEXT("%d_%s"), 30 + Place, Time.Key)); });
 		}
 	}
+	// Eight strangers in a row, then a street where people live.
+	Steps.Add([](ATownHud&, ATownPlayer& Me)
+	{
+		if (IConsoleVariable* Sky = IConsoleManager::Get().FindConsoleVariable(TEXT("town.Hour"))) { Sky->Set(13.f); }
+		const FRotator Facing(0.0, 180.0, 0.0);
+		Me.TeleportTo(FVector(9000.0, 0.0, 120.0), Facing, false, true);
+		if (Me.GetController()) { Me.GetController()->SetControlRotation(FRotator(-6.0, Facing.Yaw, 0.0)); }
+	});
+	Steps.Add([](ATownHud&, ATownPlayer& Me) { if (ATownGameMode* Mode = Me.GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SpawnPeople(8); } });
+	for (int32 Wait = 0; Wait < 2; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("47_strangers")); });
+	Steps.Add([](ATownHud&, ATownPlayer& Me)
+	{
+		const FRotator Facing(0.0, 90.0, 0.0);
+		Me.TeleportTo(FVector(-48000.0, -40000.0, 120.0), Facing, false, true);
+		if (Me.GetController()) { Me.GetController()->SetControlRotation(FRotator(-4.0, Facing.Yaw, 0.0)); }
+	});
+	for (int32 Wait = 0; Wait < 6; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); } // the spawner looks every three seconds
+	const auto Neighbors = [](const ATownPlayer& Me)
+	{
+		const Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+		TArray<ATownNpc*> Out;
+		for (TActorIterator<ATownNpc> It(Me.GetWorld()); It; ++It)
+		{
+			const Town::Npc* Person = Sim.FindNpc(It->GetPersonId());
+			if (Person && Person->House >= 0 && !It->IsDown() && !It->IsLying() && FVector::DistSquared2D(It->GetActorLocation(), Me.GetActorLocation()) < FMath::Square(20000.0)) { Out.Add(*It); }
+		}
+		Out.Sort([&Me](const ATownNpc& A, const ATownNpc& B) { return FVector::DistSquared2D(A.GetActorLocation(), Me.GetActorLocation()) < FVector::DistSquared2D(B.GetActorLocation(), Me.GetActorLocation()); });
+		return Out;
+	};
+	Steps.Add([Shoot, Check, Neighbors](ATownHud&, ATownPlayer& Me)
+	{
+		const Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+		const TArray<ATownNpc*> Out = Neighbors(Me);
+		UE_LOG(LogCrimeTown, Display, TEXT("Town shots: %d people in town, %d of them out near here at %d:00"), static_cast<int32>(Sim.Npcs().size()), Out.Num(), Sim.Hour() % 24);
+		for (int32 Index = 0; Index < FMath::Min(Out.Num(), 12); ++Index) { UE_LOG(LogCrimeTown, Display, TEXT("Town shots: %s, %s"), *Out[Index]->GetPersonName(), *ToUnreal(Town::LooksText(*Sim.FindNpc(Out[Index]->GetPersonId())))); }
+		Check(Out.Num() >= 3, TEXT("people out in front of their houses"));
+		Shoot(TEXT("48_neighbors"));
+	});
+	Steps.Add([Neighbors](ATownHud& Hud2, ATownPlayer& Me)
+	{
+		const TArray<ATownNpc*> Out = Neighbors(Me);
+		if (Out.Num() == 0) { return; }
+		// Somebody you have talked to a few times, so the card has more to say.
+		Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+		Sim.FindNpc(Out[0]->GetPersonId())->Opinions[Me.GetPersonId()].Trust = 34.f;
+		Me.TeleportTo(Out[0]->GetActorLocation() + FVector(0.0, -170.0, 0.0), FRotator(0.0, 90.0, 0.0), false, true);
+		if (Me.GetController()) { Me.GetController()->SetControlRotation(FRotator(-5.0, 90.0, 0.0)); }
+		Hud2.OpenPerson(Out[0]);
+	});
+	for (const TCHAR* Line : {TEXT("What do you do for a living?"), TEXT("What do you do for fun?"), TEXT("Do you need anything?")})
+	{
+		Steps.Add([Line](ATownHud&, ATownPlayer& Me) { Me.GetTalk()->SayLine(Line); });
+		Steps.Add([](ATownHud&, ATownPlayer&) {});
+	}
+	Steps.Add([Shoot, Check](ATownHud&, ATownPlayer& Me)
+	{
+		Check(!Me.GetOptions().Traits.IsEmpty(), TEXT("the traits of the person you're talking to"));
+		Shoot(TEXT("49_neighbor"));
+	});
+	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
 	// Inside a few shops, the jail and the prison.
 	struct FRoomView { const TCHAR* Name; FVector From; double Yaw; };
 	static const FRoomView Rooms[] = {{TEXT("40_diner"), FVector(6514.0, -1960.0, 120.0), -70.0}, {TEXT("41_bank"), FVector(3027.0, -1990.0, 120.0), -60.0}, {TEXT("42_jewelry"), FVector(-10301.0, 1040.0, 120.0), 90.0},

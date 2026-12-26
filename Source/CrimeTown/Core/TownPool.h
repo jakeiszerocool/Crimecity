@@ -99,4 +99,5 @@ int InterestCalled(const char* Name);           // its place in the list, or -1
 int MarkCalled(const char* Text);               // the same for something you'd know them by
 int TradeCalled(const char* Title);            // its place in the list, or -1
 bool IsAround(const Npc& Person);              // alive, and still living in town
+float PaceOf(const Npc& Person);               // how fast they get around, 1 for most people
 }

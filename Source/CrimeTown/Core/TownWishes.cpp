@@ -344,17 +344,22 @@ Npc Sim::RollNew(Mold From) const
 	return Out;
 }
 
+// Somebody new, with nowhere to live yet.
+PersonId Sim::Arrive(Role Job)
+{
+	Mold From;
+	From.Seed = Luck::Scramble(NextId, Clock, 640u);
+	From.Job = Job;
+	if (Job != Role::Civilian) { From.Oldest = 45; }
+	const PersonId Id = AddNpc(RollNew(From));
+	MakeWish(*FindNpc(Id), 0);
+	return Id;
+}
+
 void Sim::Newcomers()
 {
 	const auto Count = [&](Role Job, bool bAlive) { return std::count_if(People.begin(), People.end(), [&](const Npc& Person) { return Person.Job == Job && Person.Where != Place::Jail && Person.Where != Place::Prison && Person.Alive == bAlive; }); };
-	const auto Arrives = [&](Role Job)
-	{
-		Mold From;
-		From.Seed = Luck::Scramble(static_cast<int>(People.size()), Clock, 640u);
-		From.Job = Job;
-		From.Oldest = 45;
-		return NameOf(AddNpc(RollNew(From)));
-	};
+	const auto Arrives = [this](Role Job) { return NameOf(Arrive(Job)); };
 	const bool bToday = Luck::Scramble(Clock, 0, 641u) % 4u == 0;
 	std::string News;
 	if (bToday && Count(Role::Cop, false) > 0 && Count(Role::Cop, true) < 2) { News = Arrives(Role::Cop) + " is new on the police force."; }
