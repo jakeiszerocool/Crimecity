@@ -91,7 +91,8 @@ void StartTownShots(ATownHud* Hud)
 	{
 		Town::Hit Slip;
 		Slip.Kind = Town::HitKind::Cut;
-		Slip.Force = 60.f;
+		Slip.Where = Town::BodyPart::LeftArm; // a deep cut to the chest makes one in four people pass out, which ends the talk
+		Slip.Force = 45.f;
 		if (const ATownNpc* Them = Me.GetFocus()) { Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().Injure(Them->GetPersonId(), Slip); }
 		Me.RefreshFromTown();
 		Pick(Town::Act::HelpHurt, 0);
