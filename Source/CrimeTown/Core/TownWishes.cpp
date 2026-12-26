@@ -425,10 +425,10 @@ std::set<PersonId> Sim::Remembered() const
 	{
 		const bool bFeels = std::any_of(Person.Opinions.begin(), Person.Opinions.end(), [&](const std::pair<const PersonId, Opinion>& View) { return FindPlayer(View.first) && (std::fabs(View.second.Trust) >= 5.f || View.second.Fear >= 5.f); });
 		const bool bSaw = std::any_of(Person.Memories.begin(), Person.Memories.end(), [](const Memory& Known) { return Known.How != Source::Heard; });
-		if (bFeels || bSaw || Person.House < 0 || Person.Job != Role::Civilian || !Person.Alive || Person.GoalDone || Person.Sells >= 0 || Person.OwesTo != Nobody || Person.HeldBy != Nobody || Person.CrewOf != Nobody || Person.Reporting != 0
+		if (bFeels || bSaw || Person.House < 0 || Person.Job != Role::Civilian || !Person.Alive || Person.OwesTo != Nobody || Person.HeldBy != Nobody || Person.CrewOf != Nobody || Person.Reporting != 0
 			|| IsHurt(Person.Flesh) || Burgled.count(Person.House) || std::any_of(Humans.begin(), Humans.end(), [&](const Player& Human) { return Human.Inside == Person.House; })) { Out.insert(Person.Id); }
 	}
-	for (const Npc& Person : People) { if (Out.count(Person.Id)) { for (const auto& Tie : Person.Ties) { Friends.push_back(Tie.first); } } }
+	for (const Npc& Person : People) { if (Out.count(Person.Id)) { for (const auto& Tie : Person.Ties) { Friends.push_back(Tie.first); } Friends.insert(Friends.end(), Person.Tips.begin(), Person.Tips.end()); } }
 	Out.insert(Friends.begin(), Friends.end());
 	return Out;
 }

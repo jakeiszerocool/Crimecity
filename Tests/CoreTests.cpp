@@ -1908,6 +1908,9 @@ int main()
 					if (Officer.Job == Role::Cop && !World.InCustody(Me) && World.ReactTo(Officer.Id, Me) == Reaction::Arrest && !Next(30)) { World.Arrest(Me); break; }
 				}
 				World.LearnPerk(Me, static_cast<Perk>(Next(static_cast<unsigned>(Perk::Count))));
+				std::vector<int> Street; // a slow walk across town, with strangers coming and going
+				for (int Door = 0; Door < 20; ++Door) { Street.push_back(World.Hour() / 100 * 7 + Door); }
+				if (Seed <= 3) { World.FillStreets(Street, 40); }
 				World.AdvanceHour();
 				WorldEvent Event;
 				World.Direct(Event);
@@ -2257,6 +2260,19 @@ int main()
 		for (int Hour = 0; Hour < 24 * 20; ++Hour) { World.AdvanceHour(); WorldEvent News; World.Direct(News); World.FillStreets(East, 60); }
 		CHECK(Loaded.Load(World.Save()) && Loaded.Save() == World.Save());
 		for (const Npc& Person : World.Npcs()) { CHECK(Person.Age >= 21); }
+		size_t Biggest = 0; // three months of walking from one end of town to the other, talking to nobody
+		for (int Hour = 0; Hour < 24 * 90; ++Hour)
+		{
+			std::vector<int> Street;
+			for (int Door = 0; Door < 20; ++Door) { Street.push_back(3000 + Hour / 12 * 7 + Door); }
+			for (int Door = 0; Door < 4; ++Door) { World.FillStreets(Street, 60); }
+			World.AdvanceHour();
+			WorldEvent News;
+			World.Direct(News);
+			Biggest = std::max(Biggest, World.Npcs().size());
+		}
+		CHECK(Biggest < 140);
+		std::printf("three months of strangers: never more than %d people in memory\n", static_cast<int>(Biggest));
 		const PersonId Fresh = World.Arrive(Role::Civilian), Officer = World.Arrive(Role::Cop);
 		CHECK(World.FindNpc(Fresh)->House == -1 && World.FindNpc(Fresh)->Trade >= 0 && World.NameOf(Fresh) != World.NameOf(World.Arrive(Role::Civilian)) && World.FindNpc(Officer)->Job == Role::Cop);
 	}
