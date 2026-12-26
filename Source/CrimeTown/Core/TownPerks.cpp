@@ -107,9 +107,10 @@ ChoiceGroup GroupOf(Act What)
 	case Act::ChooseBody: case Act::AddPoint: case Act::StartOver: case Act::FinishSetup: return ChoiceGroup::Setup;
 	case Act::Business: case Act::GetToKnow: case Act::Pressure: case Act::Recruit: case Act::Flirt: case Act::AskOut: case Act::GoOnDate: case Act::SpendNight:
 	case Act::TryForBaby: case Act::Propose: case Act::BreakUp: case Act::BuySome: case Act::BuyBulk: case Act::OfferGoods: case Act::Kidnap: case Act::WakeThem: case Act::AskGuard:
-	case Act::PickPocket: case Act::SellThings: case Act::DemandMoney: case Act::CollectMoney: case Act::FollowTarget: case Act::StrikeTarget:
+	case Act::PickPocket: case Act::SellThings: case Act::DemandMoney: case Act::CollectMoney: case Act::FollowTarget: case Act::StrikeTarget: case Act::HelpHurt:
 		return ChoiceGroup::Person;
 	case Act::DropWant: return ChoiceGroup::Wants;
+	case Act::Bandage: case Act::CleanWound: case Act::StitchWound: case Act::TakeOutBullet: case Act::SplintBone: case Act::TakePills: return ChoiceGroup::Body;
 	case Act::FamilyTime: case Act::SleepRough: case Act::DemandRansom: case Act::Release:
 	case Act::Ride: case Act::UseThing: case Act::LetSkillDecide: case Act::StopGame: return ChoiceGroup::Anytime;
 	default: return ChoiceGroup::Place;
@@ -164,8 +165,11 @@ PersonCard Sim::CardOf(PersonId PlayerId, PersonId NpcId) const
 	Out.Name = Person->Name;
 	Out.About = Roles[static_cast<int>(Person->Job)];
 	if (Person->HeldBy == PlayerId) { Out.About += ", held by you"; }
+	else if (IsOut(NpcId)) { Out.About += ", out cold"; }
 	else if (IsSleeping(NpcId)) { Out.About += ", asleep"; }
 	else if (Person->CrewOf == PlayerId) { Out.About += ", works for you"; }
+	if (Person->Alive && BleedingOf(Person->Flesh) > 0) { Out.About += ", bleeding"; }
+	else if (Person->Alive && HealthOf(NpcId) <= 60) { Out.About += ", badly hurt"; }
 	if (Human->Rackets.count(NpcId)) { Out.About += ", pays you"; }
 	if (ContractOn(PlayerId, NpcId)) { Out.About += ", somebody wants them dead"; }
 	if (Human->Leads.count(NpcId) && Person->Sells >= 0) { Out.About += std::string(", sells ") + ToText(static_cast<Drug>(Person->Sells)); }
@@ -259,6 +263,11 @@ std::vector<JournalEntry> Sim::Journal(PersonId PlayerId) const
 	}
 	for (const Child& Kid : Human->Children) { Join(Family, "Child: " + Kid.Name + ", age " + std::to_string((Clock - Kid.Born) / HoursPerChildYear) + (Kid.Care < 40 ? " (needs you)" : "")); }
 	Note("Family", Family);
+
+	std::string Hurt;
+	for (const InjuryCard& Next : InjuriesOf(PlayerId)) { if (!Next.Text.empty()) { Join(Hurt, Next.Name + ": " + Next.Text); } }
+	if (Human->HospitalBill > 0) { Join(Hurt, "You owe the hospital " + Dollar(Human->HospitalBill) + ", $20 a day"); }
+	Note("Injuries", Hurt);
 
 	std::string Crew, Held, Known, Pockets, Dues;
 	for (const auto& Next : Human->Rackets) { Join(Dues, NameOf(Next.first) + ": " + Dollar(Next.second.Dues) + (Clock >= Next.second.Next ? ", due now" : " in " + std::to_string(Next.second.Next - Clock) + " hours")); }

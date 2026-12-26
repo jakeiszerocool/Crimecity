@@ -139,10 +139,13 @@ void Sim::BeginGame(Player& Who, Task What, const Nearby& Here, int Subject, int
 	case Task::Exercise: Fresh.Skill = Level(Skill::Endurance) + Trait(Base::Strength); break;
 	case Task::WireRoom: case Task::FixPipes: case Task::HangCabinets: case Task::LayFloor: case Task::PaintWalls: case Task::DigFooting: case Task::PourSlab: case Task::RaiseFrame: case Task::ShingleRoof:
 		Fresh.Skill = Level(Skill::Work) + (HasDegree(Who, Course::BuildingTrades) ? 4 : 0); break;
+	case Task::StitchUp: case Task::SetBone: case Task::DigOut: case Task::FirstAid: Fresh.Skill = MedicSkill(Who); break;
 	default: Fresh.Skill = Level(Skill::Work); break;
 	}
 	// It's hard to keep your hands steady when you're sick or overwhelmed.
-	Fresh.Skill = std::max(0, Fresh.Skill - std::max(0, FeelingStage(Who.Stress) - 1) - (Clock < Who.SickUntil ? 1 : 0));
+	// Pain, a broken hand and a knock on the head don't help either.
+	const int Hurts = PainOf(Who.Flesh, Clock) / 25 + static_cast<int>(5.f * (1.f - Handiness(Who.Flesh))) + static_cast<int>(6.f * (1.f - Clearness(Who.Flesh)));
+	Fresh.Skill = std::max(0, Fresh.Skill - std::max(0, FeelingStage(Who.Stress) - 1) - (Clock < Who.SickUntil ? 1 : 0) - Hurts);
 	if (Facts.Kind == GameKind::Floor)
 	{
 		Fresh.At = MopWide * (MopTall / 2);
@@ -214,6 +217,7 @@ std::string Sim::EndGame(Player& Who, const Nearby& Here, bool bWon, float Quali
 	const bool bSamePlace = Done.House == Here.House && Done.Stash == Here.Stash && Done.Item == Here.Item && (!bPerson || Done.Who == Here.Who);
 	const Npc* Mark = bPerson ? FindNpc(Here.Who) : nullptr;
 	if (IsCrimeTask(Done.What) && (!bSamePlace || (bPerson && (!Mark || !Mark->Alive)))) { Who.Game.Won = false; return "You lost your chance."; }
+	const auto Hurting = [&](std::string Text) { Text += Mishap(Who, Done.What, Quality); PickUp(Who); return Text; }; // sloppy work can hurt you
 	switch (Done.What)
 	{
 	case Task::PickLock: return Done.Stash >= 0 ? OpenStash(Who, Here, bWon) : bWon ? BreakIn(Who, Here, false) : JamDoor(Who, Here);
@@ -230,17 +234,19 @@ std::string Sim::EndGame(Player& Who, const Nearby& Here, bool bWon, float Quali
 	case Task::FollowThem: return Followed(Who, Here, bWon);
 	case Task::Strike: return Struck(Who, Here, bWon);
 	case Task::BagUp: return Bagged(Who, Done.Subject, Quality);
-	case Task::Cook: Cooked(Who, Quality); return Quality >= 0.75f ? "That smells good, and it tastes better." : Quality >= 0.4f ? "Edible. You've had worse." : "Half of it is black and the other half is raw. You eat it anyway.";
-	case Task::Exercise: Trained(Who, Quality); return Quality >= 0.75f ? "Your arms shake, in a good way." : "You call it early.";
+	case Task::StitchUp: case Task::SetBone: case Task::DigOut: return Treated(Who, Done.What, Done.Subject, Quality);
+	case Task::FirstAid: return FirstAided(Who, Done.Who, Quality);
+	case Task::Cook: Cooked(Who, Quality); return Hurting(Quality >= 0.75f ? "That smells good, and it tastes better." : Quality >= 0.4f ? "Edible. You've had worse." : "Half of it is black and the other half is raw. You eat it anyway.");
+	case Task::Exercise: Trained(Who, Quality); return Hurting(Quality >= 0.75f ? "Your arms shake, in a good way." : "You call it early.");
 	case Task::FixJunk: return FixedJunk(Who, Quality);
 	case Task::Lesson: return Taught(Who, Quality);
 	case Task::Exam: return Graded(Who, Quality);
 	default: break;
 	}
 	// The same task can be paid work, your own farm, your own house or a tree in the woods. Subject says which.
-	if (Done.Subject >= FarmSubject && Done.Subject < FarmSubject + 100) { return FarmWorked(Who, Done.Subject - FarmSubject, Quality); }
-	if (Done.Subject >= HouseSubject) { return Repaired(Who, Done.House, Done.Subject - HouseSubject, Quality); }
-	if (Done.Subject == TreeSubject) { return Felled(Who, Here, Done.Tree, Quality); }
-	return Worked(Who, Quality);
+	if (Done.Subject >= FarmSubject && Done.Subject < FarmSubject + 100) { return Hurting(FarmWorked(Who, Done.Subject - FarmSubject, Quality)); }
+	if (Done.Subject >= HouseSubject) { return Hurting(Repaired(Who, Done.House, Done.Subject - HouseSubject, Quality)); }
+	if (Done.Subject == TreeSubject) { return Hurting(Felled(Who, Here, Done.Tree, Quality)); }
+	return Hurting(Worked(Who, Quality));
 }
 }

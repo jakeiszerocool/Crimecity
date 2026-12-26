@@ -20,7 +20,7 @@ const MomentFacts& FactsOfMoment(int What)
 		{"A full week of work", 8, 24}, {"A great date", 12, 24}, {"Turned down", -5, 8}, {"The breakup", -20, 96}, {"Newly married", 25, 120}, {"A new baby", 25, 120}, {"Grief", -25, 168},
 		{"A place of your own", 15, 96}, {"Lost your home", -18, 72}, {"The power is off", -10, 24}, {"Your home was broken into", -14, 48}, {"Feeling sick", -10, 24}, {"Clean and fresh", 4, 10}, {"Worked out", 5, 12}, {"Had some fun", 7, 12},
 		{"Got what you wanted", 7, 16}, {"A dream come true", 25, 120}, {"Faced a fear", 10, 48}, {"Bad news", -8, 24}, {"Passed the exam", 12, 48}, {"Failed the exam", -10, 48}, {"Closed a sale", 10, 36}, {"Found a bargain", 4, 12},
-		{"Brought in the harvest", 12, 48}, {"Lost some of the herd", -12, 72}, {"A close call", -6, 24}};
+		{"Brought in the harvest", 12, 48}, {"Lost some of the herd", -12, 72}, {"A close call", -6, 24}, {"On the mend", 10, 48}, {"Helped somebody who was hurt", 9, 24}};
 	static_assert(sizeof(List) / sizeof(List[0]) == static_cast<size_t>(Moment::Count), "one row for every moment");
 	return List[What];
 }
@@ -121,6 +121,7 @@ std::vector<MoodPart> Sim::MoodParts(PersonId PlayerId) const
 	if (bAllWell) { Part("Looked after", 5); }
 	for (const auto& Felt : Who->Moments) { if (Felt.second > Clock) { Part(FactsOfMoment(Felt.first).Text, FactsOfMoment(Felt.first).Change); } }
 	if (Clock < Who->SickUntil) { Part("Sick", -10); }
+	if (const int Ache = PainOf(Who->Flesh, Clock) / 4) { Part(Ache >= 15 ? "In agony" : "In pain", -Ache); }
 	if (Who->Lives == static_cast<int>(Home::Street)) { Part("No place to live", -12); }
 	else if (const int Cozy = (ComfortOf(PlayerId) - 20) / 8) { Part(Cozy > 0 ? "A comfortable home" : "An uncomfortable home", Cozy); }
 	std::stable_sort(Out.begin(), Out.end(), [](const MoodPart& A, const MoodPart& B) { return std::abs(A.Change) > std::abs(B.Change); });
@@ -320,7 +321,7 @@ void Sim::UpdateMood(Player& Who)
 	const int Feels = (bOut ? Outside : bUnheated ? Outside + 15 : 68) + (Who.Coat && bAwake ? 25 : 0);
 	if (Feels < 45) { Who.Cold = Percent(Who.Cold + 2 + (45 - Feels) / 5); }
 	else { Who.Cold = Percent(Who.Cold - 25); }
-	if (Who.Cold >= 100) { Who.Harm += 6; Tell(Who.Id, "You're freezing. Get inside."); }
+	if (Who.Cold >= 100) { Tell(Who.Id, "You're freezing. Get inside."); }
 
 	// Sickness
 	const float Risk = (Who.Cold >= 85 ? 0.06f : 0.f) + (Who.Grime >= 85 ? 0.01f : 0.f) + (Who.Hunger >= 85 ? 0.01f : 0.f) + (Who.Tired >= 85 ? 0.01f : 0.f);

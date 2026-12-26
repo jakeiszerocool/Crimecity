@@ -16,9 +16,7 @@ constexpr int GroceryCost = 24;
 constexpr int GroceryMeals = 6;
 constexpr int BillGrace = 72;    // to pay the bills
 constexpr int LockerRoom = 60;
-constexpr int DoctorCost = 75;
 constexpr float LongWalk = 40000.f; // from downtown. Nobody drives you two blocks
-constexpr int HospitalWork = 3;   // index into Workplaces()
 constexpr int PoliceWork = 6;
 constexpr int StoreWork = 0;
 constexpr int PlantWork = 4;
@@ -39,11 +37,14 @@ struct WareFacts { const char* Name; int Cost; const char* Thing; const char* Us
 const WareFacts& FactsOf(Ware What)
 {
 	static const WareFacts List[] = {{"Buy groceries for 6 meals", GroceryCost, nullptr, nullptr}, {"Buy 20 small bags", 6, nullptr, nullptr}, {"Buy a winter coat", 120, nullptr, "Buy a used winter coat"}, {"Buy good clothes", 90, nullptr, "Buy some decent used clothes"},
-		{"Buy an axe", 38, "an axe", "Buy a used axe"}, {"Buy a chainsaw", 240, "a chainsaw", nullptr}, {"Buy a shovel", 26, "a shovel", "Buy a used shovel"}, {"Buy a sapling to plant", 4, "a sapling", nullptr}, {"Get a haircut", 18, nullptr, nullptr}};
+		{"Buy an axe", 38, "an axe", "Buy a used axe"}, {"Buy a chainsaw", 240, "a chainsaw", nullptr}, {"Buy a shovel", 26, "a shovel", "Buy a used shovel"}, {"Buy a sapling to plant", 4, "a sapling", nullptr}, {"Get a haircut", 18, nullptr, nullptr},
+		{"Buy 5 bandages", 6, "a bandage", nullptr}, {"Buy a bottle of disinfectant", 5, "a bottle of disinfectant", nullptr}, {"Buy a suture kit", 18, "a suture kit", nullptr}, {"Buy a splint", 14, "a splint", nullptr}, {"Buy 6 painkillers", 8, "a painkiller", nullptr}};
 	static_assert(sizeof(List) / sizeof(List[0]) == static_cast<size_t>(Ware::Count), "one row for every ware");
 	return List[static_cast<int>(What)];
 }
 constexpr int UsedPercent = 40; // of the new price, at the thrift store
+constexpr int MostMedicine = 10;
+bool IsMedicine(Ware What) { return What >= Ware::Bandages && What <= Ware::Painkillers; }
 }
 
 const std::vector<Spot>& Spots()
@@ -122,15 +123,6 @@ bool Sim::IsAsleep(PersonId PlayerId) const
 	return Human && Human->Asleep > 0;
 }
 
-int Sim::TakeHarm(PersonId PlayerId)
-{
-	Player* Human = FindPlayer(PlayerId);
-	if (!Human) { return 0; }
-	const int Amount = Human->Harm;
-	Human->Harm = 0;
-	return Amount;
-}
-
 int Sim::Thrift(const Player& Who, int Cost) const { return Has(Who.Id, Perk::Thrifty) ? Cost * 4 / 5 : Cost; }
 
 void Sim::Tire(Player& Who, int Tired, int Grime)
@@ -144,15 +136,17 @@ void Sim::Tire(Player& Who, int Tired, int Grime)
 
 void Sim::ShopChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const
 {
-	if (Here.Work == HospitalWork && Who.Inside == -1 && Clock < Who.SickUntil) { Put(Out, Act::SeeDoctor, "See a doctor (" + Bill(PriceAt(HospitalWork, DoctorCost)) + ")"); }
-	if (Here.Spot < 0 || Here.Spot >= static_cast<int>(Spots().size()) || Who.Inside != -1) { return; }
-	const Spot& Around = Spots()[static_cast<size_t>(Here.Spot)];
+	if (Who.Inside != -1) { return; }
 	const auto Sell = [&](Ware What, int Percent)
 	{
 		const WareFacts& Facts = FactsOf(What);
-		if (Facts.Thing && What != Ware::Sapling && Who.Bag.count(ThingCalled(Facts.Thing))) { return; } // one is enough
+		const auto Held = Facts.Thing ? Who.Bag.find(ThingCalled(Facts.Thing)) : Who.Bag.end();
+		if (What != Ware::Sapling && Held != Who.Bag.end() && Held->second.Count >= (IsMedicine(What) ? MostMedicine : 1)) { return; } // that's enough
 		Put(Out, Act::Buy, std::string(Percent < 100 ? Facts.Used : Facts.Name) + " (" + Bill(Thrift(Who, (What == Ware::Groceries ? PriceAt(StoreWork, Facts.Cost) : Facts.Cost) * Percent / 100)) + ")", static_cast<int>(What));
 	};
+	if (Here.Work == HospitalWork) { for (Ware Next : {Ware::Bandages, Ware::Disinfectant, Ware::SutureKit, Ware::Splint, Ware::Painkillers}) { Sell(Next, 100); } } // the pharmacy window
+	if (Here.Spot < 0 || Here.Spot >= static_cast<int>(Spots().size())) { return; }
+	const Spot& Around = Spots()[static_cast<size_t>(Here.Spot)];
 	switch (Around.What)
 	{
 	case Spot::Kind::Food:
@@ -161,6 +155,7 @@ void Sim::ShopChoices(const Player& Who, const Nearby& Here, std::vector<Choice>
 		{
 			if (Who.Lives != static_cast<int>(Home::Street)) { Sell(Ware::Groceries, 100); }
 			Sell(Ware::SmallBags, 100);
+			if (Here.Work != HospitalWork) { for (Ware Next : {Ware::Bandages, Ware::Disinfectant, Ware::Painkillers}) { Sell(Next, 100); } }
 		}
 		break;
 	case Spot::Kind::Furniture:
@@ -181,7 +176,7 @@ void Sim::ShopChoices(const Player& Who, const Nearby& Here, std::vector<Choice>
 		if (Who.Coat < 1) { Sell(Ware::WinterCoat, 100); }
 		if (Who.Outfit < 2) { Sell(Ware::GoodClothes, 100); }
 		break;
-	case Spot::Kind::Tools: Sell(Ware::Axe, 100); Sell(Ware::Chainsaw, 100); Sell(Ware::Shovel, 100); Sell(Ware::Sapling, 100); break;
+	case Spot::Kind::Tools: Sell(Ware::Axe, 100); Sell(Ware::Chainsaw, 100); Sell(Ware::Shovel, 100); Sell(Ware::Sapling, 100); if (Here.Work != HospitalWork) { Sell(Ware::SutureKit, 100); Sell(Ware::Splint, 100); } break; // farmers sew up their own cows
 	case Spot::Kind::Barber: Sell(Ware::Haircut, 100); break;
 	case Spot::Kind::Bank:
 		if (Who.Carried > 0) { Put(Out, Act::Deposit, "Put your " + Bill(Who.Carried) + " in the bank"); }
@@ -270,7 +265,6 @@ void Sim::NeedChoices(const Player& Who, const Nearby& Here, std::vector<Choice>
 
 std::string Sim::BuyWare(Player& Who, const Nearby& Here, int Number)
 {
-	const Spot& Shop = Spots()[static_cast<size_t>(Here.Spot)];
 	if (Number >= FirstFixture)
 	{
 		const FixtureFacts& Facts = Fixtures()[static_cast<size_t>(Number - FirstFixture)];
@@ -281,7 +275,7 @@ std::string Sim::BuyWare(Player& Who, const Nearby& Here, int Number)
 	}
 	const Ware What = static_cast<Ware>(Number);
 	const WareFacts& Facts = FactsOf(What);
-	const bool bUsed = Shop.What == Spot::Kind::Thrift;
+	const bool bUsed = Here.Spot >= 0 && Spots()[static_cast<size_t>(Here.Spot)].What == Spot::Kind::Thrift; // the hospital sells things too, and isn't a shop
 	const int Cost = Thrift(Who, (What == Ware::Groceries ? PriceAt(StoreWork, Facts.Cost) : Facts.Cost) * (bUsed ? UsedPercent : 100) / 100);
 	const int Most = Owns(Who, Fixture::Freezer) ? 24 : 12;
 	if (What == Ware::Groceries && Who.Groceries >= Most) { return "There's no room left in the fridge."; }
@@ -295,6 +289,8 @@ std::string Sim::BuyWare(Player& Who, const Nearby& Here, int Number)
 	case Ware::WinterCoat: Who.Coat = 1; return "Warm, and it nearly fits. Winter is less of a problem now.";
 	case Ware::GoodClothes: Who.Outfit = bUsed ? 1 : 2; return "You look like somebody with plans.";
 	case Ware::Haircut: Who.Grime = Level100(Who.Grime - 20); Felt(Who, Moment::Fresh); Did(Who, WantKind::Wash); return "A little off the sides, and all the news in town.";
+	case Ware::Bandages: for (int Count = 0; Count < 5; ++Count) { PutInBag(Who, ThingCalled(Facts.Thing), 0); } return "Five clean bandages, in case.";
+	case Ware::Painkillers: for (int Count = 0; Count < 6; ++Count) { PutInBag(Who, ThingCalled(Facts.Thing), 0); } return "One takes the edge off for eight hours. It doesn't fix anything.";
 	default: PutInBag(Who, ThingCalled(Facts.Thing), 0); return std::string("You have ") + Facts.Thing + ".";
 	}
 }
@@ -464,10 +460,6 @@ std::string Sim::DoNeed(Player& Who, const Nearby& Here, Act What, int Extra)
 		const int Amount = Extract(Who.Id);
 		return Bill(Amount) + " in the bank. Nobody can take that off you.";
 	}
-	case Act::SeeDoctor:
-		if (!Pay(Who, PriceAt(HospitalWork, DoctorCost))) { return "You can't afford it, and they ask about insurance twice."; }
-		Who.SickUntil = Clock;
-		return "Ten minutes and one shot. You'll be fine by tonight.";
 	case Act::Buy: return BuyWare(Who, Here, Extra);
 	case Act::Ride:
 		if (WantedLevel(Who.Id) > 0) { return "Nobody wants you in their car while the police are looking for you."; }
@@ -513,7 +505,7 @@ void Sim::UpdateNeeds(Player& Who)
 	if (InCustody(Who.Id)) { Who.Hunger = std::min(Who.Hunger, 30); Who.Tired = std::min(Who.Tired, 30); Who.Asleep = 0; }
 	else if (Who.Asleep > 0)
 	{
-		const bool bHome = Who.Inside != -1 && Who.Inside == HomeNumber(Who.Id), bRough = !bHome;
+		const bool bHome = Who.Inside != -1 && Who.Inside == HomeNumber(Who.Id), bWard = Clock <= Who.InHospital, bRough = !bHome && !bWard;
 		Who.Tired = Level100(Who.Tired - (bRough ? 8 : Owns(Who, Fixture::GoodBed) ? 17 : 13));
 		Who.Hunger = Level100(Who.Hunger + 2);
 		if (bRough && Who.Carried > 0 && Roll() < 0.08f)
@@ -526,9 +518,9 @@ void Sim::UpdateNeeds(Player& Who)
 		if (--Who.Asleep == 0)
 		{
 			Tell(Who.Id, "You wake up.");
-			Felt(Who, bRough ? Moment::SleptBadly : Moment::SleptWell);
+			Felt(Who, bRough || PainOf(Who.Flesh, Clock) >= 40 ? Moment::SleptBadly : Moment::SleptWell);
 			Did(Who, WantKind::Rest);
-			if (!bRough) { Did(Who, WantKind::SleepHome); }
+			if (bHome) { Did(Who, WantKind::SleepHome); }
 		}
 	}
 	else
@@ -540,7 +532,7 @@ void Sim::UpdateNeeds(Player& Who)
 		if (Before < 70 && Who.Hunger >= 70) { Tell(Who.Id, "You're hungry. Find something to eat."); }
 		if (Awake < 70 && Who.Tired >= 70) { Tell(Who.Id, "You're worn out. You need a bed."); }
 		if (Alone < 80 && Who.Lonely >= 80) { Tell(Who.Id, "You feel alone. Talk to someone."); }
-		if (Who.Hunger >= 100) { Who.Harm += 8; Tell(Who.Id, "You're starving."); }
+		if (Who.Hunger >= 100) { Tell(Who.Id, "You're starving."); }
 		if (Who.Tired >= 100) { Who.Asleep = 6; Who.OnShift = 0; Tell(Who.Id, "You can't stay awake any longer."); }
 	}
 	UpdateHome(Who);

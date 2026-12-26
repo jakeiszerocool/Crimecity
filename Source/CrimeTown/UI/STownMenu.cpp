@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Player/TownPlayer.h"
+#include "UI/STownBody.h"
 #include "UI/STownMap.h"
 #include "UI/STownTree.h"
 #include "UI/TownHud.h"
@@ -18,8 +19,8 @@ using namespace TownUi;
 
 namespace
 {
-constexpr int32 MenuPages = 5;
-const TCHAR* const PageNames[MenuPages] = {TEXT("You"), TEXT("Skill tree"), TEXT("Map"), TEXT("Journal"), TEXT("Game")};
+constexpr int32 MenuPages = ETownPage::Count;
+const TCHAR* const PageNames[MenuPages] = {TEXT("You"), TEXT("Body"), TEXT("Skill tree"), TEXT("Map"), TEXT("Journal"), TEXT("Game")};
 
 FString Titled(const char* Text)
 {
@@ -97,10 +98,11 @@ void STownMenu::Turn(int32 To)
 	const bool bHadFocus = Holder->HasFocusedDescendants();
 	switch (Page)
 	{
-	case 0: Holder->SetContent(YouPage()); break;
-	case 1: Holder->SetContent(SNew(STownTree).Hud(Hud.Get())); break;
-	case 2: Holder->SetContent(MapPage()); break;
-	case 3: Holder->SetContent(JournalPage()); break;
+	case ETownPage::You: Holder->SetContent(YouPage()); break;
+	case ETownPage::Body: Holder->SetContent(BodyPage()); break;
+	case ETownPage::Tree: Holder->SetContent(SNew(STownTree).Hud(Hud.Get())); break;
+	case ETownPage::Map: Holder->SetContent(MapPage()); break;
+	case ETownPage::Journal: Holder->SetContent(JournalPage()); break;
 	default: Holder->SetContent(GamePage()); break;
 	}
 	if (bHadFocus) { FSlateApplication::Get().SetKeyboardFocus(AsShared()); } // the button that had it is gone
@@ -111,15 +113,15 @@ void STownMenu::Tick(const FGeometry& AllottedGeometry, const double InCurrentTi
 	STownScreen::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
 	const ATownPlayer* Mine = Me();
 	if (!Mine) { return; }
-	// In a shared game the town goes on, so keep these two up to date. The tree looks after itself.
+	// In a shared game the town goes on, so keep these up to date. The tree looks after itself.
 	const bool bStale = Mine->GetSheet().Version != SeenSheet || Mine->GetOptions().Version != SeenOptions;
-	if (bStale && (Page == 0 || Page == 3)) { Turn(Page); }
+	if (bStale && (Page == ETownPage::You || Page == ETownPage::Body || Page == ETownPage::Journal)) { Turn(Page); }
 }
 
 FReply STownMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
 {
 	const FKey Pressed = InKeyEvent.GetKey();
-	const int32 Asked = Pressed == EKeys::K ? 1 : Pressed == EKeys::M ? 2 : Pressed == EKeys::J ? 3 : INDEX_NONE;
+	const int32 Asked = Pressed == EKeys::B ? static_cast<int32>(ETownPage::Body) : Pressed == EKeys::K ? static_cast<int32>(ETownPage::Tree) : Pressed == EKeys::M ? static_cast<int32>(ETownPage::Map) : Pressed == EKeys::J ? static_cast<int32>(ETownPage::Journal) : INDEX_NONE;
 	if (Pressed == EKeys::Tab || (Asked != INDEX_NONE && Asked == Page)) { Close(); return FReply::Handled(); }
 	if (Asked != INDEX_NONE) { Turn(Asked); return FReply::Handled(); }
 	if (Pressed == EKeys::Q) { Turn(Page - 1); return FReply::Handled(); }
@@ -255,7 +257,7 @@ TSharedRef<SWidget> STownMenu::YouPage()
 	{
 		Right->AddSlot().AutoHeight().HAlign(HAlign_Left)
 		[
-			SNew(STownOption).Label(Points == 1 ? FString(TEXT("Spend your point in the skill tree")) : FString::Printf(TEXT("Spend your %d points in the skill tree"), Points)).Center(true).OnPick_Lambda([this]() { Turn(1); })
+			SNew(STownOption).Label(Points == 1 ? FString(TEXT("Spend your point in the skill tree")) : FString::Printf(TEXT("Spend your %d points in the skill tree"), Points)).Center(true).OnPick_Lambda([this]() { Turn(ETownPage::Tree); })
 		];
 	}
 
@@ -263,6 +265,87 @@ TSharedRef<SWidget> STownMenu::YouPage()
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 90.f, 0.f) [ SNew(SBox).WidthOverride(380.f) [ Left ] ]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 90.f, 0.f) [ SNew(SBox).WidthOverride(380.f) [ SNew(SScrollBox) + SScrollBox::Slot() [ Middle ] ] ]
 		+ SHorizontalBox::Slot().FillWidth(1.f) [ SNew(SBox).MaxDesiredWidth(620.f) [ Right ] ];
+}
+
+// The figure, what's wrong with the part you picked, layer by layer, and what you can do about it right here.
+TSharedRef<SWidget> STownMenu::BodyPage()
+{
+	const FTownSheet& Sheet = Me()->GetSheet();
+	const FTownOptions& Now = Me()->GetOptions();
+	const auto StageOf = [&Sheet](int32 Part) { return Sheet.PartStages.IsValidIndex(Part) ? Sheet.PartStages[Part] : 0; };
+	if (PickedPart == INDEX_NONE) // start with the worst one
+	{
+		PickedPart = static_cast<int32>(Town::BodyPart::Chest);
+		for (int32 Part = 0; Part < Town::PartCount; ++Part) { if (StageOf(Part) > StageOf(PickedPart)) { PickedPart = Part; } }
+	}
+	const auto Offer = [this](const FString& Name, int32 Act, int32 Extra)
+	{
+		return SNew(STownOption).Label(Name).OnPick_Lambda([this, Act, Extra]() { Pick(static_cast<Town::Act>(Act), Extra); });
+	};
+	const auto Words = [](const FString& Text, int32 Size, const FLinearColor& Color)
+	{
+		return SNew(STextBlock).Text(FText::FromString(Text)).Font(Font(EFace::Regular, Size)).ColorAndOpacity(FSlateColor(Color)).AutoWrapText(true).LineHeightPercentage(1.15f);
+	};
+
+	const TSharedRef<SVerticalBox> Middle = SNew(SVerticalBox);
+	Middle->AddSlot().AutoHeight() [ Section(*Titled(Town::ToText(static_cast<Town::BodyPart>(PickedPart)))) ];
+	const FString Wrong = Sheet.PartTexts.IsValidIndex(PickedPart) ? Sheet.PartTexts[PickedPart] : FString();
+	Middle->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 18.f) [ Words(Wrong.IsEmpty() ? FString(TEXT("Nothing wrong with it.")) : Wrong, 16, White()) ];
+	static const TCHAR* const Layers[] = {TEXT("Skin"), TEXT("Muscle"), TEXT("Bone"), TEXT("Organs")};
+	static_assert(UE_ARRAY_COUNT(Layers) == FTownSheet::LayersPerPart, "one name for every layer");
+	for (int32 Layer = 0; Layer < FTownSheet::LayersPerPart; ++Layer)
+	{
+		const int32 Spot = PickedPart * FTownSheet::LayersPerPart + Layer;
+		const int32 Harm = Sheet.PartLayers.IsValidIndex(Spot) ? Sheet.PartLayers[Spot] : 0;
+		if (Harm < 0) { continue; } // no organs in there
+		Middle->AddSlot().AutoHeight() [ Fact(Layers[Layer], Harm == 0 ? FString(TEXT("Whole")) : FString::Printf(TEXT("%d%% damaged"), Harm), Harm >= 50 ? Red() : Harm > 0 ? Yellow() : White()) ];
+		Middle->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f) [ SNew(STownBar).Width(400.f).Height(8.f).Value(1.f - static_cast<float>(Harm) / 100.f).Color(Harm >= 50 ? Red() : Harm > 0 ? Yellow() : Bright()) ];
+	}
+	const auto IsForPart = [&Now](int32 Index) { return Now.IsIn(Index, Town::ChoiceGroup::Body) && Now.Acts[Index] != static_cast<int32>(Town::Act::TakePills); };
+	bool bAny = false;
+	for (int32 Index = 0; Index < Now.Labels.Num(); ++Index)
+	{
+		if (!IsForPart(Index) || Now.Extras[Index] != PickedPart) { continue; }
+		if (!bAny) { Middle->AddSlot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f) [ Section(TEXT("You could")) ]; }
+		bAny = true;
+		Middle->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f) [ Offer(Now.Labels[Index], Now.Acts[Index], Now.Extras[Index]) ];
+	}
+	if (!bAny && StageOf(PickedPart) >= 2)
+	{
+		Middle->AddSlot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f) [ Words(TEXT("There's nothing more you can do for it with what you have on you. The store sells bandages, disinfectant and painkillers. The farm supply store has suture kits and splints. The hospital does the rest."), 14, Dim()) ];
+	}
+
+	const TSharedRef<SVerticalBox> Right = SNew(SVerticalBox);
+	Right->AddSlot().AutoHeight() [ Section(TEXT("How you're holding up")) ];
+	Right->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 18.f) [ Words(Sheet.Condition, 15, White()) ];
+	for (int32 Index = 0; Index < Now.Labels.Num(); ++Index)
+	{
+		if (Now.IsIn(Index, Town::ChoiceGroup::Body) && !IsForPart(Index)) { Right->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f) [ Offer(Now.Labels[Index], Now.Acts[Index], Now.Extras[Index]) ]; }
+	}
+	// Everything that hurts, so the keyboard can get to it too.
+	bool bHurt = false;
+	for (int32 Stage = 4; Stage >= 1; --Stage)
+	{
+		for (int32 Part = 0; Part < Town::PartCount; ++Part)
+		{
+			if (StageOf(Part) != Stage) { continue; }
+			if (!bHurt) { Right->AddSlot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f) [ Section(TEXT("Where it hurts")) ]; }
+			bHurt = true;
+			Right->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
+			[
+				SNew(STownOption).Label(Titled(Town::ToText(static_cast<Town::BodyPart>(Part)))).Note(Sheet.PartTexts.IsValidIndex(Part) ? Sheet.PartTexts[Part] : FString())
+				.Lit(Part == PickedPart).OnPick_Lambda([this, Part]() { PickedPart = Part; Turn(ETownPage::Body); })
+			];
+		}
+	}
+
+	return SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(20.f, 0.f, 80.f, 0.f)
+		[
+			SNew(STownBody).Sheet(&Sheet).Picked(PickedPart).OnPick_Lambda([this](int32 Part) { PickedPart = Part; Turn(ETownPage::Body); })
+		]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 80.f, 0.f) [ SNew(SBox).WidthOverride(400.f) [ SNew(SScrollBox) + SScrollBox::Slot() [ Middle ] ] ]
+		+ SHorizontalBox::Slot().FillWidth(1.f) [ SNew(SBox).MaxDesiredWidth(520.f) [ SNew(SScrollBox) + SScrollBox::Slot() [ Right ] ] ];
 }
 
 static FVector2D RideStop(int32 Extra)
@@ -390,7 +473,7 @@ TSharedRef<SWidget> STownMenu::JournalPage()
 TSharedRef<SWidget> STownMenu::GamePage()
 {
 	static const TCHAR* const Keys[][2] = {{TEXT("W A S D"), TEXT("Move")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Space"), TEXT("Jump")}, {TEXT("E"), TEXT("Talk, or use what's in front of you")},
-		{TEXT("Q"), TEXT("Use the place when somebody is standing in it")}, {TEXT("F"), TEXT("Grab the cash")}, {TEXT("Click"), TEXT("Punch")}, {TEXT("Tab"), TEXT("This menu")}, {TEXT("K"), TEXT("Skill tree")}, {TEXT("M"), TEXT("Map")}, {TEXT("J"), TEXT("Journal")}};
+		{TEXT("Q"), TEXT("Use the place when somebody is standing in it")}, {TEXT("F"), TEXT("Grab the cash")}, {TEXT("Click"), TEXT("Punch. Look up for the head, down for the legs")}, {TEXT("Tab"), TEXT("This menu")}, {TEXT("B"), TEXT("Your body")}, {TEXT("K"), TEXT("Skill tree")}, {TEXT("M"), TEXT("Map")}, {TEXT("J"), TEXT("Journal")}};
 	const TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
 	List->AddSlot().AutoHeight() [ Section(TEXT("Keys")) ];
 	for (const auto& Row : Keys)
@@ -417,7 +500,7 @@ TSharedRef<SWidget> STownMenu::GamePage()
 						if (Hud.IsValid()) { UKismetSystemLibrary::QuitGame(Hud->GetWorld(), Hud->GetOwningPlayerController(), EQuitPreference::Quit, false); }
 					})
 				]
-				+ SVerticalBox::Slot().AutoHeight() [ SNew(STextBlock).Text(FText::FromString(TEXT("The town also saves itself every hour, and whenever you're arrested or killed."))).Font(Font(EFace::Regular, 13)).ColorAndOpacity(FSlateColor(Dim())).AutoWrapText(true) ]
+				+ SVerticalBox::Slot().AutoHeight() [ SNew(STextBlock).Text(FText::FromString(TEXT("The town also saves itself every hour, and whenever you're arrested or end up in the hospital."))).Font(Font(EFace::Regular, 13)).ColorAndOpacity(FSlateColor(Dim())).AutoWrapText(true) ]
 			]
 		]
 		+ SHorizontalBox::Slot().FillWidth(1.f) [ List ];

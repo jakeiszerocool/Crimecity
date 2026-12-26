@@ -162,7 +162,17 @@ std::string Sim::Struck(Player& Who, const Nearby& Here, bool bWon)
 	}
 	Report(Id, Commit(Deed::Hurt, Who.Id, Id, FindNpc(Id)->Where, Others));
 	if (Gig* Contract = ContractOn(Who.Id, Id)) { Contract->Studied = 0; }
-	return Name + " gets away, bleeding, and knows your face.";
+	Hit Blade;
+	Blade.Where = Roll() < 0.5f ? BodyPart::LeftArm : BodyPart::RightArm;
+	Blade.Kind = HitKind::Cut;
+	Blade.Force = 24.f + 10.f * Roll();
+	Injure(Id, Blade);
+	Npc& Target = *FindNpc(Id);
+	Target.HurtBy = Who.Id;
+	Target.HurtHour = Clock;
+	const bool bHitsBack = Target.Personality.Bravery > 0.5f;
+	if (bHitsBack) { Attacked(Who.Id, Id); }
+	return Name + (bHitsBack ? " hits you, gets away bleeding, and knows your face." : " gets away, bleeding, and knows your face.");
 }
 
 // Fear wears off, a little every day. So does patience with people who never come to collect.

@@ -34,6 +34,7 @@ void STownDisplay::Construct(const FArguments& InArgs)
 	SetVisibility(EVisibility::HitTestInvisible);
 	const auto ShowIf = [](auto Test) { return TAttribute<EVisibility>::CreateLambda([Test]() { return Test() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; }); };
 	const TSharedRef<SVerticalBox> Feelings = SNew(SVerticalBox);
+	for (int32 Index = 0; Index < MostHurts; ++Index) { Feelings->AddSlot().AutoHeight() [ Hurt(Index) ]; }
 	for (int32 Index = 0; Index < static_cast<int32>(Town::Feeling::Count); ++Index) { Feelings->AddSlot().AutoHeight() [ Need(Index) ]; }
 	const TSharedRef<SVerticalBox> Wishlist = SNew(SVerticalBox);
 	for (int32 Index = 0; Index < MostWishes; ++Index) { Wishlist->AddSlot().AutoHeight() [ Wish(Index) ]; }
@@ -150,11 +151,24 @@ void STownDisplay::Construct(const FArguments& InArgs)
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth() [ Key(TEXT("Tab")) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 4.f, 18.f, 0.f) [ Label(TEXT("Menu"), 13, White()) ]
+				+ SHorizontalBox::Slot().AutoWidth() [ Key(TEXT("B")) ]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 4.f, 18.f, 0.f) [ Label(TEXT("Body"), 13, White()) ]
 				+ SHorizontalBox::Slot().AutoWidth() [ Key(TEXT("M")) ]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 4.f, 0.f, 0.f) [ Label(TEXT("Map"), 13, White()) ]
 			]
 		]
 	];
+}
+
+// An injury that can't wait. The rest is on the body page.
+TSharedRef<SWidget> STownDisplay::Hurt(int32 Which)
+{
+	return SNew(SBox).Padding(FMargin(0.f, 0.f, 0.f, 6.f))
+		.Visibility_Lambda([this, Which]() { return Hurts[Which].IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+		[
+			Label(TAttribute<FText>::CreateLambda([this, Which]() { return FText::FromString(Hurts[Which]); }), 12,
+				TAttribute<FSlateColor>::CreateLambda([this, Which]() { return FSlateColor(HurtStages[Which] >= 3 ? Red() : HurtStages[Which] == 2 ? Yellow() : White()); }), EFace::Bold)
+		];
 }
 
 // A need stays out of sight until it starts to matter, and gets a stronger word as it grows.
@@ -242,7 +256,17 @@ void STownDisplay::Look()
 	Notice = Mine->GetNotice();
 	Wanted = Sheet.Wanted > 0 ? FString::Printf(TEXT("WANTED, level %d of 3"), Sheet.Wanted) : FString();
 	Health = static_cast<float>(Mine->GetHealth()) / static_cast<float>(FMath::Max(1, Mine->GetMaxHealth()));
-	Breath = Mine->GetBreath() / FMath::Max(1.f, Mine->GetMaxBreath());
+	Breath = Mine->GetMaxBreath() > 0.f ? Mine->GetBreath() / Mine->GetMaxBreath() : 1.f; // nobody runs on a broken leg, so there is nothing to show
+	// The worst first, because there is only room for a few.
+	int32 Row = 0;
+	for (int32 Stage = 4; Stage >= 1; --Stage)
+	{
+		for (int32 Index = 0; Index < FMath::Min(Sheet.Alarms.Num(), Sheet.AlarmStages.Num()) && Row < MostHurts; ++Index)
+		{
+			if (Sheet.AlarmStages[Index] == Stage) { Hurts[Row] = Sheet.Alarms[Index]; HurtStages[Row++] = Stage; }
+		}
+	}
+	for (; Row < MostHurts; ++Row) { Hurts[Row].Empty(); }
 	for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(Needs)); ++Index) { Needs[Index] = Sheet.Feelings.IsValidIndex(Index) ? Sheet.Feelings[Index] : 0; }
 	MoodBand = FMath::Clamp(Sheet.MoodBand, 0, static_cast<int32>(Town::MoodBand::Count) - 1);
 	Mood = FString(TEXT("Mood: ")) + FString(UTF8_TO_TCHAR(Town::ToText(static_cast<Town::MoodBand>(MoodBand)))) + (Sheet.bSick ? TEXT(", and sick") : TEXT(""));
@@ -263,7 +287,7 @@ void STownDisplay::Look()
 		for (int32 Index = 0; Index < Options.Acts.Num(); ++Index) { if (Options.IsIn(Index, Town::ChoiceGroup::Place)) { Place = Options.Labels[Index]; } }
 	}
 	else if (Count == 0) { Place.Empty(); }
-	PromptE = Near ? TEXT("Talk to ") + Near->GetPersonName() : Place;
+	PromptE = Near ? (Near->IsLying() ? TEXT("Check on ") : TEXT("Talk to ")) + Near->GetPersonName() : Place;
 	PromptQ = Near ? Place : FString();
 	const ATownLoot* Cash = Mine->FindLoot();
 	PromptF = Cash ? FString::Printf(TEXT("Grab the $%d"), Cash->GetValue()) : FString();

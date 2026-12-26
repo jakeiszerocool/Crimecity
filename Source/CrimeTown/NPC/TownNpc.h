@@ -24,7 +24,8 @@ public:
 	int32 GetPersonId() const { return PersonId; }
 	const FString& GetPersonName() const { return PersonName; }
 	const FString& GetLastLine() const { return LastLine; }
-	bool IsDown() const { return bDown; }
+	bool IsDown() const { return bDown; }   // dead
+	bool IsLying() const { return bLying; } // asleep or knocked out
 	bool CanSee(const AActor* Other) const;
 
 	// Host only
@@ -34,7 +35,7 @@ public:
 	bool IsThinking() const { return bThinking; }
 	Town::Reaction ReactionTo(const ATownPlayer* Human) const;
 	const Town::TalkState& GetTalkState(int32 SpeakerId) { return Chats.FindOrAdd(SpeakerId).Mind; }
-	void TakeHit(ATownPlayer* Attacker);
+	void TakeHit(ATownPlayer* Attacker, Town::BodyPart Where);
 	void Fall(); // dead
 
 private:
@@ -45,7 +46,7 @@ private:
 	UPROPERTY(Replicated) FString LastLine;
 	UPROPERTY(ReplicatedUsing = OnRep_Down) bool bDown = false;
 	UPROPERTY(Replicated) uint8 JobIndex = 0;
-	UPROPERTY(Replicated) bool bLying = false; // asleep in bed
+	UPROPERTY(Replicated) bool bLying = false; // asleep in bed, or knocked out
 	UFUNCTION() void OnRep_Down();
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
@@ -63,8 +64,5 @@ private:
 	double NextPunch = 0.0;
 	double LineUntil = 0.0;
 	int32 PersonId = -1;
-	int32 Health = 100;
-	int32 LastHurtHour = -1;
-	int32 LastHurtBy = -1;
 	bool bThinking = false;
 };

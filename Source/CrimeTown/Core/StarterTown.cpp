@@ -60,9 +60,9 @@ void BuildStarterTown(Sim& World)
 	const PersonId Nix = Add(World, "Nix", Role::Gangster, Place::City, {0.7f, 0.9f, 0.4f, 0.3f}, "fast cars", "being laughed at", "get out from under Sal");
 	const PersonId Walt = Add(World, "Walt Emmerich", Role::Civilian, Place::Motel, {0.4f, 0.3f, 0.4f, 0.7f}, "fishing", "change", "see the ocean once more");
 
-	struct Body { PersonId Who; int Age; bool Woman; };
-	for (const Body& Own : {Body{Marcus, 34, false}, Body{Dee, 29, true}, Body{Ruiz, 36, true}, Body{Hanley, 51, false}, Body{Priya, 26, true},
-		Body{Tomas, 31, false}, Body{Joy, 43, true}, Body{Sal, 62, false}, Body{Nix, 27, false}, Body{Walt, 71, false}})
+	struct Figure { PersonId Who; int Age; bool Woman; };
+	for (const Figure& Own : {Figure{Marcus, 34, false}, Figure{Dee, 29, true}, Figure{Ruiz, 36, true}, Figure{Hanley, 51, false}, Figure{Priya, 26, true},
+		Figure{Tomas, 31, false}, Figure{Joy, 43, true}, Figure{Sal, 62, false}, Figure{Nix, 27, false}, Figure{Walt, 71, false}})
 	{
 		World.FindNpc(Own.Who)->Age = Own.Age;
 		World.FindNpc(Own.Who)->Woman = Own.Woman;
