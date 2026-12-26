@@ -8,6 +8,7 @@ on:
   push:
     paths:
       - ".github/workflows/unreal-check.yml"
+      - ".github/photograph.sh"
       - "*.uproject"
       - "Source/**"
       - "Config/**"
@@ -180,30 +181,7 @@ jobs:
         if: ${{ env.PHOTOS == 'true' }}
         continue-on-error: true
         timeout-minutes: 170
-        run: |
-          # Everything that needs a graphics card is off, so the light is flatter than in the real game.
-          light="r.DynamicGlobalIlluminationMethod=0,r.ReflectionMethod=0,r.Shadow.Virtual.Enable=0,r.Nanite=0,r.AntiAliasingMethod=1,r.ScreenPercentage=100,r.VolumetricFog=0"
-          shoot() {
-            docker exec ue rm -rf /project/Saved/Town /project/Saved/TownShots
-            docker exec ue bash -c 'vulkaninfo --summary 2>&1 | grep -E "deviceName|driverInfo"' || true
-            docker exec ue timeout 4800 "$UE/Binaries/Linux/UnrealEditor-Cmd" /project/CrimeTown.uproject -game -TownShots -RenderOffscreen -vulkan -AllowCPUDevices -dpcvars="$light" \
-              -windowed -ResX=1280 -ResY=720 -unattended -nosplash -nosound -stdout -FullStdOutLogOutput > logs/photos.log 2>&1 || true
-            grep -E "Town shots" logs/photos.log | tail -n 3 || true
-            grep -E -m 1 -A 40 "Fatal error|Assertion failed|Caught signal" logs/photos.log | cut -c1-300 || true
-            compgen -G "Saved/TownShots/*.png" > /dev/null
-          }
-          docker exec -u root ue bash -c 'apt-get update -q && apt-get install -yq mesa-vulkan-drivers vulkan-tools software-properties-common' > /dev/null 2>&1
-          if ! shoot; then
-            echo "No pictures. Trying a newer Mesa."
-            docker exec -u root ue bash -c 'add-apt-repository -y ppa:kisak/kisak-mesa && apt-get update -q && apt-get install -yq mesa-vulkan-drivers' > /dev/null 2>&1 || true
-            shoot || true
-          fi
-          ls -la Saved/TownShots
-          # Small copies go in the log too, for anyone who can read the log but not download files.
-          command -v convert > /dev/null || sudo apt-get install -yq imagemagick > /dev/null
-          for f in Saved/TownShots/*.png; do
-            convert "$f" -resize 960x -quality 62 small.jpg && base64 -w 6000 small.jpg | sed "s/^/PHOTO $(basename "$f" .png) /"
-          done
+        run: .github/photograph.sh
 
       - uses: actions/upload-artifact@v6
         if: ${{ always() && env.PHOTOS == 'true' }}
