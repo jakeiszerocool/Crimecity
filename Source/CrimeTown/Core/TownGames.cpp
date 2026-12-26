@@ -212,7 +212,8 @@ std::string Sim::EndGame(Player& Who, const Nearby& Here, bool bWon, float Quali
 	// Somebody pushed you away, or you were moved, before you were done.
 	const bool bPerson = Done.What == Task::LiftWallet || Done.What == Task::ShakeDown || Done.What == Task::FollowThem || Done.What == Task::Strike;
 	const bool bSamePlace = Done.House == Here.House && Done.Stash == Here.Stash && Done.Item == Here.Item && (!bPerson || Done.Who == Here.Who);
-	if (IsCrimeTask(Done.What) && !bSamePlace) { Who.Game.Won = false; return "You lost your chance."; }
+	const Npc* Mark = bPerson ? FindNpc(Here.Who) : nullptr;
+	if (IsCrimeTask(Done.What) && (!bSamePlace || (bPerson && (!Mark || !Mark->Alive)))) { Who.Game.Won = false; return "You lost your chance."; }
 	switch (Done.What)
 	{
 	case Task::PickLock: return Done.Stash >= 0 ? OpenStash(Who, Here, bWon) : bWon ? BreakIn(Who, Here, false) : JamDoor(Who, Here);
