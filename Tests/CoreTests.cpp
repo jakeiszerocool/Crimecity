@@ -901,7 +901,7 @@ int main()
 				CHECK(!T.Play(Here, bWell).empty());
 				CHECK(!T.World.GameOf(T.Jake) && !T.Can(Here, Act::WorkTask));
 				Paid[bWell ? 0 : 1] += Me.Stashed;
-				CHECK(!bWell || Me.Stashed * 10 >= T.World.Wage(T.Jake) * 7);
+				CHECK(!bWell || Me.Stashed * 10 >= T.World.Wage(T.Jake) * 4);
 				T.World.AdvanceHour();
 				CHECK(T.Can(Here, Act::WorkTask));
 				T.World.Do(T.Jake, Here, Act::WorkTask, 0);
@@ -1380,7 +1380,7 @@ int main()
 		CHECK(!T.Can(Here, Act::FixHouse) && P.Boards < 200);
 		const int Fixed = T.World.WorthOf(P.Estates[0]), Cost = P.Estates[0].Paid;
 		std::printf("flipping: bought and fixed for $%d, worth $%d before and $%d after\n", Cost, Rough, Fixed);
-		CHECK(Fixed > Cost * 6 / 5 && Fixed <= Sim::ValueOf(House) * 105 / 100);
+		CHECK(Fixed > Cost * 11 / 10 && Fixed <= Sim::ValueOf(House) * 105 / 100);
 		T.Go(Here, Act::ListHouse, 100);
 		int Days = 0;
 		while (P.Estates[0].Offer == 0 && Days < 60) { T.Wait(24); ++Days; }
@@ -1406,7 +1406,7 @@ int main()
 		for (; Hours < 200 && P.Estates[0].Stage < BuildStages; ++Hours) { if (T.Can(Lot, Act::BuildStage)) { T.DoAndPlay(Lot, Act::BuildStage, P.Estates[0].Stage); } T.Wait(1); }
 		const int Worth = T.World.WorthOf(P.Estates[0]), Cost = P.Estates[0].Paid;
 		std::printf("building: a family house costs $%d, is worth $%d and takes at least %d hours\n", Cost, Worth, Hours);
-		CHECK(Worth > Cost * 13 / 10 && P.Feats[static_cast<int>(Feat::HousesBuilt)] == 1 && Hours > 20 && Hours < 60);
+		CHECK(Worth > Cost * 6 / 5 && P.Feats[static_cast<int>(Feat::HousesBuilt)] == 1 && Hours > 20 && Hours < 60);
 		T.Go(Lot, Act::MoveIn);
 		CHECK(P.Lives == static_cast<int>(Home::House) && T.World.HomeNumber(T.Jake) == FirstLot + 33 && T.Can(Lot, Act::GoIn) && !T.Can(Lot, Act::ListHouse));
 		T.Go(Lot, Act::GoIn);

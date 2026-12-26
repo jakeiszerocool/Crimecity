@@ -18,7 +18,7 @@ struct Product
 };
 const Product& About(int What)
 {
-	static const Product List[] = {{"oz", 1, 120, 16, 1280, 1, 170, 1}, {"g", 3, 210, 56, 2240, 1, 100, 2}, {"pills", 10, 120, 200, 1200, 5, 100, 4}};
+	static const Product List[] = {{"oz", 1, 120, 16, 1280, 1, 190, 1}, {"g", 3, 210, 56, 2240, 1, 110, 2}, {"pills", 10, 120, 200, 1200, 5, 100, 4}};
 	return List[What];
 }
 constexpr float TipTrust = 20.f;

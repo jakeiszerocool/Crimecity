@@ -10,7 +10,7 @@ namespace
 {
 constexpr int FirstFarmWork = 10;     // index into Workplaces(), in the order of FarmKind
 constexpr int DownPayment = 600;
-constexpr int MilkMoney = 22;         // for one cow, each milking
+constexpr int MilkMoney = 26;         // for one cow, each milking
 constexpr int ReadyWeight = 1100;     // pounds
 constexpr int CalfWeight = 600;
 constexpr float PlotMoney = 42.f * 15.5f; // a tenth of an acre: 42 hundredweight at $15.50
@@ -24,8 +24,8 @@ int& LastOf(Farm& Of, int Chore) { return Chore == 0 ? (Of.Kind == static_cast<i
 const FarmFacts& FactsOf(FarmKind What)
 {
 	static const FarmFacts List[] = {
-		{"dairy farm", "a milk cow", "cows", 900, 12, 12, 30, -165000.f, -133000.f, 7000.f, {Task::MilkCows, Task::MixFeed, Task::MuckOut}},
-		{"cattle farm", "a feeder calf", "steers", 1300, 10, 22, 25, -49500.f, -213000.f, 8000.f, {Task::CountHerd, Task::MendFence, Task::LoadTrailer}},
+		{"dairy farm", "a milk cow", "cows", 750, 12, 12, 24, -165000.f, -133000.f, 7000.f, {Task::MilkCows, Task::MixFeed, Task::MuckOut}},
+		{"cattle farm", "a feeder calf", "steers", 1350, 10, 22, 25, -49500.f, -213000.f, 8000.f, {Task::CountHerd, Task::MendFence, Task::LoadTrailer}},
 		{"potato farm", "seed for a tenth of an acre", "plots", 240, 10, 0, 20, -188500.f, -97500.f, 8000.f, {Task::PlantRows, Task::PlantRows, Task::GradePotatoes}}};
 	return List[static_cast<int>(What)];
 }
@@ -193,8 +193,8 @@ void Sim::UpdateFarms(Player& Who)
 			const int Today = Kind == FarmKind::Dairy ? (Since(Of.Fed, 28) ? 60 : 0) + (Since(Of.Cleaned, 48) ? 40 : 0) : Kind == FarmKind::Beef ? (Since(Of.Fed, 28) ? 70 : 0) + (Since(Of.Cleaned, 80) ? 30 : 0) : Since(Of.Cleaned, 28) ? 100 : 20;
 			Of.Care = (Of.Care * 2 + Today) / 3;
 			++Of.Days;
-			if (Kind == FarmKind::Beef) { Of.Weight = std::min(1500, Of.Weight + 60 * Of.Care / 100); }
-			if (Kind == FarmKind::Beef && Of.Weight >= ReadyWeight && Of.Weight - 60 * Of.Care / 100 < ReadyWeight) { Tell(Who.Id, "Your steers are big enough for market."); }
+			if (Kind == FarmKind::Beef) { Of.Weight = std::min(1500, Of.Weight + 50 * Of.Care / 100); }
+			if (Kind == FarmKind::Beef && Of.Weight >= ReadyWeight && Of.Weight - 50 * Of.Care / 100 < ReadyWeight) { Tell(Who.Id, "Your steers are big enough for market."); }
 			if (Kind == FarmKind::Potatoes)
 			{
 				const int Before = Of.Weight;

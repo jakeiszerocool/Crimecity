@@ -123,7 +123,7 @@ std::string Sim::ShookDown(Player& Who, const Nearby& Here, bool bWon, float Qua
 	const Npc& Person = *FindNpc(Id);
 	if (!bWon) { Report(Id, Event); return Name + " says they're calling the police. They mean it."; }
 	Racket Fresh;
-	Fresh.Dues = 20 + std::min(150, Person.SecretWorth) / 3 + 5 * SkillLevel(Who.Id, Skill::Streetwise);
+	Fresh.Dues = 30 + std::min(200, Person.SecretWorth) / 2 + 5 * SkillLevel(Who.Id, Skill::Streetwise);
 	Fresh.Next = Clock + HoursBetweenDues;
 	Who.Rackets[Id] = Fresh;
 	Practise(Who.Id, Skill::Streetwise, 8);

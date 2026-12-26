@@ -8,6 +8,7 @@ namespace Town
 namespace
 {
 constexpr int ShiftHours = 8;
+constexpr int RestHours = 10;      // from the end of one shift to the start of the next
 constexpr int WeekTarget = 5;      // whole jobs in a week
 constexpr int UsualSupply = 45;
 constexpr int PoliceStation = 6;
@@ -35,15 +36,15 @@ const std::vector<Workplace>& Workplaces()
 		{"the hospital", "orderly", 15, 0, 24, 3, 2, true, nullptr, 114500.f, -18000.f, 8000.f, Course::None, "a ward looked after", {Task::ReadCharts, Task::DeliverTrays, Task::MovePatient}, false},
 		{"the castings plant", "furnace hand", 17, 6, 22, 1, 2, false, nullptr, -38600.f, -155700.f, 9000.f, Course::None, "a crate of castings", {Task::SetFurnace, Task::PourMetal, Task::GrindEdges}, false},
 		{"the bowling alley", "lane attendant", 10, 12, 24, 1, 0, false, nullptr, 53500.f, -128300.f, 5000.f, Course::None, "a league night without a hitch", {Task::HandShoes, Task::WorkCounter, Task::FixPins}, false},
-		{"the police station", "police officer", 24, 0, 24, 2, 1, true, nullptr, -11500.f, -43600.f, 5500.f, Course::PoliceAcademy, "a closed call", {Task::AnswerCalls, Task::TakeStatement, Task::WriteReport}, false},
+		{"the police station", "police officer", 22, 0, 24, 2, 1, true, nullptr, -11500.f, -43600.f, 5500.f, Course::PoliceAcademy, "a closed call", {Task::AnswerCalls, Task::TakeStatement, Task::WriteReport}, false},
 		{"the hospital", "paramedic", 20, 0, 24, 2, 1, true, nullptr, 114500.f, -18000.f, 8000.f, Course::Paramedic, "a patient brought in alive", {Task::SizeUpScene, Task::ChestCompressions, Task::HandOver}, false},
 		{"the fire station", "firefighter", 19, 0, 24, 1, 1, true, nullptr, -21000.f, -20500.f, 3500.f, Course::FireSchool, "a fire put out", {Task::GearUp, Task::HoldHose, Task::SearchRooms}, false},
-		{"the courthouse", "attorney", 45, 8, 18, 4, 2, true, nullptr, -9830.f, -38920.f, 4500.f, Course::LawSchool, "a case closed", {Task::FindLaw, Task::CrossExamine, Task::CloseCase}, false},
+		{"the courthouse", "attorney", 36, 8, 18, 4, 2, true, nullptr, -9830.f, -38920.f, 4500.f, Course::LawSchool, "a case closed", {Task::FindLaw, Task::CrossExamine, Task::CloseCase}, false},
 		{"the dairy farm", "dairy hand", 14, 4, 20, 1, 0, false, nullptr, -165000.f, -133000.f, 7000.f, Course::None, "a tank of milk", {Task::MilkCows, Task::MixFeed, Task::MuckOut}, true},
 		{"the cattle farm", "cattle hand", 14, 6, 19, 1, 0, false, nullptr, -49500.f, -213000.f, 8000.f, Course::None, "a trailer of steers", {Task::CountHerd, Task::MendFence, Task::LoadTrailer}, true},
 		{"the potato farm", "field hand", 13, 6, 20, 1, 0, false, nullptr, -188500.f, -97500.f, 8000.f, Course::None, "a truck of potatoes", {Task::PlantRows, Task::GradePotatoes, Task::FillTruck}, true},
-		{"the lumber mill", "sawyer", 17, 6, 20, 1, 1, false, nullptr, -20600.f, -178900.f, 6000.f, Course::None, "a stack of boards", {Task::ScaleLogs, Task::SetSaw, Task::GradeBoards}, false},
-		{"the logging camp", "logger", 18, 6, 19, 1, 0, false, nullptr, -104100.f, -250000.f, 12000.f, Course::None, "a truck of logs", {Task::PickTree, Task::FellTree, Task::LoadLogs}, true}};
+		{"the lumber mill", "sawyer", 16, 6, 20, 1, 1, false, nullptr, -20000.f, -175300.f, 7000.f, Course::None, "a stack of boards", {Task::ScaleLogs, Task::SetSaw, Task::GradeBoards}, false},
+		{"the logging camp", "logger", 15, 6, 19, 1, 0, false, nullptr, -104100.f, -250000.f, 12000.f, Course::None, "a truck of logs", {Task::PickTree, Task::FellTree, Task::LoadLogs}, true}};
 	return List;
 }
 
@@ -123,14 +124,14 @@ std::string Sim::DoWork(Player& Who, const Nearby& Here, Act What, int Extra)
 		if (SkillLevel(Who.Id, Skill::Work) + (Has(Who.Id, Perk::GoodReferences) ? 1 : 0) + (Work.Needs != Course::None ? 1 : 0) < Work.Skill) { return "They want more experience: work level " + std::to_string(Work.Skill) + "."; }
 		LeaveJob(Who);
 		Who.Employer = Extra;
-		Who.LastWorked = Clock;
+		Who.LastWorked = Clock - RestHours; // so you can start right away
 		Who.Standing = Who.Outfit ? 55 : 50; // first impressions
 		return std::string("You're hired as a") + (std::string("aeiou").find(Work.Title[0]) != std::string::npos ? "n " : " ") + Work.Title + ". Miss three days and you're out.";
 	case Act::StartShift:
 		if (bBossHatesYou) { LeaveJob(Who); Felt(Who, Moment::Fired); return Boss->Name + " fires you. You know why."; }
 		if (HourOfDay < Work.Opens || HourOfDay >= Work.Closes) { return "Work runs from " + std::to_string(Work.Opens) + ":00 to " + std::to_string(Work.Closes) + ":00."; }
 		if (Who.Grime >= 85) { return "They send you home. You can't work smelling like that."; }
-		if (Clock / 24 == Who.LastWorked / 24 && Who.LastWorked % 24 > Work.Opens && SkillLevel(Who.Id, Skill::Work) == 0 && Who.Practice[static_cast<int>(Skill::Work)] >= 10 * ShiftHours) { return "You already worked today."; }
+		if (Clock - Who.LastWorked < RestHours) { return "You already worked today. Come back in " + std::to_string(RestHours - (Clock - Who.LastWorked)) + " hours."; }
 		Who.OnShift = 1;
 		return "You're on the clock. Stay close until you're done.";
 	case Act::Quit: LeaveJob(Who); return "You quit.";
@@ -167,7 +168,7 @@ std::string Sim::Worked(Player& Who, float Quality)
 {
 	if (Who.Employer < 0) { return std::string(); }
 	const Workplace& Work = Workplaces()[static_cast<size_t>(Who.Employer)];
-	const int Bonus = static_cast<int>(static_cast<float>(Wage(Who.Id)) * Quality * 0.75f + 0.5f);
+	const int Bonus = static_cast<int>(static_cast<float>(Wage(Who.Id)) * Quality * 0.5f + 0.5f);
 	Earn(Who, Bonus, true);
 	Practise(Who.Id, Skill::Work, 2 + static_cast<int>(6.f * Quality));
 	Who.Bored = std::max(0, Who.Bored - static_cast<int>(6.f * Quality));
@@ -241,7 +242,7 @@ void Sim::UpdateWork(Player& Who)
 	{
 		if (Who.WeekBatches >= WeekTarget)
 		{
-			const int Extra = 6 * Wage(Who.Id);
+			const int Extra = 4 * Wage(Who.Id);
 			Earn(Who, Extra, true);
 			Felt(Who, Moment::WeekDone);
 			Tell(Who.Id, "You finished " + std::to_string(Who.WeekBatches) + " whole jobs this week. The boss adds " + Wages(Extra) + " to your check.");

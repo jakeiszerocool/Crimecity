@@ -9,9 +9,10 @@ namespace Town
 namespace
 {
 constexpr int OneInHouses = 30;    // for sale
-constexpr int RunDownPercent = 60; // what a run-down house costs, of its value
-constexpr int BuildPercent = 65;   // what building costs, of its value
+constexpr int RunDownPercent = 68; // what a run-down house costs, of its value
+constexpr int BuildPercent = 75;   // what building costs, of its value
 constexpr int LotCost = 1500;
+constexpr int AgentPercent = 4;    // of what a house sells for
 constexpr int Installments = 40;   // days on a mortgage
 constexpr int PaymentsMissed = 5;
 constexpr int AllFixed = (1 << FixJobs) - 1;
@@ -52,9 +53,9 @@ int Sim::WorthOf(const Estate& Of) const
 {
 	const int Full = ValueOf(Of.House);
 	if (Of.Stage < BuildStages) { return LotCost + Of.Paid / 2; }
-	if (IsLot(Of.House)) { return Full / 100 * (90 + Of.Quality * 25 / (100 * BuildStages)); }
+	if (IsLot(Of.House)) { return Full / 100 * (90 + Of.Quality * 20 / (100 * BuildStages)); }
 	int Percent = IsRunDown(Of.House) ? RunDownPercent : 100;
-	if (IsRunDown(Of.House)) { for (int Part = 0; Part < FixJobs; ++Part) { Percent += ((Of.Fixed >> Part) & 1) * 4; } Percent += Of.Quality * 25 / (100 * FixJobs); }
+	if (IsRunDown(Of.House)) { for (int Part = 0; Part < FixJobs; ++Part) { Percent += ((Of.Fixed >> Part) & 1) * 3; } Percent += Of.Quality * 20 / (100 * FixJobs); }
 	return Full / 100 * Percent;
 }
 
@@ -206,16 +207,16 @@ std::string Sim::DoProperty(Player& Who, const Nearby& Here, Act What, int Extra
 	case Act::DeclineOffer: Of->Offer = 0; return "You tell them no. Somebody else might pay more.";
 	case Act::AcceptOffer:
 	{
-		const int Money = Of->Offer - Of->Owed;
+		const int Price = Of->Offer * (100 - AgentPercent) / 100, Money = Price - Of->Owed;
 		if (Money < 0 && !Pay(Who, -Money)) { return "That wouldn't even cover what you owe the bank."; }
-		const int Profit = Of->Offer - Of->Paid;
+		const int Profit = Price - Of->Paid;
 		if (Money > 0) { Earn(Who, Money, true); }
 		Felt(Who, Moment::Sold);
 		++Who.Feats[static_cast<int>(Feat::HousesSold)];
 		MovedIn.insert(House);
-		Supply[Market] = std::min(100, SupplyOf(Market) + 12); // sell too many too fast and buyers get picky
+		Supply[Market] = std::min(100, SupplyOf(Market) + 20); // sell too many too fast and buyers get picky
 		Who.Estates.erase(Who.Estates.begin() + (Of - Who.Estates.data()));
-		return "Sold. " + (Money > 0 ? Worth(Money) + " goes in the bank. " : std::string()) + (Profit >= 0 ? "You made " + Worth(Profit) + " on it." : "You lost " + Worth(-Profit) + " on it.");
+		return "Sold. The agent takes " + std::to_string(AgentPercent) + "%. " + (Money > 0 ? Worth(Money) + " goes in the bank. " : std::string()) + (Profit >= 0 ? "You made " + Worth(Profit) + " on it." : "You lost " + Worth(-Profit) + " on it.");
 	}
 	default: return std::string();
 	}
@@ -285,7 +286,7 @@ void Sim::UpdateEstates(Player& Who)
 			const int Percent = Of.Asking * 100 / std::max(1, WorthOf(Of));
 			if (Roll() < (Percent <= 92 ? 0.6f : Percent <= 104 ? 0.35f : 0.12f))
 			{
-				Of.Offer = PriceAt(Market, Of.Asking / 100 * (92 + static_cast<int>(Roll() * 9.f)));
+				Of.Offer = Of.Asking / 100 * (92 + static_cast<int>(Roll() * 9.f)) * (100 - std::max(0, SupplyOf(Market) - 45) / 2) / 100;
 				Tell(Who.Id, "Somebody offers " + Worth(Of.Offer) + " for your house. Go there to answer.");
 			}
 		}
