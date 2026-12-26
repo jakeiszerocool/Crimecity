@@ -9,6 +9,8 @@
 #include "UI/TownHud.h"
 #include "World/TownGameState.h"
 #include "World/TownInterior.h"
+#include "World/TownLand.h"
+#include "World/TownLots.h"
 #include "World/TownProps.h"
 #include "World/TownStash.h"
 #include "World/TownSubsystem.h"
@@ -29,6 +31,8 @@ void ATownGameMode::StartPlay()
 	World->SpawnActor<ATownLoot>(ATownLoot::StaticClass(), FTransform(FVector(0.f, 1150.f, 60.f)));
 	World->SpawnActor<ATownExit>(ATownExit::StaticClass(), FTransform(FVector(13000.f, -490.f, 100.f)));
 	World->SpawnActor<ATownLockup>();
+	Land = World->SpawnActor<ATownLand>();
+	Sites = World->SpawnActor<ATownLots>();
 	// The people from the houses around downtown are out and about from the start. Everyone else exists once somebody cares.
 	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 	for (const int32 House : ClosestHouses(FVector::ZeroVector, 14)) { Sim.MeetHousehold(House); }
@@ -75,11 +79,18 @@ void ATownGameMode::PassHour()
 	UTownSubsystem* TownData = GetGameInstance()->GetSubsystem<UTownSubsystem>();
 	Town::Sim& Sim = TownData->GetSim();
 
-	// Leaving work early ends the shift.
 	for (TActorIterator<ATownPlayer> It(GetWorld()); It; ++It)
 	{
 		const Town::Player* Human = Sim.FindPlayer(It->GetPersonId());
-		if (Human && Human->OnShift && It->LookAround().Work != Human->Employer)
+		if (!Human) { continue; }
+		// Anything overhead keeps the weather off.
+		FHitResult Roof;
+		FCollisionQueryParams Query;
+		Query.AddIgnoredActor(*It);
+		const FVector Head = It->GetActorLocation() + FVector(0.0, 0.0, 90.0);
+		Sim.NoteRoof(Human->Id, Human->Inside != -1 || GetWorld()->LineTraceSingleByChannel(Roof, Head, Head + FVector(0.0, 0.0, 3000.0), ECC_Visibility, Query));
+		// Leaving work early ends the shift.
+		if (Human->OnShift && !Sim.IsAtWork(Human->Id, It->LookAround()))
 		{
 			Sim.EndShift(Human->Id);
 			It->ClientNotice(TEXT("You walked off the job, so your shift is over."));
@@ -124,7 +135,7 @@ FVector ATownGameMode::SpotFor(const Town::Npc& Person, int32 Number) const
 		return LockupSpot(Person.Where == Town::Place::Prison) + FVector(-500.0 + 250.0 * (Number % 5), -350.0 + 220.0 * (Number % 3), 0.0);
 	}
 	if (Person.Where == Town::Place::Motel) { return FVector(112100.0 - 700.0 + 280.0 * (Number % 6), -221400.0 - 3200.0, 110.0); }
-	if (Person.House >= 0) { return HouseFront(Person.House) + FVector(120.0 * (Number % 2), 0.0, 0.0); }
+	if (Person.House >= 0) { return FrontOf(Person.House) + FVector(120.0 * (Number % 2), 0.0, 0.0); }
 	// The clerk stands behind the counter; everyone else is spread along both sidewalks.
 	return Person.Job == Town::Role::Clerk ? FVector(0.0, 1265.0, 105.0) : FVector(-1500.0 + 330.0 * Number, (Number % 2) ? -1560.0 : 610.0, 110.0);
 }
@@ -138,16 +149,33 @@ void ATownGameMode::SyncInteriors()
 		const Town::Player* Human = Sim.FindPlayer(It->GetPersonId());
 		if (Human && Human->Inside != -1) { Wanted.Add(Human->Inside); }
 	}
+	struct FRooms { ATownInterior::ELook Look; int32 Bought; int32 Fixed; };
+	// Your own place shows what you bought for it. An empty house shows nothing but the work it needs.
+	const auto RoomsOf = [&Sim](int32 House)
+	{
+		const bool bRunDown = Town::Sim::IsRunDown(House), bEmpty = Sim.IsVacant(House);
+		FRooms Out = {bEmpty ? ATownInterior::ELook::Empty : ATownInterior::ELook::LivedIn, 0, bEmpty && bRunDown ? 0 : 0xff};
+		for (const Town::Player& Human : Sim.Players())
+		{
+			const Town::Estate* Mine = Sim.EstateOf(Human.Id, House);
+			if (Mine && bRunDown) { Out.Fixed = Mine->Fixed; }
+			const bool bRooms = Human.Lives == static_cast<int>(Town::Home::Apartment) || Human.Lives == static_cast<int>(Town::Home::House);
+			if (Human.Inside == House && bRooms && Sim.HomeNumber(Human.Id) == House) { Out.Look = ATownInterior::ELook::Yours; Out.Bought = Human.Furniture; }
+		}
+		return Out;
+	};
 	for (auto It = Interiors.CreateIterator(); It; ++It)
 	{
-		if (Wanted.Contains(It->Key) && IsValid(It->Value)) { It->Value->ShowTaken(); Wanted.Remove(It->Key); continue; }
+		const FRooms Now = RoomsOf(It->Key);
+		if (Wanted.Contains(It->Key) && IsValid(It->Value) && It->Value->Shows(Now.Look, Now.Bought, Now.Fixed)) { It->Value->ShowTaken(); Wanted.Remove(It->Key); continue; }
 		if (IsValid(It->Value)) { It->Value->Destroy(); }
 		It.RemoveCurrent();
 	}
 	for (const int32 House : Wanted)
 	{
+		const FRooms Now = RoomsOf(House);
 		ATownInterior* Fresh = GetWorld()->SpawnActorDeferred<ATownInterior>(ATownInterior::StaticClass(), FTransform::Identity, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-		Fresh->Setup(House);
+		Fresh->Setup(House, Now.Look, Now.Bought, Now.Fixed);
 		Fresh->FinishSpawning(FTransform::Identity);
 		Interiors.Add(House, Fresh);
 	}
@@ -192,6 +220,8 @@ void ATownGameMode::SyncPeople()
 {
 	SyncDrops();
 	SyncInteriors();
+	if (Land) { Land->Sync(); }
+	if (Sites) { Sites->Sync(); }
 	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 	int32 Number = 0;
 	for (const Town::Npc& Person : Sim.Npcs())
@@ -200,15 +230,15 @@ void ATownGameMode::SyncPeople()
 		TObjectPtr<ATownNpc>* Body = Bodies.Find(Person.Id);
 		if (!Person.Alive)
 		{
-			// Bodies on the ground stay for a while. See ATownNpc::TakeHit.
+			// Bodies on the ground stay for a while. See ATownNpc::Fall.
+			if (Body && IsValid(*Body) && !(*Body)->IsDown()) { (*Body)->Fall(); }
 			continue;
 		}
 		// Someone at home, or held at a player's place, has a body only while a player is in there with them.
 		int32 Room = -1;
 		if (Person.HeldBy != Town::Nobody)
 		{
-			const Town::Player* Keeper = Sim.FindPlayer(Person.HeldBy);
-			if (Keeper) { Room = Town::Sim::HomeInside(Keeper->Lives); }
+			if (Sim.FindPlayer(Person.HeldBy)) { Room = Sim.HomeNumber(Person.HeldBy); }
 		}
 		else if (Sim.IsHome(Person.Id)) { Room = Person.House; }
 		const bool bIndoors = Room != -1 && Interiors.Contains(Room);

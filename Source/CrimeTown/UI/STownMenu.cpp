@@ -7,7 +7,6 @@
 #include "UI/STownMap.h"
 #include "UI/STownTree.h"
 #include "UI/TownHud.h"
-#include "UI/TownPips.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -128,6 +127,15 @@ FReply STownMenu::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyE
 	return STownScreen::OnKeyDown(MyGeometry, InKeyEvent);
 }
 
+// Picked by what it is, not by its place in a list that may have changed since.
+void STownMenu::Pick(Town::Act What, int32 Extra)
+{
+	ATownPlayer* Mine = Me();
+	if (!Mine) { return; }
+	const FTownOptions& Latest = Mine->GetOptions();
+	for (int32 Spot = 0; Spot < Latest.Acts.Num(); ++Spot) { if (Latest.Acts[Spot] == static_cast<int32>(What) && Latest.Extras[Spot] == Extra) { Mine->Choose(Spot); return; } }
+}
+
 TSharedRef<SWidget> STownMenu::YouPage()
 {
 	const ATownPlayer* Mine = Me();
@@ -139,42 +147,87 @@ TSharedRef<SWidget> STownMenu::YouPage()
 	const auto Gauge = [&Left](const TCHAR* Name, const FString& Value, float Share, const FLinearColor& Color)
 	{
 		Left->AddSlot().AutoHeight() [ Fact(Name, Value, White()) ];
-		Left->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 14.f) [ SNew(STownBar).Width(440.f).Height(8.f).Value(Share).Color(Color) ];
+		Left->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 9.f) [ SNew(STownBar).Width(380.f).Height(6.f).Value(Share).Color(Color) ];
 	};
-	const auto Worse = [](int32 Value) { return Value >= 80 ? Red() : Value >= 50 ? Yellow() : Bright(); };
-	const auto Word = [](int32 Value, const TCHAR* Fine, const TCHAR* Some, const TCHAR* Bad) { return FString(Value >= 80 ? Bad : Value >= 50 ? Some : Fine); };
 	const float Health = static_cast<float>(Mine->GetHealth()) / static_cast<float>(FMath::Max(1, Mine->GetMaxHealth()));
-	Gauge(TEXT("Health"), FString::Printf(TEXT("%d of %d"), Mine->GetHealth(), Mine->GetMaxHealth()), Health, Health < 0.35f ? Red() : Bright());
-	Gauge(TEXT("Hunger"), Word(Sheet.Hunger, TEXT("Fed"), TEXT("Hungry"), TEXT("Starving")), static_cast<float>(Sheet.Hunger) / 100.f, Worse(Sheet.Hunger));
-	Gauge(TEXT("Tiredness"), Word(Sheet.Tired, TEXT("Rested"), TEXT("Tired"), TEXT("Worn out")), static_cast<float>(Sheet.Tired) / 100.f, Worse(Sheet.Tired));
-	Gauge(TEXT("Loneliness"), Word(Sheet.Lonely, TEXT("Fine"), TEXT("Could use company"), TEXT("Alone")), static_cast<float>(Sheet.Lonely) / 100.f, Worse(Sheet.Lonely));
+	Gauge(TEXT("Health"), FString::Printf(TEXT("%d of %d%s"), Mine->GetHealth(), Mine->GetMaxHealth(), Sheet.bSick ? TEXT(", sick") : TEXT("")), Health, Health < 0.35f ? Red() : Bright());
+	static const TCHAR* const Names[] = {TEXT("Hunger"), TEXT("Tiredness"), TEXT("Loneliness"), TEXT("Boredom"), TEXT("Dirt"), TEXT("Stress"), TEXT("Cold")};
+	static_assert(UE_ARRAY_COUNT(Names) == static_cast<int32>(Town::Feeling::Count), "one name for every feeling");
+	for (int32 Index = 0; Index < FMath::Min(Sheet.Feelings.Num(), static_cast<int32>(Town::Feeling::Count)); ++Index)
+	{
+		const int32 Value = Sheet.Feelings[Index], Stage = Town::FeelingStage(Value);
+		Gauge(Names[Index], Stage > 0 ? FString(UTF8_TO_TCHAR(Town::FeelingText(static_cast<Town::Feeling>(Index), Stage))) : FString(TEXT("Fine")), static_cast<float>(Value) / 100.f, Stage >= 3 ? Red() : Stage > 0 ? Yellow() : Bright());
+	}
 	Left->AddSlot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f) [ Fact(TEXT("On you"), FString::Printf(TEXT("$%d"), Mine->GetCarried()), White()) ];
 	Left->AddSlot().AutoHeight() [ Fact(TEXT("In the bank"), FString::Printf(TEXT("$%d"), Mine->GetStashed()), White()) ];
 	Left->AddSlot().AutoHeight() [ Fact(TEXT("What people think"), Titled(TCHAR_TO_UTF8(*Sheet.Reputation)), White()) ];
 	if (Sheet.Wanted > 0) { Left->AddSlot().AutoHeight() [ Fact(TEXT("Wanted"), FString::Printf(TEXT("Level %d of 3"), Sheet.Wanted), Red()) ]; }
 
+	// The mood and what is behind it, then what would make it better.
 	const TSharedRef<SVerticalBox> Middle = SNew(SVerticalBox);
-	Middle->AddSlot().AutoHeight() [ Section(TEXT("Born with")) ];
-	for (int32 Index = 0; Index < static_cast<int32>(Town::Base::Count); ++Index)
+	const int32 Band = FMath::Clamp(Sheet.MoodBand, 0, static_cast<int32>(Town::MoodBand::Count) - 1);
+	const FLinearColor BandColor = Band <= 0 ? Red() : Band == 1 ? Yellow() : Band == 2 ? White() : Bright();
+	static const TCHAR* const Learning[] = {TEXT("You learn 30% slower."), TEXT("You learn 15% slower."), TEXT(""), TEXT("You learn 10% faster."), TEXT("You learn 25% faster.")};
+	static_assert(UE_ARRAY_COUNT(Learning) == static_cast<int32>(Town::MoodBand::Count), "one line for every mood");
+	Middle->AddSlot().AutoHeight() [ Section(TEXT("Your mood")) ];
+	Middle->AddSlot().AutoHeight() [ Fact(FString(UTF8_TO_TCHAR(Town::ToText(static_cast<Town::MoodBand>(Band)))) + TEXT(".  ") + Learning[Band], FString::FromInt(Sheet.Mood), BandColor) ];
+	Middle->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f) [ SNew(STownBar).Width(380.f).Height(10.f).Value(static_cast<float>(Sheet.Mood) / 100.f).Color(BandColor) ];
+	for (int32 Index = 0; Index < FMath::Min3(Sheet.MoodCauses.Num(), Sheet.MoodChanges.Num(), 8); ++Index)
 	{
-		Middle->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 20.f)
+		const int32 Change = Sheet.MoodChanges[Index];
+		Middle->AddSlot().AutoHeight() [ Fact(Sheet.MoodCauses[Index], FString::Printf(TEXT("%s%d"), Change > 0 ? TEXT("+") : TEXT(""), Change), Change > 0 ? Bright() : Red()) ];
+	}
+	Middle->AddSlot().AutoHeight().Padding(0.f, 18.f, 0.f, 0.f) [ Section(TEXT("What you want")) ];
+	const FTownOptions& Now = Mine->GetOptions();
+	for (int32 Index = 0; Index < FMath::Min3(Sheet.Wants.Num(), Sheet.WantDone.Num(), Sheet.WantPlaces.Num()); ++Index)
+	{
+		const bool bDream = Sheet.WantDreams.IsValidIndex(Index) && Sheet.WantDreams[Index];
+		const int32 Place = Sheet.WantPlaces[Index];
+		int32 Drop = INDEX_NONE;
+		for (int32 Spot = 0; Spot < Now.Acts.Num(); ++Spot) { if (Now.Acts[Spot] == static_cast<int32>(Town::Act::DropWant) && Now.Extras[Spot] == Place) { Drop = Spot; } }
+		const TSharedRef<SWidget> Words = SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(STextBlock).Text(FText::FromString((bDream ? TEXT("Dream: ") : TEXT("")) + Sheet.Wants[Index])).Font(Font(EFace::Bold, 15)).ColorAndOpacity(FSlateColor(bDream ? Yellow() : White())).AutoWrapText(true)
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 3.f, 0.f, 0.f) [ SNew(STownBar).Width(250.f).Height(5.f).Value(Sheet.WantDone[Index]).Color(bDream ? Yellow() : Bright()) ];
+		Middle->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f)
 		[
-			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f) [ Label(Titled(Town::ToText(static_cast<Town::Base>(Index))), 16, White(), EFace::Bold) ]
-			+ SVerticalBox::Slot().AutoHeight() [ SNew(STownPips).Value(Who.Traits[Index]) ]
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center) [ Words ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12.f, 0.f, 0.f, 0.f)
+			[
+				SNew(SBox).Visibility(Drop == INDEX_NONE ? EVisibility::Hidden : EVisibility::Visible)
+				[
+					SNew(STownOption).Label(TEXT("Let go")).Size(12).Center(true).OnPick_Lambda([this, Place]() { Pick(Town::Act::DropWant, Place); })
+				]
+			]
 		];
 	}
+	if (Sheet.Wants.Num() == 0) { Middle->AddSlot().AutoHeight() [ Label(TEXT("Nothing in particular right now."), 15, Dim()) ]; }
 
 	static const TCHAR* const Ways[] = {TEXT("Fights, and working out"), TEXT("Break-ins, casing houses, not being seen"), TEXT("Good talks, kindness, dates and family"),
 		TEXT("Running, and working out"), TEXT("Shifts at a job"), TEXT("Deals, threats, and jobs for townspeople")};
 	const TSharedRef<SVerticalBox> Right = SNew(SVerticalBox);
+	Right->AddSlot().AutoHeight() [ Section(TEXT("Born with")) ];
+	const TSharedRef<SHorizontalBox> Born = SNew(SHorizontalBox);
+	for (int32 Index = 0; Index < static_cast<int32>(Town::Base::Count); ++Index)
+	{
+		Born->AddSlot().FillWidth(1.f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight() [ Label(FString::FromInt(Who.Traits[Index]), 24, White(), EFace::Black) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Label(Titled(Town::ToText(static_cast<Town::Base>(Index))), 13, Dim()) ]
+		];
+	}
+	Right->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 22.f) [ Born ];
 	Right->AddSlot().AutoHeight() [ Section(TEXT("Learned by doing")) ];
 	for (int32 Index = 0; Index < static_cast<int32>(Town::Skill::Count); ++Index)
 	{
 		const Town::Skill What = static_cast<Town::Skill>(Index);
 		const int32 Level = Town::LevelOf(Who, What);
 		const float Share = Town::ProgressOf(Who, What);
-		Right->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 20.f)
+		Right->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 13.f)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -193,7 +246,7 @@ TSharedRef<SWidget> STownMenu::YouPage()
 						Label(Level >= Town::MaxLevel ? FString(TEXT("Mastered")) : FString::Printf(TEXT("%d%% to level %d"), static_cast<int32>(Share * 100.f), Level + 1), 13, Dim())
 					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 3.f, 0.f, 6.f) [ SNew(STownBar).Width(560.f).Height(10.f).Value(Share) ]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 3.f, 0.f, 6.f) [ SNew(STownBar).Width(480.f).Height(10.f).Value(Share) ]
 				+ SVerticalBox::Slot().AutoHeight() [ Label(FString(Ways[Index]), 13, Dim()) ]
 			]
 		];
@@ -207,9 +260,9 @@ TSharedRef<SWidget> STownMenu::YouPage()
 	}
 
 	return SNew(SHorizontalBox)
-		+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 90.f, 0.f) [ SNew(SBox).WidthOverride(440.f) [ Left ] ]
-		+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 90.f, 0.f) [ SNew(SBox).WidthOverride(200.f) [ Middle ] ]
-		+ SHorizontalBox::Slot().FillWidth(1.f) [ SNew(SBox).MaxDesiredWidth(700.f) [ Right ] ];
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 90.f, 0.f) [ SNew(SBox).WidthOverride(380.f) [ Left ] ]
+		+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 90.f, 0.f) [ SNew(SBox).WidthOverride(380.f) [ SNew(SScrollBox) + SScrollBox::Slot() [ Middle ] ] ]
+		+ SHorizontalBox::Slot().FillWidth(1.f) [ SNew(SBox).MaxDesiredWidth(620.f) [ Right ] ];
 }
 
 TSharedRef<SWidget> STownMenu::MapPage()
@@ -232,6 +285,20 @@ TSharedRef<SWidget> STownMenu::MapPage()
 				]
 			]
 		];
+	const FTownOptions& Now = Me()->GetOptions();
+	for (int32 Index = 0; Index < Now.Labels.Num(); ++Index)
+	{
+		if (Now.Acts[Index] != static_cast<int32>(Town::Act::Ride)) { continue; }
+		const int32 To = Now.Extras[Index];
+		List->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
+		[
+			SNew(STownOption).Label(Now.Labels[Index]).OnPick_Lambda([this, To]()
+			{
+				Pick(Town::Act::Ride, To);
+				Close();
+			})
+		];
+	}
 	const FVector From = ATownHud::MapSpotOf(Me());
 	TArray<FTownPlace> Places = Hud->Places();
 	Places.Sort([&From](const FTownPlace& A, const FTownPlace& B)
@@ -241,7 +308,7 @@ TSharedRef<SWidget> STownMenu::MapPage()
 	for (const FTownPlace& Place : Places)
 	{
 		const int32 Meters = static_cast<int32>(FVector2D::Distance(Place.At, FVector2D(From.X, From.Y)) / 100.0);
-		const TCHAR* Kind = Place.Letter == TEXT("H") ? TEXT("Home, ") : Place.Letter == TEXT("W") ? TEXT("Your job, ") : Place.Letter == TEXT("B") ? TEXT("A place to live, ") : Place.Letter == TEXT("J") ? TEXT("Hiring, ") : TEXT("");
+		const TCHAR* Kind = Place.Letter == TEXT("H") ? TEXT("Home, ") : Place.Letter == TEXT("W") ? TEXT("Your job, ") : Place.Letter == TEXT("B") ? TEXT("A place to live, ") : Place.Letter == TEXT("J") ? TEXT("Hiring, ") : Place.Letter == TEXT("L") ? TEXT("Your farm, ") : Place.Letter == TEXT("C") ? TEXT("Courses, ") : Place.Letter == TEXT("F") ? TEXT("Free time, ") : Place.Letter == TEXT("S") ? TEXT("Open for business, ") : TEXT("");
 		List->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
 		[
 			SNew(STownOption).Label(Place.Name).Note(FString::Printf(TEXT("%s%d m"), Kind, Meters))
@@ -273,19 +340,13 @@ TSharedRef<SWidget> STownMenu::JournalPage()
 	bool bAny = false;
 	for (int32 Index = 0; Index < Now.Labels.Num(); ++Index)
 	{
-		if (!Now.IsIn(Index, Town::ChoiceGroup::Anytime)) { continue; }
+		if (!Now.IsIn(Index, Town::ChoiceGroup::Anytime) || Now.Acts[Index] == static_cast<int32>(Town::Act::Ride)) { continue; } // rides are on the map
 		if (!bAny) { Side->AddSlot().AutoHeight() [ Section(TEXT("You could")) ]; }
 		bAny = true;
 		const int32 Act = Now.Acts[Index], Extra = Now.Extras[Index];
 		Side->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
 		[
-			SNew(STownOption).Label(Now.Labels[Index]).Crime(Town::IsCrime(static_cast<Town::Act>(Act))).OnPick_Lambda([this, Act, Extra]()
-			{
-				ATownPlayer* Mine = Me();
-				if (!Mine) { return; }
-				const FTownOptions& Latest = Mine->GetOptions();
-				for (int32 Spot = 0; Spot < Latest.Acts.Num(); ++Spot) { if (Latest.Acts[Spot] == Act && Latest.Extras[Spot] == Extra) { Mine->Choose(Spot); return; } }
-			})
+			SNew(STownOption).Label(Now.Labels[Index]).Crime(Town::IsCrime(static_cast<Town::Act>(Act))).OnPick_Lambda([this, Act, Extra]() { Pick(static_cast<Town::Act>(Act), Extra); })
 		];
 	}
 	Side->AddSlot().AutoHeight().Padding(0.f, bAny ? 26.f : 0.f, 0.f, 0.f) [ Section(TEXT("Lately")) ];

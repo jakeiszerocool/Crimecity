@@ -76,6 +76,7 @@ private:
 	void RefreshMenu();
 	void RefreshSheet();
 	void GoThroughDoors();
+	void TakeRide(double X, double Y, double Reach);
 	void GoWhereTheLawSays();
 	void Punch();
 	void Grab();

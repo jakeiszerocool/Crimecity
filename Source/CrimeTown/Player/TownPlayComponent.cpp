@@ -12,7 +12,8 @@
 
 void FTownGame::FromBrain(const Town::MiniGame& From)
 {
-	Kind = static_cast<int32>(From.Kind);
+	What = static_cast<int32>(From.What);
+	Subject = From.Subject;
 	Seed = static_cast<int32>(From.Seed);
 	Number = From.Number;
 	Turn = From.Turn;
@@ -32,7 +33,8 @@ void FTownGame::FromBrain(const Town::MiniGame& From)
 
 Town::MiniGame FTownGame::ToBrain() const
 {
-	Town::MiniGame Out(static_cast<Town::GameKind>(FMath::Clamp(Kind, 0, static_cast<int32>(Town::GameKind::Count) - 1)), static_cast<unsigned>(Seed));
+	Town::MiniGame Out(Task(), static_cast<unsigned>(Seed));
+	Out.Subject = Subject;
 	Out.Skill = Skill;
 	Out.Round = Round;
 	Out.Rounds = Rounds;
@@ -102,7 +104,7 @@ void UTownPlayComponent::ServerMove_Implementation(int32 Number, int32 Turn, int
 	Town::GameMove Next;
 	Next.Choice = Choice;
 	Next.Value = Value;
-	switch (Town::StyleOf(static_cast<Town::GameKind>(Game.Kind)))
+	switch (Town::StyleOf(Game.Task()))
 	{
 	case Town::GameStyle::Meter: Next.Value = FMath::Clamp(Value, Elapsed - 0.35f, Elapsed + 0.35f); break;
 	case Town::GameStyle::Pick: Next.Value = FMath::Clamp(Value, 0.f, Elapsed + 0.35f); break;

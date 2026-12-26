@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/TownTypes.h"
 #include "UI/STownScreen.h"
 
 class SBox;
@@ -18,6 +19,7 @@ public:
 
 private:
 	void Turn(int32 To);
+	void Pick(Town::Act What, int32 Extra);
 	TSharedRef<SWidget> YouPage();
 	TSharedRef<SWidget> MapPage();
 	TSharedRef<SWidget> JournalPage();

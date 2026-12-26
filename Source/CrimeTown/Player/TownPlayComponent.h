@@ -10,7 +10,8 @@ struct FTownGame
 {
 	GENERATED_BODY()
 
-	UPROPERTY() int32 Kind = 0;
+	UPROPERTY() int32 What = 0;    // a Town::Task
+	UPROPERTY() int32 Subject = 0;
 	UPROPERTY() int32 Seed = 0;
 	UPROPERTY() int32 Number = 0;
 	UPROPERTY() int32 Turn = 0;
@@ -27,6 +28,7 @@ struct FTownGame
 	UPROPERTY() int32 Dirty = 0;
 	UPROPERTY() int32 Moves = 0;
 
+	Town::Task Task() const { return static_cast<Town::Task>(FMath::Clamp(What, 0, static_cast<int32>(Town::Task::Count) - 1)); }
 	void FromBrain(const Town::MiniGame& Game);
 	Town::MiniGame ToBrain() const;
 };

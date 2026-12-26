@@ -35,6 +35,7 @@ public:
 	Town::Reaction ReactionTo(const ATownPlayer* Human) const;
 	const Town::TalkState& GetTalkState(int32 SpeakerId) { return Chats.FindOrAdd(SpeakerId).Mind; }
 	void TakeHit(ATownPlayer* Attacker);
+	void Fall(); // dead
 
 private:
 	void Say(const FString& Line);

@@ -1,4 +1,5 @@
 #include "UI/STownDisplay.h"
+#include "CrimeTown.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "NPC/TownNpc.h"
@@ -22,6 +23,8 @@ TSharedRef<SWidget> OnPlate(const TSharedRef<SWidget>& Inside)
 {
 	return SNew(SBorder).BorderImage(Plate(Ink(0.6f), Ink(0.f), 6.f, 0.f)).Padding(FMargin(12.f, 7.f, 12.f, 3.f)).HAlign(HAlign_Left) [ Inside ];
 }
+
+FLinearColor MoodColor(int32 Band) { return Band <= 0 ? Red() : Band == 1 ? Yellow() : Band == 2 ? White() : Bright(); }
 }
 
 void STownDisplay::Construct(const FArguments& InArgs)
@@ -30,6 +33,10 @@ void STownDisplay::Construct(const FArguments& InArgs)
 	SetCanTick(true);
 	SetVisibility(EVisibility::HitTestInvisible);
 	const auto ShowIf = [](auto Test) { return TAttribute<EVisibility>::CreateLambda([Test]() { return Test() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; }); };
+	const TSharedRef<SVerticalBox> Feelings = SNew(SVerticalBox);
+	for (int32 Index = 0; Index < static_cast<int32>(Town::Feeling::Count); ++Index) { Feelings->AddSlot().AutoHeight() [ Need(Index) ]; }
+	const TSharedRef<SVerticalBox> Wishlist = SNew(SVerticalBox);
+	for (int32 Index = 0; Index < MostWishes; ++Index) { Wishlist->AddSlot().AutoHeight() [ Wish(Index) ]; }
 	const auto Read = [](const FString& Text) { return TAttribute<FText>::CreateLambda([Source = &Text]() { return FText::FromString(*Source); }); };
 
 	ChildSlot
@@ -52,7 +59,12 @@ void STownDisplay::Construct(const FArguments& InArgs)
 			SNew(SBox).WidthOverride(430.f)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left) [ OnPlate(Label(Read(Clock), 18, FSlateColor(White()), EFace::Bold)) ]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left) 
+				[
+					OnPlate(SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight() [ Label(Read(Clock), 18, FSlateColor(White()), EFace::Bold) ]
+						+ SVerticalBox::Slot().AutoHeight() [ Label(Read(Weather), 13, FSlateColor(White())) ])
+				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
 				[
 					SNew(SBorder).BorderImage(Plate(Ink(0.6f), Ink(0.f), 6.f, 0.f)).Padding(FMargin(12.f, 6.f, 12.f, 3.f))
@@ -82,6 +94,13 @@ void STownDisplay::Construct(const FArguments& InArgs)
 					Label(Read(Wanted), 13, FSlateColor(White()), EFace::Bold)
 				]
 			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 8.f, 0.f, 0.f)
+			[
+				SNew(SBorder).BorderImage(Plate(Ink(0.6f), Ink(0.f), 6.f, 0.f)).Padding(FMargin(12.f, 8.f, 12.f, 2.f)).Visibility(ShowIf([this]() { return bWalking && !bAsleep && !Wishes[0].Text.IsEmpty(); }))
+				[
+					SNew(SBox).WidthOverride(300.f) [ Wishlist ]
+				]
+			]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(34.f, 34.f)
 		[
@@ -90,10 +109,12 @@ void STownDisplay::Construct(const FArguments& InArgs)
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
 				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth() [ Need(TEXT("Hungry"), 0) ]
-					+ SHorizontalBox::Slot().AutoWidth() [ Need(TEXT("Tired"), 1) ]
-					+ SHorizontalBox::Slot().AutoWidth() [ Need(TEXT("Lonely"), 2) ]
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f)
+					[
+						Label(Read(Mood), 14, TAttribute<FSlateColor>::CreateLambda([this]() { return FSlateColor(MoodColor(MoodBand)); }), EFace::Bold)
+					]
+					+ SVerticalBox::Slot().AutoHeight() [ Feelings ]
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 5.f)
 				[
@@ -136,18 +157,48 @@ void STownDisplay::Construct(const FArguments& InArgs)
 	];
 }
 
-// A need stays out of sight until it starts to matter.
-TSharedRef<SWidget> STownDisplay::Need(const TCHAR* Name, int32 Which)
+// A need stays out of sight until it starts to matter, and gets a stronger word as it grows.
+TSharedRef<SWidget> STownDisplay::Need(int32 Which)
 {
-	return SNew(SBox).Padding(FMargin(0.f, 0.f, 14.f, 0.f))
-		.Visibility_Lambda([this, Which]() { return Needs[Which] >= 50 ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+	const auto Stage = [this, Which]() { return Town::FeelingStage(Needs[Which]); };
+	const auto Color = [Stage]() { return Stage() >= 3 ? Red() : Stage() == 2 ? Yellow() : White(); };
+	return SNew(SBox).Padding(FMargin(0.f, 0.f, 0.f, 6.f))
+		.Visibility_Lambda([Stage]() { return Stage() > 0 ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+		[
+			SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth()
+			[
+				SNew(SBox).WidthOverride(176.f)
+				[
+					Label(TAttribute<FText>::CreateLambda([Stage, Which]() { return FText::FromString(FString(UTF8_TO_TCHAR(Town::FeelingText(static_cast<Town::Feeling>(Which), Stage())))); }), 12,
+						TAttribute<FSlateColor>::CreateLambda([Color]() { return FSlateColor(Color()); }), EFace::Bold)
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(STownBar).Width(84.f).Height(5.f).Value_Lambda([this, Which]() { return static_cast<float>(Needs[Which]) / 100.f; }).Color_Lambda(Color)
+			]
+		];
+}
+
+// Something you want right now. The dream comes last, in yellow.
+TSharedRef<SWidget> STownDisplay::Wish(int32 Which)
+{
+	return SNew(SBox).Padding(FMargin(0.f, 0.f, 0.f, 6.f))
+		.Visibility_Lambda([this, Which]() { return Wishes[Which].Text.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight() [ Label(FText::FromString(Name), 12, TAttribute<FSlateColor>::CreateLambda([this, Which]() { return FSlateColor(Needs[Which] >= 80 ? Red() : White()); }), EFace::Bold) ]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(STownBar).Width(76.f).Height(5.f).Value_Lambda([this, Which]() { return static_cast<float>(Needs[Which]) / 100.f; })
-				.Color_Lambda([this, Which]() { return Needs[Which] >= 80 ? Red() : Yellow(); })
+				SNew(STextBlock).Font(Font(EFace::Regular, 13)).AutoWrapText(true).Justification(ETextJustify::Right)
+				.Text_Lambda([this, Which]() { return FText::FromString(Wishes[Which].Text); })
+				.ColorAndOpacity_Lambda([this, Which]() { return FSlateColor(Wishes[Which].bDream ? Yellow() : White()); })
+			]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+			[
+				SNew(STownBar).Width(110.f).Height(3.f).Value_Lambda([this, Which]() { return Wishes[Which].Done; })
+				.Color_Lambda([this, Which]() { return Wishes[Which].bDream ? Yellow() : Bright(); })
+				.Visibility(TAttribute<EVisibility>::CreateLambda([this, Which]() { return Wishes[Which].Done > 0.f ? EVisibility::HitTestInvisible : EVisibility::Collapsed; }))
 			]
 		];
 }
@@ -185,15 +236,22 @@ void STownDisplay::Look()
 	const FTownOptions& Options = Mine->GetOptions();
 	const ATownGameState* State = Mine->GetWorld()->GetGameState<ATownGameState>();
 	Clock = State ? HourText(State->TownHour).ToString() : FString();
+	Weather = State ? ToUnreal(Town::WeatherText(State->TownHour)) : FString();
 	News = State && !State->News.IsEmpty() ? TEXT("Word on the street: ") + State->News : FString();
 	Money = FString::Printf(TEXT("$%d on you   $%d in the bank"), Mine->GetCarried(), Mine->GetStashed());
 	Notice = Mine->GetNotice();
 	Wanted = Sheet.Wanted > 0 ? FString::Printf(TEXT("WANTED, level %d of 3"), Sheet.Wanted) : FString();
 	Health = static_cast<float>(Mine->GetHealth()) / static_cast<float>(FMath::Max(1, Mine->GetMaxHealth()));
 	Breath = Mine->GetBreath() / FMath::Max(1.f, Mine->GetMaxBreath());
-	Needs[0] = Sheet.Hunger;
-	Needs[1] = Sheet.Tired;
-	Needs[2] = Sheet.Lonely;
+	for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(Needs)); ++Index) { Needs[Index] = Sheet.Feelings.IsValidIndex(Index) ? Sheet.Feelings[Index] : 0; }
+	MoodBand = FMath::Clamp(Sheet.MoodBand, 0, static_cast<int32>(Town::MoodBand::Count) - 1);
+	Mood = FString(TEXT("Mood: ")) + FString(UTF8_TO_TCHAR(Town::ToText(static_cast<Town::MoodBand>(MoodBand)))) + (Sheet.bSick ? TEXT(", and sick") : TEXT(""));
+	for (int32 Index = 0; Index < MostWishes; ++Index)
+	{
+		Wishes[Index].Text = Sheet.Wants.IsValidIndex(Index) ? Sheet.Wants[Index] : FString();
+		Wishes[Index].Done = Sheet.WantDone.IsValidIndex(Index) ? Sheet.WantDone[Index] : 0.f;
+		Wishes[Index].bDream = Sheet.WantDreams.IsValidIndex(Index) && Sheet.WantDreams[Index];
+	}
 	bAsleep = Mine->IsAsleep();
 
 	const ATownNpc* Near = bAsleep ? nullptr : Mine->FindNpc();

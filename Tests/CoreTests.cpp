@@ -1271,6 +1271,9 @@ int main()
 		T.Begin();
 		Player& P = T.Me();
 		CHECK(Sim::LandNumber(0.f, 0.f) >= 0 && Sim::LandNumber(0.f, 0.f) != Sim::LandNumber(100.f, 0.f) && Sim::LandNumber(0.f, 100.f) != Sim::LandNumber(100.f, 0.f));
+		float BackX = 0.f, BackY = 0.f;
+		Sim::LandSpot(Sim::LandNumber(-188500.f, 97400.f), BackX, BackY);
+		CHECK(BackX == -188500.f && BackY == 97400.f);
 		CHECK(Sim::LandNumber(500000.f, 0.f) == -1 && Sim::LandNumber(0.f, 260000.f) == -1 && Sim::LandNumber(-188500.f, -97500.f) >= 0 && Sim::LandNumber(148600.f, 135600.f) >= 0);
 		CHECK(Sim::LandNumber(1234.f, -4321.f) == Sim::LandNumber(1230.f, -4290.f));
 		Nearby Tree; Tree.Tree = Sim::LandNumber(5000.f, 9000.f);

@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/TownTypes.h"
 #include "UI/TownStyle.h"
 
 class ATownHud;
@@ -17,17 +18,22 @@ public:
 
 private:
 	const ATownPlayer* Me() const;
-	TSharedRef<SWidget> Need(const TCHAR* Name, int32 Which);
+	TSharedRef<SWidget> Need(int32 Which);
+	TSharedRef<SWidget> Wish(int32 Which);
 	TSharedRef<SWidget> Prompt(const TCHAR* KeyName, FString STownDisplay::* Text);
 	void Look();
 
 	TWeakObjectPtr<ATownHud> Hud;
 	double NextLook = 0.0;
 	// Looked up a few times a second, then only read by the widgets.
-	FString Clock, Money, News, Notice, Speech, PromptE, PromptQ, PromptF, Wanted;
+	FString Clock, Weather, Mood, Money, News, Notice, Speech, PromptE, PromptQ, PromptF, Wanted;
 	float Health = 1.f;
 	float Breath = 1.f;
-	int32 Needs[3] = {0, 0, 0};
+	int32 Needs[static_cast<int32>(Town::Feeling::Count)] = {};
+	int32 MoodBand = 2;
+	static constexpr int32 MostWishes = 4;
+	struct FWish { FString Text; float Done = 0.f; bool bDream = false; };
+	FWish Wishes[MostWishes];
 	bool bAsleep = false;
 	bool bWalking = true; // no screen is open
 };

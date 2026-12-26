@@ -6,6 +6,8 @@
 
 class ATownDrop;
 class ATownInterior;
+class ATownLand;
+class ATownLots;
 class ATownNpc;
 
 // Host only. Builds the test block, runs the clock and the game master.
@@ -39,6 +41,8 @@ private:
 
 	UPROPERTY() TMap<int32, TObjectPtr<ATownNpc>> Bodies;
 	UPROPERTY() TMap<int32, TObjectPtr<ATownInterior>> Interiors;
+	UPROPERTY() TObjectPtr<ATownLand> Land;
+	UPROPERTY() TObjectPtr<ATownLots> Sites;
 	TMap<int32, uint8> BodyPlaces; // which place each body was put in
 	UPROPERTY() TArray<TObjectPtr<ATownDrop>> Drops;
 	int32 DropDay = -1;

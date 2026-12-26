@@ -13,12 +13,23 @@ struct FTownSheet
 	UPROPERTY() bool bReady = true;
 	UPROPERTY() bool bWoman = false;
 	UPROPERTY() int32 Points = 0;
-	UPROPERTY() int32 Hunger = 0;
-	UPROPERTY() int32 Tired = 0;
-	UPROPERTY() int32 Lonely = 0;
+	UPROPERTY() TArray<int32> Feelings;    // 0 fine, 100 desperate, in the order of Town::Feeling
+	UPROPERTY() bool bSick = false;
+	UPROPERTY() int32 Mood = 50;           // 0..100
+	UPROPERTY() int32 MoodBand = 2;
+	UPROPERTY() TArray<FString> MoodCauses;
+	UPROPERTY() TArray<int32> MoodChanges;
+	UPROPERTY() TArray<FString> Wants;     // the dream comes last
+	UPROPERTY() TArray<float> WantDone;    // 0..1
+	UPROPERTY() TArray<int32> WantPlaces;  // which one to let go of
+	UPROPERTY() TArray<bool> WantDreams;
+	UPROPERTY() int32 DreamsDone = 0;
 	UPROPERTY() int32 Wanted = 0;
 	UPROPERTY() int32 Lives = 0;
 	UPROPERTY() int32 Employer = -1;
+	UPROPERTY() int32 HomeHouse = -1;      // the number of the house you own and live in
+	UPROPERTY() FVector HomeSpot = FVector::ZeroVector;
+	UPROPERTY() TArray<int32> Farms;       // kinds of farm you rent
 	UPROPERTY() FString Reputation;
 	UPROPERTY() TArray<int32> Traits;
 	UPROPERTY() TArray<int32> Practice;
@@ -34,6 +45,7 @@ struct FTownSheet
 		Town::Player Out;
 		Out.Points = Points;
 		Out.Woman = bWoman ? 1 : 0;
+		Out.Feats[static_cast<int32>(Town::Feat::DreamsDone)] = DreamsDone;
 		for (int32 Index = 0; Index < FMath::Min(Traits.Num(), static_cast<int32>(Town::Base::Count)); ++Index) { Out.Traits[Index] = Traits[Index]; }
 		for (int32 Index = 0; Index < FMath::Min(Practice.Num(), static_cast<int32>(Town::Skill::Count)); ++Index) { Out.Practice[Index] = Practice[Index]; }
 		for (const int32 Learned : Perks) { Out.Perks.insert(Learned); }

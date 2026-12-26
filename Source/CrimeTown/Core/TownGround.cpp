@@ -33,6 +33,12 @@ int Sim::LandNumber(float X, float Y)
 	return static_cast<int>(std::lround(West)) * Across + static_cast<int>(std::lround(Up));
 }
 
+void Sim::LandSpot(int Number, float& X, float& Y)
+{
+	X = static_cast<float>(Number / Across - Across / 2) * 100.f;
+	Y = static_cast<float>(South - Number % Across) * 100.f;
+}
+
 int Sim::TreeState(int Number) const
 {
 	const auto Found = Trees.find(Number);

@@ -106,6 +106,7 @@ public:
 
 	// Land. See TownGround.cpp.
 	static int LandNumber(float X, float Y); // one for every meter of town, from centimeters. Round ground to the nearest 200 first. -1 is out of bounds
+	static void LandSpot(int Number, float& X, float& Y); // and back again
 	int TreeState(int Number) const;         // 0 standing, 1 a stump, 2 a sapling
 	int GroundAt(int Number) const;          // steps of 25 cm, -12 to 12
 	const std::map<int, int>& Dug() const { return Ground; }

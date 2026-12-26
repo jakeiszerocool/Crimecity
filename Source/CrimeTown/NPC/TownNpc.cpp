@@ -250,10 +250,7 @@ void ATownNpc::TakeHit(ATownPlayer* Attacker)
 	{
 		Sim.Commit(Town::Deed::Kill, Attacker->GetPersonId(), PersonId, Here, Seen);
 		Attacker->RefreshFromTown();
-		bDown = true;
-		LastLine.Empty();
-		OnRep_Down();
-		SetLifeSpan(120.f);
+		Fall();
 		return;
 	}
 	// One beating is one memory, not one per punch.
@@ -264,6 +261,14 @@ void ATownNpc::TakeHit(ATownPlayer* Attacker)
 		Sim.Commit(Town::Deed::Hurt, LastHurtBy, PersonId, Here, Seen);
 		Attacker->RefreshFromTown();
 	}
+}
+
+void ATownNpc::Fall()
+{
+	bDown = true;
+	LastLine.Empty();
+	OnRep_Down();
+	SetLifeSpan(120.f);
 }
 
 void ATownNpc::OnRep_Down()

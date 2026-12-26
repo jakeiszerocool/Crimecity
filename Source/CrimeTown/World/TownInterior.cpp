@@ -30,7 +30,8 @@ struct FPlan
 
 FPlan PlanFor(int32 House)
 {
-	const int32 Slot = House >= 0 ? 10 + FMath::Max(0, HouseRank(House)) : FMath::Clamp(-House - 10, 0, 9);
+	// Houses that players built get a row of their own, past all the others.
+	const int32 Slot = House >= Town::FirstLot ? 5000 + (House - Town::FirstLot) / 10 % 100 : House >= 0 ? 10 + FMath::Max(0, HouseRank(House)) : FMath::Clamp(-House - 10, 0, 9);
 	const int32 Wealth = House >= 0 ? Town::Sim::LookUpHouse(House).Wealth : 2;
 	FPlan Out;
 	Out.Center = FVector(-200000.0 + 2500.0 * (Slot % 100), 225000.0 + 2500.0 * (Slot / 100), 0.0);
@@ -56,6 +57,9 @@ FVector ItemSpot(const FPlan& Plan, int32 Item)
 	default: return Plan.At(X - 180.0, -Y + 40.0, 0.0);       // study floor
 	}
 }
+
+// The shower stands in the corner of the bedroom, between the two doorways.
+FVector ShowerSpot(const FPlan& Plan) { return Plan.At(-75.0, 75.0, 0.0); }
 
 struct FItemLook { const char* Name; FVector Size; FLinearColor Color; };
 const FItemLook ItemLooks[] = {
@@ -83,6 +87,9 @@ void ATownInterior::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ATownInterior, House);
 	DOREPLIFETIME(ATownInterior, Taken);
+	DOREPLIFETIME(ATownInterior, Look);
+	DOREPLIFETIME(ATownInterior, Furniture);
+	DOREPLIFETIME(ATownInterior, Fixed);
 }
 
 void ATownInterior::BeginPlay()
@@ -128,6 +135,15 @@ bool ATownInterior::IsAtDoor(int32 InHouse, const FVector& Near)
 	return FVector::DistSquared2D(EntrySpot(InHouse), Near) < FMath::Square(150.0) || (!Plan.bOneRoom && FVector::DistSquared2D(Back, Near) < FMath::Square(150.0));
 }
 
+Town::Corner ATownInterior::CornerAt(int32 InHouse, const FVector& Near)
+{
+	const FPlan Plan = PlanFor(InHouse);
+	if (Plan.bOneRoom) { return Town::Corner::Any; }
+	if (FVector::DistSquared2D(ShowerSpot(Plan), Near) < FMath::Square(150.0)) { return Town::Corner::Bath; }
+	const bool bLeft = (Near.X - Plan.Center.X) * Plan.Side < 0.0, bFront = Near.Y < Plan.Center.Y;
+	return bFront ? (bLeft ? Town::Corner::Lounge : Town::Corner::Bench) : bLeft ? Town::Corner::Bed : Town::Corner::Kitchen;
+}
+
 int32 ATownInterior::ItemNear(int32 InHouse, const FVector& Near)
 {
 	if (InHouse < 0) { return INDEX_NONE; }
@@ -167,16 +183,20 @@ void ATownInterior::Build()
 	const double X = Plan.HalfX, Y = Plan.HalfY;
 	const FLinearColor Walls[] = {FLinearColor(0.72f, 0.68f, 0.58f), FLinearColor(0.55f, 0.62f, 0.62f), FLinearColor(0.68f, 0.58f, 0.5f), FLinearColor(0.6f, 0.65f, 0.55f), FLinearColor(0.75f, 0.74f, 0.7f)};
 	const FLinearColor Fabrics[] = {FLinearColor(0.12f, 0.18f, 0.3f), FLinearColor(0.3f, 0.12f, 0.1f), FLinearColor(0.16f, 0.24f, 0.14f), FLinearColor(0.28f, 0.24f, 0.2f)};
-	const int32 Look = FMath::Abs(House);
-	const FLinearColor Paint = Walls[Look % 5], Fabric = Fabrics[Look / 5 % 4];
-	const FLinearColor Wood(0.22f, 0.12f, 0.06f), White(0.8f, 0.8f, 0.78f), Dark(0.06f, 0.05f, 0.05f);
+	const int32 Style = FMath::Abs(House);
+	// Repairs, in the order of Town::Sim's list: wiring, pipes, cabinets, floors, paint.
+	const auto IsFixed = [this](int32 Part) { return ((Fixed >> Part) & 1) != 0; };
+	const FLinearColor Paint = IsFixed(4) ? Walls[Style % 5] : FLinearColor(0.34f, 0.31f, 0.25f), Fabric = Fabrics[Style / 5 % 4];
+	const FLinearColor Wood(0.22f, 0.12f, 0.06f), White(0.8f, 0.8f, 0.78f), Dark(0.06f, 0.05f, 0.05f), Metal(0.35f, 0.36f, 0.38f);
+	const bool bLivedIn = Look == static_cast<uint8>(ELook::LivedIn), bYours = Look == static_cast<uint8>(ELook::Yours);
+	const auto Bought = [this, bYours](Town::Fixture What) { return bYours && ((Furniture >> static_cast<int32>(What)) & 1) != 0; };
 
 	const auto Put = [&](double AtX, double AtY, double AtZ, double SizeX, double SizeY, double SizeZ, const FLinearColor& Color, bool bSolid = true)
 	{
 		return AddBox(Plan.At(AtX, AtY, AtZ), FVector(SizeX, SizeY, SizeZ), Color, bSolid);
 	};
 	// The town's ground does the standing. This is only what the floor looks like.
-	Put(0.0, 0.0, 1.0, X * 2.0, Y * 2.0, 2.0, Wood * 1.6f, false);
+	Put(0.0, 0.0, 1.0, X * 2.0, Y * 2.0, 2.0, IsFixed(3) ? Wood * 1.6f : FLinearColor(0.2f, 0.19f, 0.17f), false);
 	Put(0.0, 0.0, WallHeight + 5.0, X * 2.0 + 20.0, Y * 2.0 + 20.0, 10.0, White);
 	Put(0.0, -Y, WallHeight / 2.0, X * 2.0, 20.0, WallHeight, Paint);
 	Put(0.0, Y, WallHeight / 2.0, X * 2.0, 20.0, WallHeight, Paint);
@@ -188,7 +208,7 @@ void ATownInterior::Build()
 		Lamp->SetMobility(EComponentMobility::Movable);
 		Lamp->SetRelativeLocation(Plan.At(AtX, AtY, WallHeight - 40.0));
 		Lamp->SetIntensityUnits(ELightUnits::Lumens);
-		Lamp->SetIntensity(1100.f);
+		Lamp->SetIntensity(IsFixed(0) ? 1100.f : 260.f); // one bare bulb
 		Lamp->SetLightColor(FLinearColor(1.f, 0.88f, 0.7f));
 		Lamp->SetAttenuationRadius(800.f);
 		Lamp->SetupAttachment(RootComponent);
@@ -231,22 +251,68 @@ void ATownInterior::Build()
 		Put(X / 2.0, Y - 12.0, DoorHeight / 2.0, 100.0, 8.0, DoorHeight, White, false);
 
 		// Living room
-		Put(-X + 60.0, -Y / 2.0, 20.0, 50.0, 170.0, 40.0, Wood);
-		Put(-X + 330.0, -Y / 2.0 + 40.0, 22.0, 90.0, 160.0, 44.0, Fabric);
-		Put(-X + 368.0, -Y / 2.0 + 40.0, 62.0, 16.0, 160.0, 40.0, Fabric);
-		Put(-60.0, -Y + 45.0, 42.0, 90.0, 45.0, 84.0, Wood);
-		// Study
-		Put(X - 60.0, -Y / 2.0, 37.0, 80.0, 160.0, 74.0, Wood);
-		Put(X - 140.0, -Y / 2.0, 23.0, 50.0, 50.0, 46.0, Dark);
-		Put(60.0, -Y + 30.0, 100.0, 90.0, 35.0, 200.0, Wood);
-		// Bedroom
-		Bed(-X / 2.0, 160.0);
-		Put(-X / 2.0 + 120.0, Y - 45.0, 23.0, 45.0, 45.0, 46.0, Wood);
-		Put(-X + 60.0, Y - 330.0, 42.0, 50.0, 110.0, 84.0, Wood);
+		if (bLivedIn || Bought(Town::Fixture::Couch))
+		{
+			Put(-X + 330.0, -Y / 2.0 + 40.0, 22.0, 90.0, 160.0, 44.0, Fabric);
+			Put(-X + 368.0, -Y / 2.0 + 40.0, 62.0, 16.0, 160.0, 40.0, Fabric);
+		}
+		if (bLivedIn || Bought(Town::Fixture::Television)) { Put(-X + 60.0, -Y / 2.0, 20.0, 50.0, 170.0, 40.0, Wood); }
+		if (Bought(Town::Fixture::Television) || (House < 0 && bLivedIn)) { Put(-X + 60.0, -Y / 2.0, 75.0, 12.0, 120.0, 70.0, Dark, false); }
+		if (bLivedIn) { Put(-60.0, -Y + 45.0, 42.0, 90.0, 45.0, 84.0, Wood); }
+		if (Bought(Town::Fixture::WoodStove))
+		{
+			Put(-55.0, -Y + 60.0, 45.0, 70.0, 70.0, 70.0, Dark);
+			Put(-55.0, -Y + 60.0, 185.0, 16.0, 16.0, 210.0, Dark, false);
+		}
+		if (Bought(Town::Fixture::Rug)) { Put(-X + 190.0, -Y / 2.0 + 40.0, 3.0, 180.0, 220.0, 2.0, FLinearColor(0.3f, 0.07f, 0.06f), false); }
+		// Study, or a workshop if you buy the things for one
+		if (bLivedIn)
+		{
+			Put(X - 60.0, -Y / 2.0, 37.0, 80.0, 160.0, 74.0, Wood);
+			Put(X - 140.0, -Y / 2.0, 23.0, 50.0, 50.0, 46.0, Dark);
+		}
+		if (bLivedIn || Bought(Town::Fixture::Bookshelf)) { Put(60.0, -Y + 30.0, 100.0, 90.0, 35.0, 200.0, Wood); }
+		if (Bought(Town::Fixture::Workbench))
+		{
+			Put(X - 55.0, -Y / 2.0, 44.0, 75.0, 190.0, 88.0, Wood * 1.4f);
+			Put(X - 16.0, -Y / 2.0, 140.0, 6.0, 170.0, 70.0, Metal, false);
+		}
+		if (Bought(Town::Fixture::WeightBench))
+		{
+			Put(X / 2.0 - 30.0, -Y + 120.0, 24.0, 40.0, 130.0, 48.0, Dark);
+			Put(X / 2.0 - 30.0, -Y + 75.0, 105.0, 170.0, 6.0, 6.0, Metal, false);
+			for (const double Side : {-75.0, 75.0}) { Put(X / 2.0 - 30.0 + Side, -Y + 75.0, 105.0, 10.0, 42.0, 42.0, Dark, false); }
+		}
+		// Bedroom, with the shower in its corner
+		if (bLivedIn || Bought(Town::Fixture::GoodBed)) { Bed(-X / 2.0, 160.0); }
+		else if (bYours)
+		{
+			Put(-X / 2.0, Y - 110.0, 10.0, 110.0, 195.0, 20.0, White * 0.7f); // a mattress on the floor
+			Put(-X / 2.0, Y - 35.0, 24.0, 60.0, 40.0, 10.0, Fabric, false);
+		}
+		if (bLivedIn)
+		{
+			Put(-X / 2.0 + 120.0, Y - 45.0, 23.0, 45.0, 45.0, 46.0, Wood);
+			Put(-X + 60.0, Y - 330.0, 42.0, 50.0, 110.0, 84.0, Wood);
+		}
+		if (Bought(Town::Fixture::Strongbox)) { Put(-X + 45.0, Y - 45.0, 28.0, 55.0, 55.0, 56.0, Metal); }
+		{
+			const FVector Shower = ShowerSpot(Plan) - Plan.Center;
+			const double At = Shower.X * Plan.Side;
+			Put(At, Shower.Y, 5.0, 110.0, 110.0, 10.0, White, false);
+			Put(At - 55.0, Shower.Y, 100.0, 4.0, 110.0, 190.0, FLinearColor(0.45f, 0.55f, 0.58f), false);
+			if (IsFixed(1)) { Put(At + 45.0, Shower.Y, 205.0, 40.0, 10.0, 6.0, Metal, false); }
+		}
 		// Kitchen
-		Put(X - 45.0, Y / 2.0, 43.0, 65.0, 220.0, 86.0, White);
-		Put(X - 45.0, Y - 60.0, 92.0, 70.0, 75.0, 184.0, White * 0.8f);
-		Put(100.0, Y - 60.0, 37.0, 90.0, 90.0, 74.0, Wood);
+		if (IsFixed(2))
+		{
+			Put(X - 45.0, Y / 2.0, 43.0, 65.0, 220.0, 86.0, White);
+			Put(X - 28.0, Y / 2.0, 190.0, 36.0, 220.0, 70.0, White, false);
+		}
+		if (bLivedIn || bYours) { Put(X - 45.0, Y - 60.0, 92.0, 70.0, 75.0, 184.0, White * 0.8f); }
+		if (Bought(Town::Fixture::Freezer)) { Put(X - 180.0, Y - 50.0, 45.0, 130.0, 65.0, 90.0, White); }
+		if (bLivedIn || bYours) { Put(100.0, Y - 60.0, 37.0, 90.0, 90.0, 74.0, Wood); }
+		if (Bought(Town::Fixture::Scale)) { Put(100.0, Y - 60.0, 78.0, 22.0, 18.0, 6.0, Metal, false); }
 		for (const double RoomX : {-X / 2.0, X / 2.0}) { for (const double RoomY : {-Y / 2.0, Y / 2.0}) { Light(RoomX, RoomY); } }
 	}
 

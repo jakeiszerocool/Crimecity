@@ -12,6 +12,8 @@
 #include "Player/TownTalkComponent.h"
 #include "UI/TownHud.h"
 #include "UnrealClient.h"
+#include "World/TownGameMode.h"
+#include "World/TownLots.h"
 #include "World/TownProps.h"
 #include "World/TownSubsystem.h"
 
@@ -40,7 +42,9 @@ void StartTownShots(ATownHud* Hud)
 		Who.Carried = 340;
 		Who.Stashed = 1250;
 		Who.Hunger = 55;
-		Who.Tired = 82;
+		Who.Tired = 88;
+		Who.Stress = 72;
+		Who.Moments[static_cast<int32>(Town::Moment::GoodWork)] = Sim.Hour() + 6;
 		Sim.LearnPerk(Who.Id, Town::Perk::HeavyHands);
 		Sim.LearnPerk(Who.Id, Town::Perk::Haggler);
 		Sim.LearnPerk(Who.Id, Town::Perk::LocksAndWires);
@@ -95,15 +99,56 @@ void StartTownShots(ATownHud* Hud)
 	});
 	Steps.Add([](ATownHud&, ATownPlayer&) {});
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("19_parked_car")); });
-	static const TCHAR* const Games[] = {TEXT("20_lock"), TEXT("21_safe"), TEXT("22_wires"), TEXT("23_pocket"), TEXT("24_shelves"), TEXT("25_books"), TEXT("26_mop"), TEXT("27_trays"), TEXT("28_pour"), TEXT("29_change")};
-	for (int32 Kind = 0; Kind < static_cast<int32>(UE_ARRAY_COUNT(Games)); ++Kind)
+	// Home, with furniture in it, then an empty lot with a house halfway built.
+	Steps.Add([](ATownHud&, ATownPlayer& Me)
 	{
-		Steps.Add([Kind](ATownHud&, ATownPlayer& Me)
+		Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+		Town::Player& Who = *Sim.FindPlayer(Me.GetPersonId());
+		Who.Lives = static_cast<int32>(Town::Home::Apartment);
+		Who.Furniture = 0xfff;
+		Who.Inside = Sim.HomeNumber(Who.Id);
+		Me.RefreshFromTown();
+	});
+	Steps.Add([](ATownHud&, ATownPlayer&) {});
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("12_home")); });
+	for (int32 Stage = 3; Stage <= Town::BuildStages; Stage += 2)
+	{
+		Steps.Add([Stage](ATownHud&, ATownPlayer& Me)
+		{
+			Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+			Town::Player& Who = *Sim.FindPlayer(Me.GetPersonId());
+			if (Who.Estates.empty()) { Who.Estates.push_back(Town::Estate()); }
+			Who.Estates[0].House = Town::FirstLot + 3;
+			Who.Estates[0].Stage = Stage;
+			Sim.StepOutside(Who.Id);
+			Me.RefreshFromTown();
+			if (ATownGameMode* Mode = Me.GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->SyncPeople(); }
+			const FVector Front = FrontOf(Town::FirstLot + 3);
+			const Town::LotPlace& Lot = Town::Lots()[0];
+			const FVector Middle(Lot.X, Lot.Y, Front.Z);
+			const FVector Away = (Front - Middle).GetSafeNormal2D();
+			const FRotator Facing = (-Away).Rotation();
+			Me.TeleportTo(Front + Away * 700.0, Facing, false, true);
+			if (Me.GetController()) { Me.GetController()->SetControlRotation(Facing); }
+		});
+		Steps.Add([](ATownHud&, ATownPlayer&) {});
+		Steps.Add([Shoot, Stage](ATownHud&, ATownPlayer&) { Shoot(*FString::Printf(TEXT("13_building_%d"), Stage)); });
+	}
+	const struct { Town::Task What; const TCHAR* Name; } Games[] = {{Town::Task::PickLock, TEXT("20_lock")}, {Town::Task::CrackSafe, TEXT("21_safe")}, {Town::Task::CutAlarm, TEXT("22_wires")}, {Town::Task::LiftWallet, TEXT("23_pocket")},
+		{Town::Task::StockShelves, TEXT("24_shelves")}, {Town::Task::ShelveBooks, TEXT("25_books")}, {Town::Task::MopHall, TEXT("26_mop")}, {Town::Task::DeliverTrays, TEXT("27_trays")}, {Town::Task::PourMetal, TEXT("28_pour")},
+		{Town::Task::RingUp, TEXT("29_change")}, {Town::Task::BagUp, TEXT("30_bags")}, {Town::Task::MilkCows, TEXT("31_milk")}, {Town::Task::MendFence, TEXT("32_fence")}, {Town::Task::FellTree, TEXT("33_tree")},
+		{Town::Task::SearchRooms, TEXT("34_rooms")}, {Town::Task::Exam, TEXT("35_exam")}, {Town::Task::SetSaw, TEXT("36_saw")}, {Town::Task::ShakeDown, TEXT("37_shakedown")}};
+	for (const auto& Known : Games)
+	{
+		const Town::Task What = Known.What;
+		const TCHAR* const Name = Known.Name;
+		Steps.Add([What](ATownHud&, ATownPlayer& Me)
 		{
 			Town::Player& Who = *Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().FindPlayer(Me.GetPersonId());
-			Town::MiniGame Fresh(static_cast<Town::GameKind>(Kind), 4242u);
+			Town::MiniGame Fresh(What, 4242u);
 			Fresh.Number = Who.Game.Number + 1;
 			Fresh.Active = true;
+			Fresh.Subject = What == Town::Task::Exam ? static_cast<int32>(Town::Course::LawSchool) : 0;
 			Fresh.Rounds = 3;
 			Fresh.MaxMisses = 5;
 			Fresh.At = 12;
@@ -111,7 +156,7 @@ void StartTownShots(ATownHud* Hud)
 			Fresh.Moves = 24;
 			Who.Game = Fresh;
 		});
-		Steps.Add([Shoot, Kind](ATownHud&, ATownPlayer&) { Shoot(Games[Kind]); });
+		Steps.Add([Shoot, Name](ATownHud&, ATownPlayer&) { Shoot(Name); });
 	}
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
 
