@@ -88,6 +88,7 @@ void ATownBarricades::AddPart(int32 Post, const FVector& Center, const FVector& 
 	Part->SetRelativeTransform(FTransform(Turn, Center, Size / 100.0) * PostFrame(Post));
 	if (bSolid) { Part->SetCollisionProfileName(TEXT("BlockAll")); }
 	else { Part->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
+	Part->SetCullDistance(20000.f); // a full barricade is over a hundred pieces
 	Part->SetupAttachment(RootComponent);
 	Part->RegisterComponent();
 	if (UMaterialInstanceDynamic* Paint = Part->CreateDynamicMaterialInstance(0)) { Paint->SetVectorParameterValue(TEXT("Color"), Color); }
@@ -127,7 +128,7 @@ void ATownBarricades::Build(int32 Post)
 			Put(Side * 60.0, Side * (Half + 20.0), 490.0, 20.0, 110.0, 40.0, Steel, false);
 			Put(Side * 72.0, Side * (Half + 20.0), 490.0, 4.0, 100.0, 32.0, Lamp, false);
 		}
-		const double TruckX = 620.0, TruckY = -Half + 160.0;
+		const double TruckX = 820.0, TruckY = -Half + 160.0; // behind where the soldiers stand
 		Put(TruckX + 60.0, TruckY, 175.0, 420.0, 220.0, 170.0, Olive); // the canvas over the back
 		Put(TruckX - 235.0, TruckY, 150.0, 130.0, 210.0, 130.0, Olive);
 		Put(TruckX - 345.0, TruckY, 115.0, 100.0, 200.0, 70.0, Olive);
