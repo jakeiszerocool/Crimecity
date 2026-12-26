@@ -12,6 +12,7 @@
 #include "Player/TownTalkComponent.h"
 #include "UI/TownHud.h"
 #include "UnrealClient.h"
+#include "World/TownProps.h"
 #include "World/TownSubsystem.h"
 
 void StartTownShots(ATownHud* Hud)
@@ -74,6 +75,26 @@ void StartTownShots(ATownHud* Hud)
 	}
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("11_waypoint")); });
+	Steps.Add([](ATownHud&, ATownPlayer& Me)
+	{
+		// Next to the closest parked car, facing it.
+		FVector Car = FVector::ZeroVector;
+		double Closest = TNumericLimits<double>::Max();
+		ForEachKitPiece([&](const TCHAR* Mesh, const FVector& Where)
+		{
+			const double Far = FVector::DistSquared2D(Where, Me.GetActorLocation());
+			if (Far < Closest && FCString::Strncmp(Mesh, TEXT("SM_Car"), 6) == 0) { Closest = Far; Car = Where; }
+		});
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			const FRotator Facing(0.0, 90.0 * Side, 0.0);
+			if (!Me.TeleportTo(FVector(Car.X, Car.Y, 110.0) - Facing.Vector() * 240.0, Facing)) { continue; }
+			if (Me.GetController()) { Me.GetController()->SetControlRotation(Facing); }
+			break;
+		}
+	});
+	Steps.Add([](ATownHud&, ATownPlayer&) {});
+	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("19_parked_car")); });
 	static const TCHAR* const Games[] = {TEXT("20_lock"), TEXT("21_safe"), TEXT("22_wires"), TEXT("23_pocket"), TEXT("24_shelves"), TEXT("25_books"), TEXT("26_mop"), TEXT("27_trays"), TEXT("28_pour"), TEXT("29_change")};
 	for (int32 Kind = 0; Kind < static_cast<int32>(UE_ARRAY_COUNT(Games)); ++Kind)
 	{
