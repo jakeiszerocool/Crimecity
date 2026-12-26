@@ -1,6 +1,6 @@
 name: Unreal check
 # Compiles the game in Epic's prebuilt Linux image, tries the art import, and lets the game play itself for a few minutes without a screen.
-# Nothing it builds is published. Started by hand with "photos" on, it also tries to take pictures, which is slow without a graphics card.
+# Nothing it builds is published. Started by hand with "photos" on, or with [photos] in the commit message, it also tries to take pictures, which is slow without a graphics card.
 #
 # Setup: link your Epic account to GitHub and accept the EpicGames invitation, then save a classic token
 # that has only read:packages as the repository secret UNREAL_IMAGE_TOKEN. See README.md.
@@ -25,7 +25,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: unreal-${{ github.ref }}-${{ inputs.photos }}
+  group: unreal-${{ github.ref }}-${{ inputs.photos || contains(github.event.head_commit.message, '[photos]') }}
   cancel-in-progress: true
 
 env:
@@ -174,7 +174,7 @@ jobs:
           fi
 
       - name: Photograph the game
-        if: ${{ inputs.photos }}
+        if: ${{ inputs.photos || contains(github.event.head_commit.message, '[photos]') }}
         continue-on-error: true
         timeout-minutes: 170
         run: |
@@ -187,7 +187,7 @@ jobs:
           ls -la Saved/TownShots
 
       - uses: actions/upload-artifact@v6
-        if: ${{ always() && inputs.photos }}
+        if: ${{ always() && (inputs.photos || contains(github.event.head_commit.message, '[photos]')) }}
         with:
           name: photos
           path: Saved/TownShots/*.png
