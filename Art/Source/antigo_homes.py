@@ -12,6 +12,12 @@ from shapely.geometry import Point
 
 SIDING = (("SidingWhite", 9), ("SidingCream", 5), ("SidingGrey", 5), ("SidingTan", 5), ("SidingSage", 2), ("SidingSky", 3), ("SidingBrown", 2), ("SidingYellow", 2), ("SidingRed", 1), ("SidingSlate", 3), ("SidingGreen", 1))
 BRICKS = (("BrickRed", 3), ("BrickBrown", 2), ("PaleTan", 2))
+def night_pane(x, y, z, early=30, late=5):
+    """Which glass a window gets: some light up in the evening, a few burn all night. Depends only on where the window is."""
+    k = (round(x * 7) * 73856093 ^ round(y * 7) * 19349663 ^ round(z * 7) * 83492791) % 1009 * 100 // 1009
+    return "NightLate" if k < late else "NightEarly" if k < late + early else "PaneDark"
+
+
 METAL = (("RibWhite", 4), ("SidingTan", 3), ("RibSteel", 2), ("SidingGrey", 2), ("SidingWhite", 2), ("SidingGreen", 1), ("SidingRed", 1), ("SidingBrown", 1))
 DOORS = ("PaintMaroon", "PaintNavy", "Wood", "PaintWhite", "PaintGreen", "PaintBrown", "PaintBlack", "PaintRed")
 SHUTTERS = ("PaintBlack", "PaintNavy", "PaintGreen", "PaintMaroon", "PaintBrown")
@@ -168,7 +174,7 @@ class Home:
     def pane(self, at, s, w, z0, z1, bars=True, shutters=False, frame=None):
         r, frame = self.r, frame or self.trim
         r.wall(at(s - w / 2 - 0.09), at(s + w / 2 + 0.09), z0 - 0.1, z1 + 0.09, frame, 0.03)
-        r.wall(at(s - w / 2), at(s + w / 2), z0, z1, "PaneDark", 0.05)
+        r.wall(at(s - w / 2), at(s + w / 2), z0, z1, night_pane(*at(s), z0), 0.05)
         if bars and w < 1.35:
             r.wall(at(s - w / 2), at(s + w / 2), (z0 + z1) / 2 - 0.025, (z0 + z1) / 2 + 0.025, frame, 0.07)
         elif bars:

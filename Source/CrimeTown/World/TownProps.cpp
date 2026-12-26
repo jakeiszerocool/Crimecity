@@ -1,11 +1,8 @@
 #include "World/TownProps.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Components/BoxComponent.h"
-#include "Components/DirectionalLightComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
-#include "Components/SkyAtmosphereComponent.h"
-#include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Core/TownSim.h"
@@ -17,6 +14,7 @@
 #include "Player/TownPlayer.h"
 #include "UObject/ConstructorHelpers.h"
 #include "World/TownGameMode.h"
+#include "World/TownSky.h"
 #include "World/TownSubsystem.h"
 
 namespace
@@ -69,6 +67,16 @@ TMap<FName, FAssetData> KitAssets()
 void ForEachKitPiece(TFunctionRef<void(const TCHAR* Mesh, const FVector& Where)> Visit)
 {
 	for (const FKitPiece& Piece : KitPieces) { Visit(Piece.Mesh, FVector(Piece.X, Piece.Y, Piece.Z)); }
+}
+
+TArray<FTransform> KitSpots(const TCHAR* Mesh)
+{
+	TArray<FTransform> Out;
+	for (const FKitPiece& Piece : KitPieces)
+	{
+		if (FCString::Strcmp(Piece.Mesh, Mesh) == 0) { Out.Add(FTransform(FRotator(0.f, Piece.Yaw, 0.f), FVector(Piece.X, Piece.Y, Piece.Z))); }
+	}
+	return Out;
 }
 
 UStaticMesh* FindKitMesh(const FString& Name)
@@ -210,19 +218,6 @@ ATownTestBlock::ATownTestBlock()
 	AddBox(TEXT("StoreRight"), FVector(500.f, 1100.f, 150.f), FVector(20.f, 600.f, 300.f));
 	AddBox(TEXT("StoreRoof"), FVector(0.f, 1100.f, 310.f), FVector(1040.f, 640.f, 20.f));
 
-	UDirectionalLightComponent* Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
-	Sun->SetupAttachment(RootComponent);
-	Sun->SetRelativeRotation(FRotator(-40.f, 29.f, 0.f)); // a summer afternoon
-	Sun->SetMobility(EComponentMobility::Movable);
-	Sun->SetIntensity(8.f);
-	Sun->bAtmosphereSunLight = true;
-	USkyAtmosphereComponent* Sky = CreateDefaultSubobject<USkyAtmosphereComponent>(TEXT("Sky"));
-	Sky->SetupAttachment(RootComponent);
-	USkyLightComponent* Fill = CreateDefaultSubobject<USkyLightComponent>(TEXT("SkyFill"));
-	Fill->SetupAttachment(RootComponent);
-	Fill->SetMobility(EComponentMobility::Movable);
-	Fill->bRealTimeCapture = true;
-
 	const FVector Tubes[] = {FVector(-260.f, 960.f, 285.f), FVector(260.f, 960.f, 285.f), FVector(-260.f, 1200.f, 285.f), FVector(260.f, 1200.f, 285.f)};
 	int32 Index = 0;
 	for (const FVector& Spot : Tubes)
@@ -259,6 +254,7 @@ void ATownTestBlock::AddBox(const TCHAR* Name, const FVector& Center, const FVec
 void ATownTestBlock::BeginPlay()
 {
 	Super::BeginPlay();
+	ATownSky* Sky = GetWorld()->SpawnActor<ATownSky>();
 	const UStaticMesh* Store = FindKitMesh(TEXT("SM_CornerStore"));
 	if (!Store)
 	{
@@ -302,6 +298,7 @@ void ATownTestBlock::BeginPlay()
 		Art->SetupAttachment(RootComponent);
 		Art->RegisterComponent();
 		Art->AddInstances(Place.Value, false);
+		if (Sky) { Sky->LightUp(Art); }
 	}
 }
 

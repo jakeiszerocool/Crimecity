@@ -491,17 +491,20 @@ def roadside(Part):
         if lamp:  # +X side, over the road
             p.tube((0, 0, 7.2), (1.9, 0, 7.9), 0.035, "MetalSteel", sides=6)
             p.box(1.7, 2.35, -0.13, 0.13, 7.82, 7.95, "MetalSteel")
+            p.box(1.78, 2.27, -0.1, 0.1, 7.79, 7.82, "NightLamp")
         p.done()
     p = Part("HighwayLight")
     p.tube((0, 0, 0), (0, 0, 9.2), 0.12, "MetalSteel", 0.08, 9)
     p.tube((0, 0, 9.1), (2.4, 0, 9.7), 0.05, "MetalSteel", sides=6)
     p.box(2.2, 3.0, -0.16, 0.16, 9.62, 9.78, "MetalSteel")
+    p.box(2.28, 2.92, -0.13, 0.13, 9.59, 9.62, "NightLamp")
     p.done()
     p = Part("LotLight")
     p.tube((0, 0, 0), (0, 0, 0.8), 0.3, "Concrete", sides=14)
     p.tube((0, 0, 0.8), (0, 0, 9), 0.09, "MetalDark", 0.07, 8)
     for s in (-1, 1):
         p.box(*sorted((s * 0.1, s * 0.85)), -0.18, 0.18, 8.9, 9.02, "MetalDark")
+        p.box(*sorted((s * 0.3, s * 0.8)), -0.15, 0.15, 8.87, 8.9, "NightLamp")
     p.done()
     for color, second in PUMPS.items():
         paint, stripe = "Paint" + color, "Paint" + second
@@ -1250,7 +1253,7 @@ def extrude(r, g, kind, toward, rnd, height, about, blocked):
             if any(blocked(*(np.array(at(s + w * k)) + np.array([d[1], -d[0]]) * 0.6), z0, whole) for k in (-0.45, 0, 0.45)):
                 return
             r.wall(at(s - w / 2 - 0.09), at(s + w / 2 + 0.09), z0 - 0.09, z1 + 0.09, frame, 0.03)
-            r.wall(at(s - w / 2), at(s + w / 2), z0, z1, mat, 0.05)
+            r.wall(at(s - w / 2), at(s + w / 2), z0, z1, antigo_homes.night_pane(*at(s), z0, 25, 15) if mat == "PaneDark" else mat, 0.05)
             if mat == "MetalSteel":  # panel lines on a roll-up door
                 for k in range(1, 5):
                     z = z0 + (z1 - z0) * k / 5

@@ -103,6 +103,18 @@ unreal.log(f"City kit: {painted} materials are ready for the game.")
 if plain:
     unreal.log_warning(f"City kit: {len(plain)} materials may show up plain gray during Play, such as {plain[0]}: {reason}")
 
+# The game turns windows and lamps up after dark. It can only do that if Unreal kept their brightness as a setting.
+lamps = [a for a in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True) if str(a.asset_name).startswith("M_Night")]
+dull = []
+for asset in lamps:
+    settings = [str(n) for n in unreal.MaterialEditingLibrary.get_scalar_parameter_names(asset.get_asset())]
+    if "EmissiveStrength" not in settings:
+        dull.append(f"{asset.asset_name} (it has {', '.join(settings)})")
+if dull or not lamps:
+    unreal.log_warning(f"City kit: lights won't come on at night: {'; '.join(dull) or 'no M_Night materials found'}")
+else:
+    unreal.log(f"City kit: {len(lamps)} kinds of light can come on at night.")
+
 names = [str(a.asset_name) for a in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True)]
 meshes = sorted(n for n in names if n.startswith("SM_"))
 missing = [n for n in ("SM_CornerStore", "SM_BlocksHospital") if n not in meshes]
