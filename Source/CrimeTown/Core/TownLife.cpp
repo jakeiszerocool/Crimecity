@@ -73,7 +73,7 @@ std::string Sim::DoSetup(Player& Who, Act What, int Extra)
 	switch (What)
 	{
 	case Act::ChooseBody: Who.Woman = Who.Woman ? 0 : 1; return std::string();
-	case Act::AddPoint: ++Who.Traits[Extra]; --Who.Points; return Who.Points ? std::to_string(Who.Points) + " points left." : "No points left. Pick Done when you're happy with it.";
+	case Act::AddPoint: ++Who.Traits[Extra]; --Who.Points; return Who.Points ? std::to_string(Who.Points) + (Who.Points == 1 ? " point left." : " points left.") : "No points left. Pick Done when you're happy with it.";
 	case Act::StartOver:
 		for (int& Value : Who.Traits) { Value = 1; }
 		Who.Points = StartPoints;

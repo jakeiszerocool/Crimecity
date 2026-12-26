@@ -15,6 +15,15 @@
 
 using namespace TownUi;
 
+namespace
+{
+// The town behind can be as bright as snow, so nothing in the display goes without something dark under it.
+TSharedRef<SWidget> OnPlate(const TSharedRef<SWidget>& Inside)
+{
+	return SNew(SBorder).BorderImage(Plate(Ink(0.6f), Ink(0.f), 6.f, 0.f)).Padding(FMargin(12.f, 7.f, 12.f, 3.f)).HAlign(HAlign_Left) [ Inside ];
+}
+}
+
 void STownDisplay::Construct(const FArguments& InArgs)
 {
 	Hud = InArgs._Hud;
@@ -43,12 +52,16 @@ void STownDisplay::Construct(const FArguments& InArgs)
 			SNew(SBox).WidthOverride(430.f)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight() [ Label(Read(Clock), 18, FSlateColor(White()), EFace::Bold) ]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left) [ OnPlate(Label(Read(Clock), 18, FSlateColor(White()), EFace::Bold)) ]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
 				[
-					SNew(STextBlock).Text(Read(News)).Font(Font(EFace::Regular, 13)).ColorAndOpacity(FSlateColor(Dim())).AutoWrapText(true).Visibility(ShowIf([this]() { return bWalking; }))
+					SNew(SBorder).BorderImage(Plate(Ink(0.6f), Ink(0.f), 6.f, 0.f)).Padding(FMargin(12.f, 6.f, 12.f, 3.f))
+					.Visibility(ShowIf([this]() { return bWalking && !News.IsEmpty(); }))
+					[
+						SNew(STextBlock).Text(Read(News)).Font(Font(EFace::Regular, 13)).ColorAndOpacity(FSlateColor(White())).AutoWrapText(true)
+					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 16.f, 0.f, 0.f)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
 				[
 					SNew(SBorder).BorderImage(Plate(Ink(0.78f), Edge(), 6.f, 1.f)).Padding(FMargin(14.f, 12.f, 14.f, 9.f))
 					.Visibility(ShowIf([this]() { return bWalking && !Notice.IsEmpty(); }))
@@ -61,7 +74,7 @@ void STownDisplay::Construct(const FArguments& InArgs)
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(34.f, 28.f)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right) [ Label(Read(Money), 18, FSlateColor(White()), EFace::Bold) ]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right) [ OnPlate(Label(Read(Money), 18, FSlateColor(White()), EFace::Bold)) ]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 8.f, 0.f, 0.f)
 			[
 				SNew(SBorder).BorderImage(Plate(Hex(134, 40, 32), White(), 5.f, 1.5f)).Padding(FMargin(12.f, 7.f, 12.f, 4.f)).Visibility(ShowIf([this]() { return !Wanted.IsEmpty(); }))
@@ -72,20 +85,23 @@ void STownDisplay::Construct(const FArguments& InArgs)
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(34.f, 34.f)
 		[
-			SNew(SVerticalBox).Visibility(ShowIf([this]() { return bWalking; }))
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
+			SNew(SBorder).BorderImage(Plate(Ink(0.6f), Ink(0.f), 6.f, 0.f)).Padding(FMargin(12.f, 10.f)).Visibility(ShowIf([this]() { return bWalking; }))
 			[
-				SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth() [ Need(TEXT("Hungry"), 0) ]
-				+ SHorizontalBox::Slot().AutoWidth() [ Need(TEXT("Tired"), 1) ]
-				+ SHorizontalBox::Slot().AutoWidth() [ Need(TEXT("Lonely"), 2) ]
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 12.f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth() [ Need(TEXT("Hungry"), 0) ]
+					+ SHorizontalBox::Slot().AutoWidth() [ Need(TEXT("Tired"), 1) ]
+					+ SHorizontalBox::Slot().AutoWidth() [ Need(TEXT("Lonely"), 2) ]
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 5.f)
+				[
+					SNew(STownBar).Width(260.f).Height(4.f).Value_Lambda([this]() { return Breath; }).Color(White())
+					.Visibility(TAttribute<EVisibility>::CreateLambda([this]() { return Breath < 0.99f ? EVisibility::HitTestInvisible : EVisibility::Hidden; }))
+				]
+				+ SVerticalBox::Slot().AutoHeight() [ SNew(STownBar).Width(260.f).Height(10.f).Value_Lambda([this]() { return Health; }).Color_Lambda([this]() { return Health < 0.35f ? Red() : Bright(); }) ]
 			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 5.f)
-			[
-				SNew(STownBar).Width(260.f).Height(4.f).Value_Lambda([this]() { return Breath; }).Color(White())
-				.Visibility(TAttribute<EVisibility>::CreateLambda([this]() { return Breath < 0.99f ? EVisibility::HitTestInvisible : EVisibility::Hidden; }))
-			]
-			+ SVerticalBox::Slot().AutoHeight() [ SNew(STownBar).Width(260.f).Height(10.f).Value_Lambda([this]() { return Health; }).Color_Lambda([this]() { return Health < 0.35f ? Red() : Bright(); }) ]
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 90.f)
 		[
@@ -108,11 +124,14 @@ void STownDisplay::Construct(const FArguments& InArgs)
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(34.f, 34.f)
 		[
-			SNew(SHorizontalBox).Visibility(ShowIf([this]() { return bWalking; }))
-			+ SHorizontalBox::Slot().AutoWidth() [ Key(TEXT("Tab")) ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 4.f, 18.f, 0.f) [ Label(TEXT("Menu"), 13, Dim()) ]
-			+ SHorizontalBox::Slot().AutoWidth() [ Key(TEXT("M")) ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 4.f, 0.f, 0.f) [ Label(TEXT("Map"), 13, Dim()) ]
+			SNew(SBorder).BorderImage(Plate(Ink(0.6f), Ink(0.f), 6.f, 0.f)).Padding(FMargin(10.f, 8.f)).Visibility(ShowIf([this]() { return bWalking; }))
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth() [ Key(TEXT("Tab")) ]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 4.f, 18.f, 0.f) [ Label(TEXT("Menu"), 13, White()) ]
+				+ SHorizontalBox::Slot().AutoWidth() [ Key(TEXT("M")) ]
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 4.f, 0.f, 0.f) [ Label(TEXT("Map"), 13, White()) ]
+			]
 		]
 	];
 }
@@ -220,6 +239,7 @@ int32 STownCompass::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	const auto Place = [Wide, Facing](float Bearing) { return Wide * 0.5f + FMath::FindDeltaAngleDegrees(Facing, Bearing) / Span * Wide; };
 	const auto Fade = [Wide](float X) { return FMath::Clamp((1.f - FMath::Abs(X / Wide * 2.f - 1.f)) * 4.f, 0.f, 1.f); };
 
+	PaintBox(OutDrawElements, LayerId++, AllottedGeometry, FVector2f(0.f, 0.f), FVector2f(Wide, Hud->Waypoint.IsSet() ? 58.f : 40.f), FLinearColor::White, Plate(Ink(0.6f), Ink(0.f), 6.f, 0.f));
 	PaintBox(OutDrawElements, LayerId, AllottedGeometry, FVector2f(Wide * 0.12f, 26.f), FVector2f(Wide * 0.76f, 1.5f), White() * FLinearColor(1.f, 1.f, 1.f, 0.55f));
 	static const TCHAR* const Names[] = {TEXT("N"), TEXT("NE"), TEXT("E"), TEXT("SE"), TEXT("S"), TEXT("SW"), TEXT("W"), TEXT("NW")};
 	for (int32 Step = 0; Step < 24; ++Step)

@@ -76,7 +76,7 @@ void STownSetup::Fill()
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 		[
-			Sheet.Points > 0 ? Label(FString::Printf(TEXT("%d points left"), Sheet.Points), 20, Yellow(), EFace::Bold) : Label(TEXT("All points handed out"), 20, White(), EFace::Bold)
+			Sheet.Points > 0 ? Label(FString::Printf(TEXT("%d %s left"), Sheet.Points, Sheet.Points == 1 ? TEXT("point") : TEXT("points")), 20, Yellow(), EFace::Bold) : Label(TEXT("All points handed out"), 20, White(), EFace::Bold)
 		]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 10.f, 0.f)
 		[
