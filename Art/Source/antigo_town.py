@@ -616,34 +616,6 @@ def landmarks(Part):
     p.box(-0.8, 0.8, 7.08, 7.1, 1.1, 3.4, "PaneDark")
     p.done()
 
-    p = Part("Courthouse")  # red brick on the square. Front faces +Y
-    p.box(-14, 14, -10, 10, 0, 1.6, "StoneTan")
-    p.box(-14, 14, -10, 10, 1.6, 12.5, "BrickRed")
-    p.box(-4.5, 4.5, 10, 12, 0, 13.2, "BrickRed")
-    p.box(-14.4, 14.4, -10.4, 10.4, 12.5, 13.1, "StuccoLime")
-    p.box(-4.9, 4.9, 9, 12.4, 13.2, 13.7, "StuccoLime")
-    profile(p, [(-4.9, 13.7), (4.9, 13.7), (0, 16)], 9, 12.4, "BrickRed")
-    p.box(-13.5, 13.5, -9.5, 9.5, 13.1, 13.2, "Lot")
-    for z, h in ((2.6, 2.1), (6.0, 2.3), (9.4, 1.9)):
-        for x in (-12, -9.5, -7, 7, 9.5, 12):
-            pane(p, x, z, 1.2, h, 10)
-        for x in (-12, -8, -4, 0, 4, 8, 12):
-            pane(p, x, z, 1.2, h, -10.07)
-        side_windows(p, -14, 14, (-7, -3.5, 0, 3.5, 7), z, 1.2, h)
-        if z > 3:
-            for x in (-2.6, 0, 2.6):
-                pane(p, x, z, 1.3, h, 12)
-    arch(p, 0, 1.6, 3.4, 3.6, "PaneDark", "StoneTan", 12)
-    for i in range(8):
-        p.box(-3.4, 3.4, 12 + i * 0.35, 12.35 + i * 0.35, 0, 1.6 - (i + 1) * 0.19, "Concrete")
-    p.box(-2.6, 2.6, 2.4, 7.6, 13.2, 22.0, "BrickRed")
-    p.box(-2.9, 2.9, 2.1, 7.9, 22.0, 22.5, "StuccoLime")
-    p.tube((0, 5, 22.5), (0, 5, 28.5), 3.9, "RoofDark", 0.1, 4)
-    p.tube((0, 7.6, 19.6), (0, 7.7, 19.6), 1.2, "PaintWhite", sides=28)
-    p.box(-0.05, 0.05, 7.7, 7.74, 19.6, 20.5, "PaintBlack")
-    p.box(0, 0.6, 7.7, 7.74, 19.55, 19.65, "PaintBlack")
-    p.done()
-
     p = Part("FarmStore")  # the big farm and home store at the north end of town. Front faces +Y
     a, b = 76.5, 46.5
     p.box(-a, a, -b, b, 0, 8.6, "PaleTan")
@@ -716,6 +688,27 @@ def countryside(limits, KIT, MATS, put):
                 r.face([(*p, 0), (*q, 0), (*q, high[d, c]), (*p, high[b, a])], [uv(p), uv(q), uv((q[0] - di * 18, q[1] - dj * 18)), uv((p[0] - di * 18, p[1] - dj * 18))], "Country")
     r.done(KIT, (0, 0))
     put(r.name, 0, 0)
+    # From high up you can see past the photo. The same photo again, out to where haze hides it.
+    r, far = Raw("FarCountry", MATS), 5 * e
+    r.flat(box(-far, -far, far, far).difference(box(-e, -e, e, e)), CURB - 0.02, "Country")
+    r.done(KIT, (0, 0))
+    put(r.name, 0, 0)
+    # Real trees in front of the woods you can see from the edge of town, so they don't look like flat boxes.
+    count = 0
+    for j, i in zip(*np.nonzero(wood)):
+        for (a, b), (c, d), (di, dj) in (((i, j), (i + 1, j), (0, -1)), ((i + 1, j), (i + 1, j + 1), (1, 0)), ((i + 1, j + 1), (i, j + 1), (0, 1)), ((i, j + 1), (i, j), (-1, 0))):
+            if not (0 <= i + di < n and 0 <= j + dj < n) or wood[j + dj, i + di]:
+                continue
+            p, q = np.array(at(a, b)), np.array(at(c, d))
+            if limits.distance(Point(*((p + q) / 2))) > 1200:
+                continue
+            row = max(2, round(np.hypot(*(q - p)) / 8))
+            for t in range(row):
+                x, y = p + (q - p) * (t + own.uniform(0.1, 0.9)) / row + np.array([di, dj]) * own.uniform(0.5, 6)
+                kind = own.choice(("TreeOld", "Tree", "Pine", "RedPine"), p=(0.45, 0.2, 0.2, 0.15))
+                put(str(kind), float(x), float(y), CURB - 0.02, float(own.uniform(0, 360)), float(own.uniform(0.8, 1.15)))
+                count += 1
+    print(count, "trees along the edges of the woods")
 
 
 def road_width(r, seen):
@@ -1101,8 +1094,8 @@ def yard(b, home, trade, area, on_pavement, lines, near, roads):
         reach = d.dot(v) - road_width_of(roads, lines[i]) / 2 + 0.3
         if reach > 2.5:
             DRIVES["Concrete"].append(strip((x + d[0] * 0.9, y + d[1] * 0.9), (x + d[0] * reach, y + d[1] * reach), 1.1))
-            if own.random() < 0.4:
-                m = np.array([x, y]) + d * (reach - 0.9) + np.array([-d[1], d[0]]) * 1.6
+            m = np.array([x, y]) + d * (reach - 0.9) + np.array([-d[1], d[0]]) * 1.6
+            if own.random() < 0.4 and not on_pavement(*m):
                 SPOTS.append(("Mailbox", m[0], m[1], CURB, math.degrees(math.atan2(d[1], d[0])) - 90, 1, 1, 1))
     s = np.array([-d[1], d[0]])
     for side in (-1, 1):  # bushes along the front
@@ -1143,7 +1136,7 @@ def place_buildings(real, land, roads, M, KIT, MATS, put, limits):
     tree, solid = STRtree(lines), [b.shape for b in real]
     others = STRtree(solid)
     chunks, n = {}, 0
-    for mark, name, yaw in (("courthouse", "Courthouse", -90), ("museum", "Museum", -90), ("farm_store", "FarmStore", 83)):
+    for mark, name, yaw in (("museum", "Museum", -90), ("farm_store", "FarmStore", 83)):
         x, y = M["marks"][mark]
         put(name, x, y, CURB, yaw)
         if mark != "farm_store":  # that one collides with its real shape

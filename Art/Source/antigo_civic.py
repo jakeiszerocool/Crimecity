@@ -62,6 +62,8 @@ def face(p, w, h, wall, openings=(), frame="PaintBlack", trim=None, bands=()):
     """One outside wall with real recessed windows. bands are (z0, z1, material) strips."""
     p.wall(-w / 2, w / 2, 0, h, -T, 0, [(x - a / 2, x + a / 2, z, z + b) for x, z, a, b, _ in openings], wall)
     for x, z, a, b, style in openings:
+        if style == "way":  # people walk through here, into the rooms antigo_halls.py draws
+            continue
         window(p, x, z, a, b, frame, trim, style)
     for z0, z1, mat in bands:
         cuts = sorted((x - a / 2 - 0.02, x + a / 2 + 0.02) for x, z, a, b, _ in openings if z < z1 and z + b > z0)
@@ -260,9 +262,9 @@ def hospital(Site, put):
     turn = -19
     with p.moved(0, 0, turn):
         # Drawn with +Y as north; the public front is the south side.
-        mass(p, -46, 43, -30, 6, 9.4, brick, [], [q for q in two(89) if not -35 < q[0] < -2], two(35), two(35), "MetalDark", bands=bands)
+        mass(p, -46, 43, -30, 6, 9.4, brick, [(20, 0, 3, 2.7, "way")], [q for q in two(89) if not -35 < q[0] < -2] + [(-20, 0, 13, 3.1, "way")], two(35), two(35), "MetalDark", bands=bands)
         mass(p, -28, 13, 6, 41, 9.4, brick, two(41), [], two(35), two(35), "MetalDark", bands=bands)
-        mass(p, 13, 54, 4, 22, 5.2, panel, one(41, ((-21, 6),)), [], [], [], "MetalDark", bands=((0, 1.0, stone),))
+        mass(p, 13, 54, 4, 22, 5.2, panel, one(41, ((-21, 6),)), [(15, 0, 3, 2.7, "way")], [], [(0, 0, 4.2, 2.9, "way")], "MetalDark", bands=((0, 1.0, stone),))
         mass(p, 39, 54, 22, 40, 5.2, panel, one(15), [], one(17), [], "MetalDark", bands=((0, 1.0, stone),))
         for z0, z1, a, b in ((9.54, 13.0, -24, 8), (9.54, 12.4, -20, 12)):  # plant rooms, clad in metal
             c, d = (-22, -8) if a == -24 else (18, 34)
@@ -272,15 +274,12 @@ def hospital(Site, put):
         vents(p, [(20, 14, 3, 2, 1.3), (33, 10, 3, 2, 1.3), (47, 30, 3, 2, 1.3)], 4.6)
 
         with p.moved(18.5, -30, 180):  # the entrance: a tall glass hall with a colored window, under a drive-through roof
-            p.box(-9, 9, -2, 3.2, 0, 10.6, stone)
+            for s in (-1, 1):
+                p.box(*sorted((s * 8.6, s * 9)), 0, 3.2, 0, 10.6, stone)
+                p.box(*sorted((s * 7, s * 8.6)), 2.85, 3.2, 0, 10.6, stone)
+            p.box(-9, 9, -2, 3.2, 9.6, 10.6, stone)
             p.box(-9.2, 9.2, -2.2, 3.4, 10.6, 10.85, "Concrete")
-            with p.moved(0, 3.2):
-                glazing(p, -7, 7, 0.1, 9.6, 1.4, bars=(2.9, 4.6, 6.3, 8.0))
-                for i in range(10):
-                    for j in range(2):
-                        a, z = -7 + 1.4 * i, 6.36 + 1.7 * j
-                        p.box(a + 0.08, a + 1.32, 0.03, 0.06, z, z + 1.58, ("GlassBlue", "GlassAmber", "GlassRuby", "GlassGreen", "GlassAmber")[(i * 2 + j * 3) % 5])
-                doors(p, 0, 4)
+            with p.moved(0, 3.2):  # the glass itself is in antigo_halls.py
                 canopy(p, -8, 8, 10.5, 4.0, (-7.2, 7.2), "PaintWhite", "MetalDark", 0.8)
                 p.text("PINE LAKE HOSPITAL", 0, 10.55, 5.35, 1.05, "PaintWhite", 0.08)
         with p.moved(-27, -30, 180):
@@ -289,7 +288,6 @@ def hospital(Site, put):
             for a in (-9, -3, 3):
                 glazing(p, a + 0.35, a + 5.65, 0.9, 8.6, 1.3, bars=(3.4, 5.0, 6.8))
         with p.moved(54, 13, -90):  # ambulance side
-            doors(p, 0, 4, 2.8)
             canopy(p, -7.5, 7.5, 8.5, 4.3, (-6.6, 6.6), "PaintWhite", "PaintRed", 0.95)
             p.text("EMERGENCY", 0, 8.56, 4.79, 0.72, "PaintWhite", 0.05)
         with p.moved(15, 41, 0):

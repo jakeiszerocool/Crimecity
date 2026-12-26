@@ -95,6 +95,7 @@ ATownSky::ATownSky()
 	Eyes->bUnbound = true;
 	Eyes->Settings.bOverride_AutoExposureMinBrightness = true;
 	Eyes->Settings.AutoExposureMinBrightness = -2.5f;
+	Eyes->Settings.bOverride_ColorSaturation = true;
 
 	Stars = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Stars"));
 	Stars->SetupAttachment(RootComponent);
@@ -223,8 +224,14 @@ void ATownSky::MoveSky(double Hour)
 	Sun->SetWorldRotation((-ToSun).Rotation());
 	Moon->SetWorldRotation((-ToMoon).Rotation());
 	Moon->SetIntensity(static_cast<float>(0.15 * FMath::SmoothStep(0.105, 0.2, -ToSun.Z)));
+	const double Late = FMath::SmoothStep(0.105, 0.2, -ToSun.Z);
 	// Between sunset and moonlight the sky alone lights the town, and Unreal's gives too little: dusk came out darker than midnight.
-	Fill->SetIntensity(static_cast<float>(1.0 + 4.0 * FMath::SmoothStep(0.0, 0.06, -ToSun.Z) * (1.0 - FMath::SmoothStep(0.105, 0.2, -ToSun.Z))));
+	// Under the moon some of it stays, so that shadows aren't pitch black.
+	Fill->SetIntensity(static_cast<float>(1.0 + FMath::SmoothStep(0.0, 0.06, -ToSun.Z) * (4.0 - 3.0 * Late)));
+	// Eyes that got used to moonlight all the way would make it look like day. They also see less color in it.
+	Eyes->Settings.AutoExposureMinBrightness = static_cast<float>(FMath::Lerp(-2.5, -1.4, Late));
+	const double Color = FMath::Lerp(1.0, 0.75, Late);
+	Eyes->Settings.ColorSaturation = FVector4(Color, Color, Color, 1.0);
 	if (Sun->IsVisible() == bNight) { Sun->SetVisibility(!bNight); }     // one of the two at a time, because each draws every shadow in town
 	if (Moon->IsVisible() != bNight) { Moon->SetVisibility(bNight); }
 	if (Stars->IsVisible() != bNight) { Stars->SetVisibility(bNight); }
@@ -241,7 +248,7 @@ void ATownSky::MoveSky(double Hour)
 		else if (Name == TEXT("M_NightLate")) { Strength = 0.45 * Dark; }
 		else if (Name == TEXT("M_NightLamp")) { Strength = 3.0 * Dark; }
 		else if (Name == TEXT("M_NightStar")) { Strength = 1.2 * FMath::SmoothStep(0.105, 0.25, -ToSun.Z); }
-		else { Strength = FMath::Lerp(6.0, 1.2, Dark); } // signs and lamps that burn day and night would blind you at night
+		else { Strength = FMath::Lerp(3.0, 1.2, Dark); } // signs and lamps that burn day and night would blind you at night
 		if (Name.StartsWith(TEXT("M_Night"))) { Strength *= 100.0; } // build_kit.py saves their color at a hundredth, so they're dark until now
 		Glow.Value->SetScalarParameterValue(TEXT("EmissiveStrength"), static_cast<float>(Strength));
 	}
@@ -263,7 +270,7 @@ void ATownSky::LightStreets(double Dark)
 		if (bLit)
 		{
 			Pool[Index]->SetWorldLocation(Lamps[Near[Index].Value]);
-			Pool[Index]->SetIntensity(static_cast<float>(45.0 * Dark * FMath::Clamp(3.0 * (1.0 - Near[Index].Key / Edge), 0.0, 1.0)));
+			Pool[Index]->SetIntensity(static_cast<float>(30.0 * Dark * FMath::Clamp(3.0 * (1.0 - Near[Index].Key / Edge), 0.0, 1.0)));
 		}
 		if (Pool[Index]->IsVisible() != bLit) { Pool[Index]->SetVisibility(bLit); }
 	}
@@ -279,7 +286,9 @@ void ATownSky::LightRooms()
 	TArray<int32> Free;
 	TMap<int32, double> Wanted;
 	for (int32 Index = 0; Index < FMath::Min(Near.Num(), RoomPoolSize); ++Index) { Wanted.Add(Near[Index].Value, Near[Index].Key); }
-	const auto Shine = [&](UPointLightComponent* Light, double Far) { Light->SetIntensity(static_cast<float>(1800.0 * FMath::Clamp(4.0 * (1.0 - Far / Edge), 0.0, 1.0))); };
+	// The sun here is 8 lux. Lamps much brighter than that would turn shop windows white from outside, more so at night.
+	const double Lumens = FMath::Lerp(700.0, 250.0, FMath::SmoothStep(-0.12, 0.06, -InSky(FMath::Fmod(Shown, 24.0), SummerTilt).Z));
+	const auto Shine = [&](UPointLightComponent* Light, double Far) { Light->SetIntensity(static_cast<float>(Lumens * FMath::Clamp(4.0 * (1.0 - Far / Edge), 0.0, 1.0))); };
 	for (int32 Index = 0; Index < RoomPool.Num(); ++Index)
 	{
 		UPointLightComponent* Light = RoomPool[Index];
