@@ -18,7 +18,7 @@ docker exec camera bash -c 'apt-get update -q && apt-get install -yq mesa-vulkan
 docker exec camera bash -c 'vulkaninfo --summary 2>&1 | grep -E "deviceName|driverInfo|apiVersion"'
 docker exec ue rm -rf /project/Saved/Town /project/Saved/TownShots # start fresh
 
-docker exec --user 1000:1000 -e HOME=/home/ue4 camera timeout 6000 "$UE/Binaries/Linux/UnrealEditor-Cmd" /project/CrimeTown.uproject -game -TownShots \
+docker exec --user 1000:1000 -e HOME=/home/ue4 camera timeout 6000 "$UE/Binaries/Linux/UnrealEditor-Cmd" /project/CrimeTown.uproject -game -TownShots -ExecCmds="DisableAllScreenMessages" \
   -RenderOffscreen -vulkan -AllowCPUDevices -dpcvars="$LIGHT" -windowed -ResX=1280 -ResY=720 -unattended -nosplash -nosound -stdout -FullStdOutLogOutput > logs/photos.log 2>&1
 echo "Unreal stopped with $?"
 grep -E "Town shots" logs/photos.log | tail -n 2
