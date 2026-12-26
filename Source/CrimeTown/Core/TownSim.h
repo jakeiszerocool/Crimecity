@@ -56,8 +56,10 @@ public:
 	int Arrest(PersonId PlayerId);               // starts a court case, returns the amount seized
 
 	// Growing: skills improve by using them.
-	int SkillLevel(PersonId PlayerId, Skill What) const; // 0..5
+	int SkillLevel(PersonId PlayerId, Skill What) const; // 0..MaxLevel
 	int BaseOf(PersonId PlayerId, Base What) const;      // 1..6
+	bool Has(PersonId PlayerId, Perk What) const;
+	std::string LearnPerk(PersonId PlayerId, Perk What); // nothing if it isn't open to them
 	int PunchDamage(PersonId PlayerId) const;
 	int MaxHealth(PersonId PlayerId) const;
 	float SpeedFactor(PersonId PlayerId) const;
@@ -77,7 +79,7 @@ public:
 	int CrewSize(PersonId PlayerId) const;
 	int CrewLimit(PersonId PlayerId) const;
 
-	// The on-screen menu: what this player can do here, and doing it. Anything not on offer is refused.
+	// What this player can do here, and doing it. Anything not on offer is refused.
 	std::vector<Choice> Choices(PersonId PlayerId, const Nearby& Here) const;
 	std::string Do(PersonId PlayerId, const Nearby& Here, Act What, int Extra);
 
@@ -107,7 +109,10 @@ public:
 	int Wage(PersonId PlayerId) const;
 	void EndShift(PersonId PlayerId);
 
-	std::string StatusText(PersonId PlayerId) const;           // a few lines for the screen
+	// For the screen
+	std::vector<JournalEntry> Journal(PersonId PlayerId) const; // everything going on in the player's life, most pressing first
+	PersonCard CardOf(PersonId PlayerId, PersonId NpcId) const;
+	std::string PlaceName(PersonId PlayerId, const Nearby& Here) const;
 	std::vector<std::string> TakeMessages(PersonId PlayerId);  // news for this player since the last call
 
 	std::string Save() const;
@@ -127,6 +132,7 @@ private:
 	void UpdateGigs();
 	void UpdateCrew();
 
+	int Thrift(const Player& Who, int Cost) const;
 	void SetupChoices(const Player& Who, std::vector<Choice>& Out) const; // TownLife.cpp
 	std::string DoSetup(Player& Who, Act What, int Extra);
 	void WorkChoices(const Player& Who, int Where, std::vector<Choice>& Out) const;

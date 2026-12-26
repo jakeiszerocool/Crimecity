@@ -151,8 +151,9 @@ void Sim::StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choic
 		if (Person->Sells >= 0 && Who.Leads.count(Person->Id))
 		{
 			const Product& Goods = About(Person->Sells);
-			Offer(Act::BuySome, 0, "Buy " + Amount(Goods.Some, Person->Sells) + " (" + Bucks(Goods.SomePrice) + ")");
-			if (OpinionOf(Person->Id, Who.Id).Trust >= BulkTrust) { Offer(Act::BuyBulk, 0, "Buy " + Amount(Goods.Bulk, Person->Sells) + " (" + Bucks(Goods.BulkPrice) + ")"); }
+			const int Rate = Has(Who.Id, Perk::Haggler) ? 90 : 100;
+			Offer(Act::BuySome, 0, "Buy " + Amount(Goods.Some, Person->Sells) + " (" + Bucks(Goods.SomePrice * Rate / 100) + ")");
+			if (OpinionOf(Person->Id, Who.Id).Trust >= BulkTrust) { Offer(Act::BuyBulk, 0, "Buy " + Amount(Goods.Bulk, Person->Sells) + " (" + Bucks(Goods.BulkPrice * Rate / 100) + ")"); }
 		}
 		for (int Index = 0; Index < static_cast<int>(Drug::Count); ++Index)
 		{
@@ -191,7 +192,7 @@ std::string Sim::DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int E
 		if (!WillDeal(Seller.Id, PlayerId)) { return Seller.Name + " doesn't know what you're talking about."; }
 		const Product& Goods = About(Seller.Sells);
 		const bool bBulk = What == Act::BuyBulk;
-		const int Price = bBulk ? Goods.BulkPrice : Goods.SomePrice;
+		const int Price = (bBulk ? Goods.BulkPrice : Goods.SomePrice) * (Has(PlayerId, Perk::Haggler) ? 90 : 100) / 100;
 		if (!Pay(Who, Price)) { return "You're short. It's " + Bucks(Price) + "."; }
 		Who.Goods[Seller.Sells] += bBulk ? Goods.Bulk : Goods.Some;
 		Shift(Seller, PlayerId, bBulk ? 8.f : 5.f, 0.f, 3.f);
@@ -245,7 +246,7 @@ std::string Sim::DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int E
 			if (!IsHome(Id)) { continue; }
 			++Inside;
 			Text += FindNpc(Id)->Name + " is home. ";
-			if (Roll() < 0.2f - 0.02f * static_cast<float>(SkillLevel(PlayerId, Skill::Sneaking)))
+			if (!Has(PlayerId, Perk::Ghost) && Roll() < 0.2f - 0.02f * static_cast<float>(SkillLevel(PlayerId, Skill::Sneaking)))
 			{
 				Shift(*FindNpc(Id), PlayerId, -12.f, 8.f, 0.f);
 				Text += "They saw you. ";

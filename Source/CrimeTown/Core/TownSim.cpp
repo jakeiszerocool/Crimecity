@@ -242,8 +242,9 @@ void Sim::Feel(Npc& Who, const Memory& What)
 	const float Skittish = 1.4f - 0.9f * Who.Personality.Bravery;
 	const float Touchy = What.What == Deed::Insult ? 0.6f + 1.2f * Who.Personality.Temper : 1.f;
 	const float Charming = What.What == Deed::Kindness ? 1.f + 0.05f * static_cast<float>(SkillLevel(What.Actor, Skill::Charisma)) : 1.f;
+	const float Scary = What.What >= Deed::Threat && Has(What.Actor, Perk::Menacing) ? 1.3f : 1.f;
 	View.Trust = Clamp(View.Trust + Impact.Trust * Weight * Touchy * Charming, -100.f, 100.f);
-	View.Fear = Clamp(View.Fear + Impact.Fear * Weight * (Impact.Fear > 0.f ? Skittish : 1.f), -100.f, 100.f);
+	View.Fear = Clamp(View.Fear + Impact.Fear * Weight * (Impact.Fear > 0.f ? Skittish * Scary : 1.f), -100.f, 100.f);
 	View.Respect = Clamp(View.Respect + Impact.Respect * Weight, -100.f, 100.f);
 	if (What.What >= Deed::Threat)
 	{
@@ -514,6 +515,7 @@ std::string Sim::Save() const
 		Out += "\n";
 		for (const auto& Known : P.Secrets) { Out += "SECRET\t" + Num(Known.first) + "\t" + Num(Known.second ? 1 : 0) + "\n"; }
 		for (const Charge& C : P.Charges) { Out += "CHARGE\t" + Num(C.EventId) + "\t" + Num(static_cast<int>(C.What)) + "\n"; }
+		for (int Learned : P.Perks) { Out += "PERK\t" + Num(Learned) + "\n"; }
 		for (PersonId Id : P.Leads) { Out += "LEAD\t" + Num(Id) + "\n"; }
 		for (const auto& Seen : P.Cased) { Out += "CASED\t" + Num(Seen.first) + "\t" + Num(Seen.second) + "\n"; }
 		for (int Id : P.Settled) { Out += "SETTLED\t" + Num(Id) + "\n"; }
@@ -594,6 +596,11 @@ bool Sim::Load(const std::string& Text)
 			Charge C;
 			C.EventId = Int(F[1]); C.What = static_cast<Crime>(Int(F[2]));
 			Fresh.Humans.back().Charges.push_back(C);
+		}
+		else if (Kind == "PERK" && F.size() == 2 && !Fresh.Humans.empty())
+		{
+			if (!InRange(Int(F[1]), static_cast<int>(Perk::Count))) { return false; }
+			Fresh.Humans.back().Perks.insert(Int(F[1]));
 		}
 		else if (Kind == "SETTLED" && F.size() == 2 && !Fresh.Humans.empty()) { Fresh.Humans.back().Settled.insert(Int(F[1])); }
 		else if (Kind == "BOND" && F.size() == 7 && !Fresh.Humans.empty())

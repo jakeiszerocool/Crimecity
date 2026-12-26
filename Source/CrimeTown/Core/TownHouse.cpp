@@ -119,7 +119,7 @@ std::string Sim::BreakIn(Player& Who, const Nearby& Here, bool bByForce)
 		{
 			FindNpc(Id)->AwakeUntil = Clock + 4;
 			const Npc& Resident = *FindNpc(Id);
-			if (Resident.Personality.Bravery > 0.7f && Roll() < 0.6f) { Who.Harm += 25; Text += Resident.Name + " fights back. "; }
+			if (Resident.Personality.Bravery > 0.7f && !Has(Who.Id, Perk::DontTryIt) && Roll() < 0.6f) { Who.Harm += 25; Text += Resident.Name + " fights back. "; }
 			Commit(Deed::Threat, Who.Id, Id, Place::City, {});
 		}
 		std::vector<PersonId> Seen = Here.Witnesses;
@@ -134,11 +134,11 @@ std::string Sim::BreakIn(Player& Who, const Nearby& Here, bool bByForce)
 		Who.BreakIn = Commit(Deed::Burglary, Who.Id, Nobody, Place::City, Here.Witnesses);
 		Text += bByForce ? "You kick the door in. Nobody's home. " : "You slip in through a window. ";
 		// A dog wakes the house. Noise does too, unless you have a light touch.
-		const float Wakes = (Facts.Dog ? 0.45f : 0.1f) - 0.02f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking));
+		const float Wakes = ((Facts.Dog && !Has(Who.Id, Perk::Ghost) ? 0.45f : 0.1f) - 0.02f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking))) * (Has(Who.Id, Perk::LightFeet) ? 0.5f : 1.f);
 		for (PersonId Id : Residents) { if (IsSleeping(Id) && Roll() < Wakes) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += "Somebody stirs. "; } }
 	}
 	// A quiet way in gives you a chance at the alarm. A kicked door does not.
-	const bool bBeatsAlarm = !bByForce && (SkillLevel(Who.Id, Skill::Streetwise) >= 3 || Who.Traits[static_cast<int>(Base::Smarts)] >= 5);
+	const bool bBeatsAlarm = !bByForce && (Has(Who.Id, Perk::LocksAndWires) || SkillLevel(Who.Id, Skill::Streetwise) >= 3 || Who.Traits[static_cast<int>(Base::Smarts)] >= 5);
 	if (Facts.Alarm && bBeatsAlarm) { Text += "You shut the alarm off in time."; }
 	else if (Facts.Alarm) { Who.AlarmHour = Clock + 2; Text += "The alarm is going off. You don't have long."; }
 	return Text;
@@ -147,9 +147,9 @@ std::string Sim::BreakIn(Player& Who, const Nearby& Here, bool bByForce)
 std::string Sim::TakeItem(Player& Who, int Item)
 {
 	const HouseItem Thing = ItemsIn(Who.Inside)[static_cast<size_t>(Item)];
-	const int Hands = 2 + Who.Traits[static_cast<int>(Base::Strength)];
+	const int Hands = 2 + Who.Traits[static_cast<int>(Base::Strength)] + (Has(Who.Id, Perk::BigBag) ? 2 : 0);
 	if (Who.Taken >= Hands) { return "You can't carry any more. Stronger people carry more."; }
-	if (Thing.Locked && SkillLevel(Who.Id, Skill::Streetwise) < 2 && Who.Traits[static_cast<int>(Base::Smarts)] < 4) { return "You can't get the safe open. It takes smarts 4 or streetwise 2."; }
+	if (Thing.Locked && !Has(Who.Id, Perk::LocksAndWires) && SkillLevel(Who.Id, Skill::Streetwise) < 2 && Who.Traits[static_cast<int>(Base::Smarts)] < 4) { return "You can't get the safe open. It takes smarts 4 or streetwise 2."; }
 	if (Who.BreakIn == 0) { Who.BreakIn = Commit(Deed::Robbery, Who.Id, Nobody, Place::City, {}); } // a guest who steals
 	Emptied[Who.Inside] |= 1 << Item;
 	++Who.Taken;
@@ -158,7 +158,7 @@ std::string Sim::TakeItem(Player& Who, int Item)
 	std::string Text = std::string("You take ") + Thing.Name + ", worth $" + std::to_string(Value) + ".";
 	for (PersonId Id : MeetHousehold(Who.Inside))
 	{
-		if (IsSleeping(Id) && Roll() < 0.12f - 0.01f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking))) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += " A floorboard creaks upstairs."; }
+		if (IsSleeping(Id) && Roll() < (0.12f - 0.01f * static_cast<float>(SkillLevel(Who.Id, Skill::Sneaking))) * (Has(Who.Id, Perk::LightFeet) ? 0.5f : 1.f)) { FindNpc(Id)->AwakeUntil = Clock + 2; Text += " A floorboard creaks upstairs."; }
 	}
 	return Text;
 }

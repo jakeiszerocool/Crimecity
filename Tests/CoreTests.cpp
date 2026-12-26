@@ -17,6 +17,12 @@ static bool Knows(const Sim& World, PersonId Who, int Event)
 	for (const Memory& Known : World.FindNpc(Who)->Memories) { if (Known.EventId == Event) { return true; } }
 	return false;
 }
+static std::string Reads(const Sim& World, PersonId Who)
+{
+	std::string Out;
+	for (const JournalEntry& Entry : World.Journal(Who)) { Out += Entry.Heading + ": " + Entry.Text + "\n"; }
+	return Out;
+}
 struct Setup
 {
 	Sim World;
@@ -299,7 +305,7 @@ int main()
 		T.World.Extract(T.Jake);
 		for (int Hour = 0; Hour < 24; ++Hour) { T.World.AdvanceHour(); }
 		CHECK(T.World.FindPlayer(T.Jake)->Stashed == 80);
-		CHECK(T.World.StatusText(T.Jake).find("Crew: Dee Bell") != std::string::npos);
+		CHECK(Reads(T.World, T.Jake).find("Crew: Dee Bell") != std::string::npos);
 		for (int Hour = 0; Hour < 24 * 5; ++Hour) { T.World.AdvanceHour(); }
 		CHECK(T.World.FindPlayer(T.Jake)->Stashed == 0);
 		CHECK(T.World.CrewSize(T.Jake) == 0); // unpaid, so gone
@@ -720,6 +726,7 @@ int main()
 				{
 					if (Officer.Job == Role::Cop && !World.InCustody(Me) && World.ReactTo(Officer.Id, Me) == Reaction::Arrest && !Next(30)) { World.Arrest(Me); break; }
 				}
+				World.LearnPerk(Me, static_cast<Perk>(Next(static_cast<unsigned>(Perk::Count))));
 				World.AdvanceHour();
 				WorldEvent Event;
 				World.Direct(Event);
@@ -734,13 +741,76 @@ int main()
 					Sim Loaded;
 					CHECK(Loaded.Load(Text));
 					CHECK(Loaded.Save() == Text);
-					CHECK(Loaded.StatusText(Me) == World.StatusText(Me));
+					CHECK(Reads(Loaded, Me) == Reads(World, Me));
 					World = Loaded;
 				}
 			}
 			const Player& P = *World.FindPlayer(Me);
 			std::printf("random life %u: %d days, %d people, %d convictions, %d children, $%d\n", Seed, World.Hour() / 24, static_cast<int>(World.Npcs().size()), P.Convictions, static_cast<int>(P.Children.size()), P.Stashed);
 		}
+	}
+	{ // The skill tree: levels give points, points buy perks in order, and perks change the numbers.
+		CHECK(Perks().size() == static_cast<size_t>(Perk::Count) && Perks().size() == static_cast<size_t>(Skill::Count) * PerksPerSkill);
+		for (size_t Index = 0; Index < Perks().size(); ++Index)
+		{
+			CHECK(static_cast<size_t>(Perks()[Index].Of) == Index / PerksPerSkill);
+			CHECK(Perks()[Index].Row == (Index % PerksPerSkill == 0 ? 0 : Index % PerksPerSkill == 3 ? 2 : 1));
+		}
+		Setup T;
+		T.Begin();
+		Player& P = *T.World.FindPlayer(T.Jake);
+		int& Fights = P.Practice[static_cast<int>(Skill::Fighting)];
+		CHECK(LevelOf(P, Skill::Fighting) == 0 && ProgressOf(P, Skill::Fighting) == 0.f);
+		Fights = 15;
+		CHECK(ProgressOf(P, Skill::Fighting) == 0.5f);
+		Fights = 30; // level 1, which isn't a whole point yet
+		CHECK(PerkPointsOf(P) == 0 && StateOf(P, Perk::HeavyHands) == PerkState::NeedsPoint);
+		CHECK(T.World.LearnPerk(T.Jake, Perk::HeavyHands).empty() && P.Perks.empty());
+		Fights = 280; // level 4
+		CHECK(PerkPointsOf(P) == 2 && StateOf(P, Perk::HeavyHands) == PerkState::Open);
+		CHECK(StateOf(P, Perk::ThickSkin) == PerkState::Locked); // the first one comes first
+		CHECK(T.World.LearnPerk(T.Jake, Perk::ThickSkin).empty());
+		const int Damage = T.World.PunchDamage(T.Jake), Life = T.World.MaxHealth(T.Jake);
+		CHECK(!T.World.LearnPerk(T.Jake, Perk::HeavyHands).empty());
+		CHECK(T.World.PunchDamage(T.Jake) == Damage + 6);
+		CHECK(T.World.LearnPerk(T.Jake, Perk::HeavyHands).empty()); // once is enough
+		CHECK(!T.World.LearnPerk(T.Jake, Perk::ThickSkin).empty());
+		CHECK(T.World.MaxHealth(T.Jake) == Life + 25);
+		CHECK(PerkPointsOf(P) == 0 && StateOf(P, Perk::Menacing) == PerkState::NeedsPoint && StateOf(P, Perk::DontTryIt) == PerkState::Locked);
+		Fights = 2400;
+		CHECK(ProgressOf(P, Skill::Fighting) == 1.f && StateOf(P, Perk::DontTryIt) == PerkState::Open); // either of the two in the middle will do
+		CHECK(T.World.LearnPerk(T.Jake, Perk::Count).empty());
+		Sim Loaded;
+		CHECK(Loaded.Load(T.World.Save()) && Loaded.Has(T.Jake, Perk::ThickSkin) && Loaded.Save() == T.World.Save());
+
+		P.Employer = 0; // perks that change prices change the label and the charge together
+		P.Perks.insert(static_cast<int>(Perk::Thrifty));
+		P.Carried = 100; P.Hunger = 80;
+		Nearby Shop;
+		Shop.Spot = 0;
+		bool bLabel = false;
+		for (const Choice& Next : T.World.Choices(T.Jake, Shop)) { bLabel = bLabel || Next.Label == "Buy a meal ($6)"; }
+		CHECK(bLabel);
+		T.World.Do(T.Jake, Shop, Act::Eat, 0);
+		CHECK(P.Carried == 94);
+	}
+	{ // What the focus view shows, and where each choice belongs.
+		Setup T;
+		Nearby Here;
+		for (const Choice& Next : T.World.Choices(T.Jake, Here)) { CHECK(GroupOf(Next.What) == ChoiceGroup::Setup); }
+		T.Begin();
+		Here.Who = T.Nix;
+		for (const Choice& Next : T.World.Choices(T.Jake, Here)) { CHECK(GroupOf(Next.What) == ChoiceGroup::Person); }
+		CHECK(IsCrime(Act::Kidnap) && !IsCrime(Act::GetToKnow));
+		T.World.FindPlayer(T.Jake)->Bonds[T.Nix].Stage = static_cast<int>(Romance::Dating);
+		T.World.FindNpc(T.Nix)->Opinions[T.Jake].Trust = 33.f;
+		const PersonCard Card = T.World.CardOf(T.Jake, T.Nix);
+		CHECK(Card.Name == "Nix" && Card.Trust == 33 && Card.About.find("dating you") != std::string::npos);
+		CHECK(T.World.CardOf(T.Jake, Nobody).Name.empty());
+		CHECK(T.World.PlaceName(T.Jake, Here).empty());
+		Here.Work = 1;
+		CHECK(T.World.PlaceName(T.Jake, Here) == "The library");
+		CHECK(Reads(T.World, T.Jake).find("Home: Living with your parents") != std::string::npos);
 	}
 	{ // Saving and loading brings back the exact same town, and the same future.
 		Setup T;
@@ -756,7 +826,7 @@ int main()
 		CHECK(Loaded.Load(Text));
 		CHECK(Loaded.Save() == Text);
 		CHECK(Loaded.ReactTo(T.Dee, T.Jake) == T.World.ReactTo(T.Dee, T.Jake));
-		CHECK(Loaded.StatusText(T.Jake) == T.World.StatusText(T.Jake));
+		CHECK(Reads(Loaded, T.Jake) == Reads(T.World, T.Jake));
 		CHECK(Loaded.Gigs().size() == 1 && Loaded.CrewSize(T.Jake) == 1 && Loaded.FindPlayer(T.Jake)->Secrets.count(T.Joy) == 1);
 		CHECK(BuildNpcPrompt(Loaded, T.Joy, T.Jake) == BuildNpcPrompt(T.World, T.Joy, T.Jake));
 		for (int Hour = 0; Hour < 30; ++Hour) { Loaded.AdvanceHour(); T.World.AdvanceHour(); }
