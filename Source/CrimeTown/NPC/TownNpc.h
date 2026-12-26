@@ -4,10 +4,10 @@
 #include "Core/TownMind.h"
 #include "Core/TownRoutine.h"
 #include "GameFramework/Character.h"
+#include "NPC/TownFigure.h"
 #include "TownNpc.generated.h"
 
 class ATownPlayer;
-class UStaticMeshComponent;
 
 // A body for one person in the town. What they know and feel lives in the brain, not here.
 UCLASS()
@@ -17,7 +17,7 @@ class ATownNpc : public ACharacter
 
 public:
 	ATownNpc();
-	void Setup(int32 InPersonId, const FString& InName, Town::Role InJob);
+	void Setup(const Town::Npc& Person); // again whenever their name, job or build changes
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -38,6 +38,8 @@ public:
 	const Town::TalkState& GetTalkState(int32 SpeakerId) { return Chats.FindOrAdd(SpeakerId).Mind; }
 	void TakeHit(ATownPlayer* Attacker, Town::BodyPart Where);
 	void Fall(); // dead
+	void GoHome(const FVector& Door); // walks off
+	bool HasLeft() const;             // and is there, or out of time
 
 	// Their day out. ATownGameMode says where to; see TownRoutine.h for how they get there.
 	void StartFrom(const std::vector<Town::GroundPoint>& Way, float InFacing = 0.f, bool bInStrolls = false); // already at the end of it
@@ -48,7 +50,7 @@ public:
 private:
 	void Say(const FString& Line);
 	void Act(float DeltaSeconds);
-	void FollowDay(float DeltaSeconds);
+	void FollowDay(float DeltaSeconds, float Pace);
 	void StepTo(const Town::GroundPoint& Where);                        // there at once, feet on the ground
 	bool IsWatched(const Town::GroundPoint& Where) const;               // could a player see somebody there
 	bool IsResting() const;                                             // asleep where they are, or knocked out
@@ -56,12 +58,14 @@ private:
 	UPROPERTY(Replicated) FString PersonName;
 	UPROPERTY(Replicated) FString LastLine;
 	UPROPERTY(ReplicatedUsing = OnRep_Down) bool bDown = false;
-	UPROPERTY(Replicated) uint8 JobIndex = 0;
-	UPROPERTY(Replicated) uint8 Shirt = 0; // so a crowd isn't all one color
+	UPROPERTY(ReplicatedUsing = OnRep_Looks) FTownLooks Looks;
 	UPROPERTY(Replicated) bool bLying = false; // asleep in bed, or knocked out
 	UFUNCTION() void OnRep_Down();
+	UFUNCTION() void OnRep_Looks();
+	bool Is(Town::Role What) const { return Looks.Job == static_cast<uint8>(What); }
+	void PickWander(const Town::Npc& Me, double Now); // around the yard, or a walk past the neighbors
 
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UTownFigure> Figure;
 
 	struct FTownChat
 	{
@@ -72,7 +76,11 @@ private:
 	TWeakObjectPtr<ATownPlayer> TalkingTo;
 	FVector HomeSpot = FVector::ZeroVector;
 	FVector WanderSpot = FVector::ZeroVector;
+	FVector StuckSpot = FVector::ZeroVector; // where they were a second ago
+	TArray<FVector> Walks;                   // the houses close by
 	double NextWander = 0.0;
+	double NextStuck = 0.0;
+	double LeaveBy = 0.0;                    // 0 unless they're on their way home
 	double NextPunch = 0.0;
 	double LineUntil = 0.0;
 	int32 PersonId = -1;
@@ -85,7 +93,7 @@ private:
 	bool bStrayed = false;   // ran after somebody, or away from them
 	int32 Leg = 0;
 	float FaceTo = 0.f;      // which way they stand once they're there
-	double LeaveBy = 0.0;
+	double SlipBy = 0.0;     // when they go, watched or not
 	double NextSkip = 0.0;
 	double StuckSince = 0.0;
 	double ClosestYet = 0.0; // to the next point on the way

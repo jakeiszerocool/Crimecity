@@ -94,7 +94,7 @@ std::string Sim::DoRomance(Player& Who, Npc& With, Act What)
 	case Act::Flirt:
 		if (Clock - Tie.LastFlirt < 3) { return With.Name + " laughs. Give it a little time."; }
 		Tie.LastFlirt = Clock;
-		if (Trust < 0.f || Roll() > 0.45f + 0.05f * static_cast<float>(Appeal) + Trust / 200.f)
+		if (Trust < 0.f || Roll() > 0.45f + 0.05f * static_cast<float>(Appeal) + Trust / 200.f + 0.25f * (LeanOf(With, Bent::Flirts) - 1.f))
 		{
 			Tie.Love = Capped(Tie.Love - 2);
 			Felt(Who, Moment::Rejected);
@@ -298,6 +298,7 @@ std::vector<Choice> Sim::Choices(PersonId PlayerId, const Nearby& Here) const
 	if (Human->Game.Active) { Out.clear(); Add(Out, Act::LetSkillDecide, "Let your skill decide"); Add(Out, Act::StopGame, "Stop"); return Out; }
 	// Court first, then the person in front of you, then the place you're in.
 	const Npc* Person = FindNpc(Here.Who);
+	if (Person && Person->Where == Place::Away) { Nearby Without = Here; Without.Who = Nobody; return Choices(PlayerId, Without); }
 	// Nobody deals, talks or dates while asleep or held captive.
 	if (Person && Person->Alive && Person->HeldBy == Nobody && !IsSleeping(Here.Who))
 	{
@@ -307,7 +308,8 @@ std::vector<Choice> Sim::Choices(PersonId PlayerId, const Nearby& Here) const
 		if (Known != Human->Secrets.end() && !Known->second) { Add(Out, Act::Pressure, "Use their secret against them"); }
 		else if (ReactTo(Here.Who, PlayerId) == Reaction::Arrest) { Add(Out, Act::Pressure, "Offer a bribe"); }
 		if (Person->CrewOf == PlayerId) { Add(Out, Act::Recruit, "Let them go from your crew"); }
-		else if (Person->Job != Role::Cop && OpinionOf(Here.Who, PlayerId).Trust >= 50.f) { Add(Out, Act::Recruit, "Hire them for your crew"); }
+		else if (Person->Job != Role::Cop && OpinionOf(Here.Who, PlayerId).Trust >= TrustToJoin(*Person)) { Add(Out, Act::Recruit, "Hire them for your crew"); }
+		WishChoices(*Human, *Person, Out);
 		if (Human->BreakIn == 0) { RomanceChoices(*Human, *Person, Out); } // nor with somebody who broke in
 	}
 	LootChoices(*Human, Here, Out);
@@ -346,6 +348,7 @@ std::string Sim::Do(PersonId PlayerId, const Nearby& Here, Act What, int Extra)
 	case Act::Recruit: return Recruit(PlayerId, Here.Who);
 	case Act::Flirt: case Act::AskOut: case Act::GoOnDate: case Act::SpendNight: case Act::TryForBaby: case Act::Propose: case Act::BreakUp:
 		return DoRomance(Human, *FindNpc(Here.Who), What);
+	case Act::GrantWish: return DoWish(Human, Here);
 	case Act::FamilyTime: case Act::Adopt: return DoFamily(Human, What);
 	case Act::Apply: case Act::StartShift: case Act::EndShift: case Act::Quit: case Act::WorkTask: case Act::LoseEvidence: return DoWork(Human, Here, What, Extra);
 	case Act::Eat: case Act::Sleep: case Act::SleepRough: case Act::WakeUp: case Act::Rent: case Act::HideGoods: case Act::TakeGoods:

@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Core/TownTypes.h"
 #include "GameFramework/Character.h"
+#include "NPC/TownFigure.h"
 #include "Player/TownSheet.h"
 #include "TownPlayer.generated.h"
 
@@ -102,6 +103,10 @@ private:
 	UPROPERTY(Replicated) FTownOptions Options;
 	UPROPERTY(Replicated) float Breath = 6.f;    // seconds of sprinting left
 	UPROPERTY(Replicated) float MaxBreath = 6.f;
+	UPROPERTY(ReplicatedUsing = OnRep_Looks) FTownLooks Looks;
+	UFUNCTION() void OnRep_Looks();
+	void RefreshLooks();
+	UPROPERTY() TObjectPtr<UTownFigure> Figure;
 	UPROPERTY() TObjectPtr<USpringArmComponent> Arm;
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY(Replicated) int32 Health = 100;

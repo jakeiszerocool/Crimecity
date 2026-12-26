@@ -1,6 +1,8 @@
 // The town's brain: who knows what, how they feel about it, and how news travels.
 #pragma once
+#include "TownPool.h"
 #include "TownRoutine.h"
+#include "TownTypes.h"
 
 namespace Town
 {
@@ -104,7 +106,7 @@ public:
 	HitReport Punch(PersonId PlayerId, PersonId NpcId, BodyPart Where, const std::vector<PersonId>& Witnesses); // and what the town makes of it
 	HitReport Attacked(PersonId PlayerId, PersonId NpcId);  // a townsperson hits a player
 	void Fell(PersonId PlayerId, float Meters);
-	int HealthOf(PersonId Id) const;                        // 0..MaxHealth. 0 is out cold or dead
+	int HealthOf(PersonId Id) const;                        // 0..MaxHealth, or 0..100 for townspeople. 0 is out cold or dead
 	float Grit(PersonId Id) const;                          // 1 is ordinary
 	bool IsOut(PersonId Id) const;                          // knocked out
 	bool TakeRescue(PersonId PlayerId);                     // true once after an ambulance ride
@@ -142,6 +144,8 @@ public:
 	std::string AskAround(PersonId PlayerId, PersonId NpcId, const std::string& Line); // what they let slip, or nothing
 	static HouseFacts LookUpHouse(int House);
 	std::vector<PersonId> MeetHousehold(int House); // the people who live there, made up the first time they matter
+	PersonId Arrive(Role Job);                       // somebody new, with nowhere to live yet
+	int FillStreets(const std::vector<int>& Near, int Most); // meets the next household on this list, nearest first. Never more than Most people in town. Returns how many are new
 	bool IsHome(PersonId NpcId) const;
 
 	// Everybody's day. See TownRoutine.cpp.
@@ -150,7 +154,7 @@ public:
 	std::string JobText(PersonId NpcId) const;            // "waitress at the diner", or nothing
 	bool IsOpen(Site What) const;                         // the hours are right and somebody is there to run it
 	void GiveDuty(PersonId NpcId);                        // a job that suits them, for people who live in the houses
-	void SettlePlans();                                   // who stands where, after people came or went
+	void SettlePlans(bool bNewOnly = false);                                   // who stands where, after people came or went
 	bool IsSleeping(PersonId NpcId) const;
 	static int HomeInside(int Lives) { return -10 - Lives; } // the inside of your own place, next to house numbers
 	static std::vector<HouseItem> ItemsIn(int House);         // fixed for each house
@@ -158,6 +162,10 @@ public:
 	bool Spotted(PersonId PlayerId, PersonId NpcId);          // a resident saw the player in their house. True the first time
 	void WakeUp(PersonId NpcId);
 	void StepOutside(PersonId PlayerId);
+
+	// What people are like, what they want, and where life takes them. See TownWishes.cpp, and TownPool.h for the pool they're rolled from.
+	std::vector<Quirk> NoticedIn(PersonId PlayerId, PersonId NpcId) const; // the traits this player has picked up on so far
+	bool HasMet(PersonId PlayerId, PersonId NpcId) const;                  // talked, at least once
 
 	// Loot. See TownLoot.cpp.
 	static Haul HaulOf(StashKind What, int Id, int Day);
@@ -291,6 +299,25 @@ private:
 	int MaterialsFor(const Player& Who, int Cost, int& BoardsUsed) const;
 	void UpdateEstates(Player& Who);
 
+	// Townspeople's wants, goals and comings and goings. TownWishes.cpp
+	void WishChoices(const Player& Who, const Npc& With, std::vector<Choice>& Out) const;
+	std::string DoWish(Player& Who, const Nearby& Here);
+	std::string Favored(Player& Who, PersonId NpcId, int Chore, float Quality);
+	void Helped(Player& Who, Npc& Person, float Trust); // and they get a little closer to their goal
+	void MakeWish(Npc& Person, int Salt) const;
+	void UpdatePeople();
+	bool GoalComesTrue(PersonId Id, std::string& News); // false if it has to wait
+	PersonId WeddingFor(PersonId Id);
+	void MoveAway(PersonId Id);
+	void CheckEmpty(int House);          // nobody left there: it goes up for sale
+	void FindFriends(PersonId Id);
+	void Newcomers();                    // the town finds new police, and somebody to stand at the register
+	std::set<PersonId> Remembered() const; // everybody a player has had anything to do with
+	void ForgetHousehold(int House);       // they come back the same, unless something happened to them
+	bool IsPartnered(const Npc& Person) const; // married, to a townsperson or a player
+	Npc RollNew(Mold From) const;        // somebody whose name isn't taken yet
+	float TrustToJoin(const Npc& Person) const;
+
 	void StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const; // TownStreet.cpp
 	std::string DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int Extra);
 	void InsideHouseChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const; // TownHouse.cpp
@@ -356,6 +383,8 @@ private:
 	struct Cache { int Cash = 0; int Goods[static_cast<int>(Drug::Count)] = {}; int Bagged[static_cast<int>(Drug::Count)] = {}; int Grade[static_cast<int>(Drug::Count)] = {}; std::map<int, HeldThings> Things; };
 	std::map<int, Cache> Buried; // under a square of ground
 	std::set<int> MovedIn;       // houses players sold. Somebody lives there now
+	std::map<int, int> Gone;     // house -> hour the last person in it died or moved away
+	std::map<int, int> Turnover; // house -> how many households have come and gone
 	std::map<PersonId, std::vector<std::string>> Messages; // shown once, not saved
 	std::map<PersonId, Plan> HourPlans; // this hour's. Worked out again after loading
 	int NextId = 1;

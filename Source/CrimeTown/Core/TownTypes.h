@@ -14,7 +14,7 @@ constexpr int HoursPerChildYear = 48;
 constexpr int HoursPerJailMonth = 12;  // a month in the county jail takes half a day
 constexpr int HoursPerPrisonMonth = 4; // prison terms are long, so each month is shorter
 
-enum class Place { Home, Motel, City, SalesCenter, Jail, Prison, Count };
+enum class Place { Home, Motel, City, SalesCenter, Jail, Prison, Away, Count }; // Away is moved out of town for good
 enum class Deed { Kindness, Insult, Threat, Dealing, Extortion, Burglary, Robbery, Hurt, Kidnap, Kill, Count }; // mildest first. From Dealing on, cops care
 enum class Source { DoneToMe, Saw, Heard };
 enum class Role { Civilian, Clerk, Cop, Gangster, Inmate, Guard, Count };
@@ -57,6 +57,39 @@ enum class Course { None, FireSchool, Paramedic, PoliceAcademy, LawSchool, FarmC
 // What makes a place a home. Saved by number.
 enum class Fixture { GoodBed, Couch, Television, Freezer, WoodStove, Bookshelf, WeightBench, Strongbox, Workbench, Scale, GoodLock, Rug, Count };
 enum class FarmKind { Dairy, Beef, Potatoes, Count };
+// What kind of person a townsperson is. Everyone has two to four. Saved by number, so add new ones at the end, with a row in TownPool.cpp.
+enum class Quirk
+{
+	Hothead, Easygoing, Fearless, Timid, Stubborn, Honest, Liar, Loyal, SelfFirst, Gossip, TightLipped,
+	Outgoing, Loner, Shy, HardWorker, TakesItEasy, PennyPincher, BigSpender, Generous, Cheerful, Gloomy, Joker,
+	Nosy, Daydreamer, LightSleeper, HeavySleeper, NightOwl, Homebody, HoldsGrudges, Forgiving, Romantic, NotLooking,
+	ThrillSeeker, ByTheBook, HatesPolice, StickyFingers, BigEater, Tough, Fragile, Sharp, Gullible, Worrier, Snob, SoftHeart, MeanStreak, Count
+};
+// What a quirk changes. Each one is a number that ordinary people have at 1.
+enum class Bent
+{
+	Insulted, // how hard an insult or a threat lands
+	Warms,    // how fast they come to trust you
+	Scares,   // how much fear sticks
+	Gossips,  // 0 never passes on news, over 1 tells two stories where others tell one
+	Notices,  // how likely they are to catch you at something
+	Wakes,    // how easily noise gets them out of bed
+	Reports,  // how likely they are to call the police
+	Strives,  // how fast they get to their goal
+	Lonely, Spends, Hungry, // how fast they need company, money and food
+	Flirts,   // your luck with them
+	Haggles,  // what they pay for things
+	Daring,   // how little trust they need before they join in something shady
+	Cheers,   // what talking with them does for you
+	Opens,    // how soon they tell you about themselves
+	Forgives, // over 1, bad blood fades a little every day
+	Roams,    // how late they stay out
+	Holds,    // how hard they are to knock down
+	Gives,    // how well they pay and thank you
+	Count
+};
+// What somebody wants this week. You can do something about it.
+enum class WishKind { None, Lunch, Talk, Thing, Loan, Help, Count };
 
 const char* ToText(Place Value);
 const char* ToText(Deed Value);
@@ -117,9 +150,9 @@ enum class Site
 {
 	Home, Street, Bench, Store, Diner, Burgers, IceCream, Bank, Furniture, Thrift, Clothing, Gym, Barber, PoolHall, Bar, Movies, Arcade, Antiques, Jewelry, Flowers,
 	Records, Bridal, Salon, Candy, Dentist, Library, PostOffice,
-	Courthouse, Hospital, Plant, Lanes, PoliceStation, FireStation, DairyFarm, CattleFarm, PotatoFarm, LumberMill, LoggingCamp, FarmSupply, College, CareHome, Church, School, Motel, Count
+	Courthouse, Hospital, Plant, Lanes, PoliceStation, FireStation, DairyFarm, CattleFarm, PotatoFarm, LumberMill, LoggingCamp, FarmSupply, College, CareHome, Church, School, Motel, Block, Elsewhere, Count
 };
-enum class Doing { Sleeping, AtHome, Hiding, Working, Eating, Shopping, Drinking, HavingFun, Reading, Errand, Praying, Studying, Strolling, Sitting, Held, Count };
+enum class Doing { Sleeping, AtHome, Hiding, Working, Eating, Shopping, Drinking, HavingFun, Reading, Errand, Praying, Studying, Strolling, Sitting, Held, Commuting, Count };
 // What somebody is up to this hour, and where.
 struct Plan
 {
@@ -127,6 +160,25 @@ struct Plan
 	Site At = Site::Home;
 	int Stand = -1; // index into Stands(), or -1
 	int Until = 0;  // hour of the day a job ends, for Doing::Working
+};
+// A body's measurements and looks. Hair, Cut, Mark and so on are places in the lists in TownPool.cpp.
+struct Physique
+{
+	int Height = 172; // centimeters
+	int Muscle = 40;  // 0..100, 40 is ordinary
+	int Fat = 35;     // 0..100, 35 is ordinary
+	int Skin = 1;
+	int Hair = 1;
+	int Cut = 0;
+	int Shirt = 0;
+	int Mark = -1;    // something you'd recognize them by, or -1
+};
+struct Wish
+{
+	int Kind = 0;   // a WishKind
+	int What = -1;  // for Thing, an index into Things(). For Help, a place in the list of odd jobs
+	int Pay = 0;    // for Thing and Help. For Loan, how much they need
+	int Until = 0;  // hour they give up on it
 };
 
 struct Npc
@@ -163,6 +215,17 @@ struct Npc
 
 	std::vector<Gig> Work;                 // personal jobs, handed out in order
 	PersonId CrewOf = Nobody;              // the player they work for
+
+	// Rolled from the pool in TownPool.cpp. The ten starter people have theirs chosen by hand.
+	std::vector<int> Quirks;               // each one a Quirk
+	std::vector<int> Interests;            // places in the list of interests
+	int Trade = -1;                        // place in the list of jobs, or -1
+	int Aim = -1;                          // place in the list of goals, or -1 for a goal written by hand
+	Physique Looks;
+	Wish Wants;
+	PersonId OwesTo = Nobody;              // a player who lent them money
+	int Owes = 0;
+	int OwesDue = 0;
 
 	// The street side of life. See TownStreet.cpp.
 	int House = -1;                        // number of the house they live in, for people made by MeetHousehold
@@ -355,6 +418,7 @@ struct GameMove
 GameStyle StyleOf(Task What);
 bool IsCrimeTask(Task What); // these can be failed. Everything else only goes well or badly
 bool IsAboutPerson(Task What); // somebody has to stay within reach until it's over
+bool IsAboutPerson(const MiniGame& Game); // the same, and lending somebody a hand
 void MoveBags(int& From, int FromGrade, int& To, int& ToGrade); // bags of drugs, and how well they were weighed
 GameBoard BoardOf(const MiniGame& Game);
 float MeterAt(const MiniGame& Game, float Seconds);
@@ -365,6 +429,7 @@ float DialFeel(const MiniGame& Game, float Value);
 constexpr int FarmSubject = 100;  // plus the kind of farm times ten, plus the chore
 constexpr int HouseSubject = 200; // plus the part of the house
 constexpr int TreeSubject = 50;
+constexpr int FavorSubject = 300; // plus which odd job it is
 GameMove BestMove(const MiniGame& Game); // for tests and pictures
 
 // The skill tree. Four in a row for each Skill, in the same order. See TownPerks.cpp.
@@ -418,7 +483,9 @@ enum class Act
 	BuyHouse, FixHouse, MoveIn, RentOut, ListHouse, Unlist, AcceptOffer, DeclineOffer, BuyLot, PlanHouse, BuildStage,
 	// Looking after injuries. See TownClinic.cpp
 	Bandage, CleanWound, StitchWound, TakeOutBullet, SplintBone, TakePills, // Extra is a BodyPart
-	HelpHurt, Surgery, HospitalBed, Therapy, PayHospital, Count
+	HelpHurt, Surgery, HospitalBed, Therapy, PayHospital,
+	// Doing something about what a townsperson wants. See TownWishes.cpp
+	GrantWish, Count
 };
 struct Choice
 {
@@ -440,6 +507,10 @@ struct PersonCard
 	int Fear = 0;
 	int Respect = 0;
 	int Love = 0;      // 0..100
+	std::string Looks; // "Tall and heavyset, curly gray hair"
+	std::string Traits; // the ones you've noticed so far, "Hothead, night owl"
+	std::string Wants; // "Wants a fishing rod"
+	std::string Dream; // "Hopes to pay off the house. Halfway there"
 };
 struct JournalEntry
 {

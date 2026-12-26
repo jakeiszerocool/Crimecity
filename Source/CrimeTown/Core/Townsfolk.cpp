@@ -208,9 +208,57 @@ Npc* Named(Sim& World, const char* Name)
 	for (const Npc& Person : World.Npcs()) { if (Person.Name == Name) { return World.FindNpc(Person.Id); } }
 	return nullptr;
 }
+
+// What the pool would have rolled for them, chosen by hand. See TownPool.cpp for the lists.
+struct Nature2 { const char* Name; std::initializer_list<Quirk> Quirks; std::initializer_list<const char*> Loves; Physique Looks; const char* Mark; };
+void GiveNatures(Sim& World, const std::vector<std::string>& Fresh)
+{
+	const Nature2 List[] = {
+		{"Colton Reyes", {Quirk::Daydreamer, Quirk::ThrillSeeker}, {"video games", "heavy metal"}, {176, 38, 24, 2, 1, 5, 0, -1}, nullptr},
+		{"Officer Vang", {Quirk::HardWorker, Quirk::Tough}, {"mystery novels", "long runs"}, {165, 50, 26, 1, 0, 3, 10, -1}, nullptr},
+		{"Bernadette Kowalczyk", {Quirk::Generous, Quirk::Stubborn}, {"baking", "canning pickles"}, {162, 40, 60, 0, 5, 0, 4, -1}, "flour on both sleeves"},
+		{"Shawna Tully", {Quirk::Outgoing, Quirk::Joker}, {"country music", "soap operas"}, {168, 34, 38, 3, 0, 2, 1, -1}, nullptr},
+		{"Tyrell Banks", {Quirk::HardWorker, Quirk::Cheerful}, {"hot sauce", "smoking meat"}, {182, 46, 34, 4, 0, 4, 7, -1}, nullptr},
+		{"Gordon Pruss", {Quirk::Snob, Quirk::SelfFirst}, {"the news", "old coins"}, {179, 30, 55, 0, 5, 3, 5, -1}, "a gold tooth"},
+		{"Annika Solberg", {Quirk::Honest, Quirk::HardWorker}, {"long runs", "knitting"}, {172, 48, 18, 0, 4, 4, 8, -1}, nullptr},
+		{"Lyle Haverkamp", {Quirk::TakesItEasy, Quirk::Joker}, {"soap operas", "football on Sundays"}, {177, 26, 70, 0, 6, 3, 11, -1}, nullptr},
+		{"Dolores Quist", {Quirk::SoftHeart, Quirk::Honest}, {"church bingo", "quilting"}, {158, 22, 45, 1, 6, 0, 6, -1}, "reading glasses on a cord"},
+		{"Simone Achterberg", {Quirk::Snob, Quirk::BigSpender}, {"painting barns", "the news"}, {174, 30, 22, 1, 3, 1, 5, -1}, nullptr},
+		{"Amos Freeman", {Quirk::Easygoing, Quirk::Honest}, {"chess by mail", "old records"}, {180, 34, 42, 5, 5, 4, 4, -1}, nullptr},
+		{"Crystal Dombrowski", {Quirk::Fearless, Quirk::Sharp}, {"poker night", "motorcycles"}, {170, 44, 30, 0, 4, 3, 5, -1}, "a tattoo of an anchor"},
+		{"Mick Donahue", {Quirk::Loyal, Quirk::HoldsGrudges}, {"football on Sundays", "brewing beer"}, {186, 56, 58, 0, 3, 3, 2, -1}, "a full beard"},
+		{"Felix Aumann", {Quirk::Shy, Quirk::NightOwl}, {"horror movies", "model trains"}, {173, 22, 20, 0, 1, 5, 5, -1}, "thick glasses"},
+		{"Devin Stroup", {Quirk::TakesItEasy, Quirk::NightOwl}, {"video games", "car stereos"}, {178, 26, 18, 1, 2, 1, 9, -1}, nullptr},
+		{"Vivian Thorne", {Quirk::Liar, Quirk::Snob}, {"old coins", "local history"}, {163, 20, 24, 0, 6, 0, 6, -1}, "a silver bracelet"},
+		{"Armand Zadian", {Quirk::Worrier, Quirk::NotLooking}, {"the news", "old coins"}, {171, 28, 46, 2, 0, 3, 10, -1}, "a mustache"},
+		{"Lucia Marchetti", {Quirk::Romantic, Quirk::Hothead}, {"roses", "gardening"}, {161, 36, 44, 2, 0, 5, 2, -1}, nullptr},
+		{"Reggie Stroud", {Quirk::NightOwl, Quirk::Forgiving}, {"old records", "playing the guitar"}, {183, 30, 32, 4, 0, 2, 7, -1}, nullptr},
+		{"Yvette Lindholm", {Quirk::Romantic, Quirk::Worrier}, {"quilting", "soap operas"}, {167, 24, 36, 0, 4, 5, 8, -1}, nullptr},
+		{"Tasha Beaumont", {Quirk::Gossip, Quirk::Outgoing}, {"true crime shows", "yard sales"}, {169, 34, 40, 5, 0, 4, 3, -1}, nullptr},
+		{"Elaine Whitcomb", {Quirk::ByTheBook, Quirk::HardWorker}, {"long runs", "crosswords"}, {175, 46, 14, 1, 2, 3, 0, -1}, nullptr},
+		{"Harriet Lund", {Quirk::Nosy, Quirk::SoftHeart}, {"local history", "mystery novels"}, {164, 24, 40, 4, 5, 0, 9, -1}, "reading glasses on a cord"},
+		{"Stuart Baines", {Quirk::Easygoing, Quirk::LightSleeper}, {"dogs", "bird watching"}, {181, 40, 26, 1, 2, 3, 8, -1}, "a sunburned nose"},
+		{"Judith Falk", {Quirk::Stubborn, Quirk::HardWorker}, {"crosswords", "town meetings"}, {168, 32, 34, 0, 5, 5, 5, -1}, nullptr},
+		{"Paige Holloway", {Quirk::Nosy, Quirk::Fearless}, {"true crime shows", "the news"}, {166, 34, 24, 3, 0, 1, 1, -1}, "a pencil behind one ear"},
+		{"Raymond Tull", {Quirk::SoftHeart, Quirk::Forgiving}, {"singing in the choir", "old records"}, {185, 38, 50, 5, 6, 0, 5, -1}, nullptr},
+		{"Earl Gentry", {Quirk::Loner, Quirk::LightSleeper}, {"fixing radios", "stargazing"}, {174, 28, 16, 0, 5, 1, 11, -1}, "a full beard"},
+		{"Norm Stadler", {Quirk::HardWorker, Quirk::Honest}, {"restoring tractors", "deer hunting"}, {178, 58, 40, 0, 5, 3, 2, -1}, "a green flannel shirt"},
+		{"Gus Pelletier", {Quirk::Hothead, Quirk::Loyal}, {"old trucks", "bowling"}, {180, 60, 56, 0, 2, 4, 0, -1}, "hands like shovels"},
+		{"Wanda Kucera", {Quirk::Cheerful, Quirk::BigEater}, {"bowling", "polka"}, {165, 38, 62, 0, 4, 0, 3, -1}, nullptr},
+		{"Colleen Brandt", {Quirk::HardWorker, Quirk::HeavySleeper}, {"mystery novels", "cats"}, {169, 36, 34, 0, 3, 3, 8, -1}, nullptr},
+		{"Hollis Grant", {Quirk::Fearless, Quirk::LightSleeper}, {"canoe trips", "lifting weights"}, {184, 56, 24, 3, 0, 4, 1, -1}, nullptr},
+		{"Dominic Varga", {Quirk::SelfFirst, Quirk::Sharp, Quirk::MeanStreak}, {"poker night", "boxing on television"}, {177, 50, 30, 1, 0, 0, 5, -1}, "a scar through one eyebrow"},
+	};
+	for (const Nature2& Next : List)
+	{
+		if (std::find(Fresh.begin(), Fresh.end(), Next.Name) == Fresh.end()) { continue; }
+		Physique Looks = Next.Looks;
+		if (Next.Mark) { Looks.Mark = MarkCalled(Next.Mark); }
+		Nature(World, Named(World, Next.Name)->Id, Next.Quirks, Next.Loves, Looks);
+	}
+}
 }
 
-// Safe to call on a town that already has them: it only adds what is missing. That is how a town saved before they existed gets them.
 void AddTownsfolk(Sim& World)
 {
 	size_t Search = 14; // the closest houses belong to families who are made up from the house number
@@ -259,6 +307,7 @@ void AddTownsfolk(Sim& World)
 		World.AddNpc(Person);
 		Fresh.push_back(Next.Name);
 	}
+	GiveNatures(World, Fresh);
 	const auto IsFresh = [&Fresh](const char* Name) { return std::find(Fresh.begin(), Fresh.end(), Name) != Fresh.end(); };
 	for (const Bond2& Next : Bonds)
 	{

@@ -1,19 +1,18 @@
 #include "NPC/TownNpc.h"
 #include "AIController.h"
 #include "Components/CapsuleComponent.h"
-#include "Components/StaticMeshComponent.h"
+#include "Core/TownPool.h"
 #include "CrimeTown.h"
 #include "Engine/GameInstance.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/TownPlayer.h"
 #include "Player/TownTalkComponent.h"
-#include "UObject/ConstructorHelpers.h"
 #include "World/TownGameMode.h"
+#include "World/TownLots.h"
+#include "World/TownProps.h"
 #include "World/TownSubsystem.h"
 
 ATownNpc::ATownNpc()
@@ -26,14 +25,8 @@ ATownNpc::ATownNpc()
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	bUseControllerRotationYaw = false;
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Shape(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Paint(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
-	Body->SetupAttachment(RootComponent);
-	Body->SetStaticMesh(Shape.Object);
-	Body->SetMaterial(0, Paint.Object);
-	Body->SetRelativeScale3D(FVector(0.6f, 0.6f, 1.7f));
-	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Figure = CreateDefaultSubobject<UTownFigure>(TEXT("Figure"));
+	Figure->SetupAttachment(RootComponent);
 	// Townspeople pass through each other, or two of them would block a shop door for good. Everything else still stops them.
 	GetCapsuleComponent()->SetCollisionObjectType(ECC_Vehicle);
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Ignore);
@@ -45,37 +38,48 @@ void ATownNpc::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetime
 	DOREPLIFETIME(ATownNpc, PersonName);
 	DOREPLIFETIME(ATownNpc, LastLine);
 	DOREPLIFETIME(ATownNpc, bDown);
-	DOREPLIFETIME(ATownNpc, JobIndex);
-	DOREPLIFETIME(ATownNpc, Shirt);
+	DOREPLIFETIME(ATownNpc, Looks);
 	DOREPLIFETIME(ATownNpc, bLying);
 }
 
-void ATownNpc::Setup(int32 InPersonId, const FString& InName, Town::Role InJob)
+void ATownNpc::Setup(const Town::Npc& Person)
 {
-	PersonId = InPersonId;
-	PersonName = InName;
-	JobIndex = static_cast<uint8>(InJob);
-	Shirt = static_cast<uint8>(InPersonId % 10);
+	const FTownLooks Now = FTownLooks::Of(Person);
+	const bool bChanged = Now != Looks;
+	PersonId = Person.Id;
+	PersonName = ToUnreal(Person.Name);
+	Looks = Now;
+	if (bChanged && HasActorBegunPlay()) { OnRep_Looks(); }
+}
+
+void ATownNpc::OnRep_Looks()
+{
+	const float Half = FMath::Max(60.f, static_cast<float>(Looks.Height) / 2.f), Taller = Half - GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+	GetCapsuleComponent()->SetCapsuleSize(34.f, Half);
+	if (HasAuthority() && Taller > 0.f) { SetActorLocation(GetActorLocation() + FVector(0.0, 0.0, Taller)); } // not into the floor
+	Figure->Show(Looks);
 }
 
 void ATownNpc::BeginPlay()
 {
 	Super::BeginPlay();
+	OnRep_Looks();
 	HomeSpot = WanderSpot = GetActorLocation();
-	const FLinearColor Colors[] = {FLinearColor(0.5f, 0.5f, 0.5f), FLinearColor(0.1f, 0.6f, 0.2f), FLinearColor(0.05f, 0.15f, 0.8f), FLinearColor(0.6f, 0.05f, 0.05f), FLinearColor(0.9f, 0.4f, 0.05f), FLinearColor(0.15f, 0.2f, 0.3f)};
-	const FLinearColor Shirts[] = {FLinearColor(0.5f, 0.5f, 0.5f), FLinearColor(0.45f, 0.12f, 0.1f), FLinearColor(0.12f, 0.22f, 0.35f), FLinearColor(0.5f, 0.4f, 0.2f), FLinearColor(0.15f, 0.3f, 0.16f),
-		FLinearColor(0.3f, 0.16f, 0.32f), FLinearColor(0.7f, 0.66f, 0.55f), FLinearColor(0.1f, 0.1f, 0.12f), FLinearColor(0.2f, 0.4f, 0.42f), FLinearColor(0.42f, 0.25f, 0.14f)};
-	if (UMaterialInstanceDynamic* Paint = Body->CreateDynamicMaterialInstance(0))
+	if (!HasAuthority()) { return; }
+	const Town::Npc* Me = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().FindNpc(PersonId);
+	if (!Me || Me->House < 0) { return; }
+	for (const int32 House : ClosestHouses(HomeSpot, 7))
 	{
-		const int32 Job = FMath::Clamp<int32>(JobIndex, 0, static_cast<int32>(UE_ARRAY_COUNT(Colors)) - 1);
-		Paint->SetVectorParameterValue(TEXT("Color"), Job == static_cast<int32>(Town::Role::Civilian) ? Shirts[Shirt % UE_ARRAY_COUNT(Shirts)] : Colors[Job]);
+		const FVector Front = FrontOf(House);
+		if (House != Me->House && FVector::DistSquared2D(Front, HomeSpot) < FMath::Square(6000.0)) { Walks.Add(Front); }
 	}
 }
 
 void ATownNpc::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (!bDown) { Body->SetRelativeLocationAndRotation(FVector(0.f, 0.f, bLying ? -58.f : 0.f), bLying ? FRotator(90.f, 90.f, 0.f) : FRotator::ZeroRotator); }
+	if (!bDown) { Figure->SetRelativeLocationAndRotation(FVector(0.0, 0.0, bLying ? 25.0 - Looks.Height / 2.0 : 0.0), bLying ? FRotator(90.0, 90.0, 0.0) : FRotator::ZeroRotator); }
+	if (!bDown && !bLying && WasRecentlyRendered()) { Figure->Walk(static_cast<float>(GetVelocity().Size2D()), DeltaSeconds); }
 	if (HasAuthority() && !bDown)
 	{
 		bLying = IsResting();
@@ -86,10 +90,12 @@ void ATownNpc::Tick(float DeltaSeconds)
 
 bool ATownNpc::CanSee(const AActor* Other) const
 {
-	if (!Other || bDown || GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().IsSleeping(PersonId)) { return false; }
+	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	const Town::Npc* Me = Sim.FindNpc(PersonId);
+	if (!Other || bDown || !Me || Sim.IsSleeping(PersonId)) { return false; }
 	const FVector From = GetPawnViewLocation(), To = Other->GetActorLocation();
-	double Sight = 2000.0;
-	if (const ATownPlayer* Human = Cast<ATownPlayer>(Other)) { Sight *= GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().SightFactor(Human->GetPersonId()); }
+	double Sight = 2000.0 * FMath::Clamp(Town::LeanOf(*Me, Town::Bent::Notices), 0.6f, 1.4f); // some people see everything
+	if (const ATownPlayer* Human = Cast<ATownPlayer>(Other)) { Sight *= Sim.SightFactor(Human->GetPersonId()); }
 	if (FVector::DistSquared(From, To) > FMath::Square(Sight)) { return false; }
 	FCollisionQueryParams Query;
 	Query.AddIgnoredActor(this);
@@ -122,7 +128,7 @@ void ATownNpc::Act(float DeltaSeconds)
 	for (TActorIterator<ATownPlayer> It(GetWorld()); It; ++It)
 	{
 		const double Distance = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
-		if (Distance < Best && !(It->IsJailed() && JobIndex == static_cast<uint8>(Town::Role::Cop)) && CanSee(*It)) { Best = Distance; Closest = *It; }
+		if (Distance < Best && !(It->IsJailed() && Is(Town::Role::Cop)) && CanSee(*It)) { Best = Distance; Closest = *It; }
 	}
 
 	if (Closest && Sim.Spotted(Closest->GetPersonId(), PersonId))
@@ -139,7 +145,7 @@ void ATownNpc::Act(float DeltaSeconds)
 	// In a conversation, or while somebody picks their pocket or bandages them: stay put, unless something worse is going on.
 	const ATownPlayer* Partner = TalkingTo.Get();
 	const Town::MiniGame* Game = Closest ? Sim.GameOf(Closest->GetPersonId()) : nullptr;
-	if (!Partner && Game && Game->Who == PersonId && Town::IsAboutPerson(Game->What)) { Partner = Closest; }
+	if (!Partner && Game && Game->Who == PersonId && Town::IsAboutPerson(*Game)) { Partner = Closest; }
 	if (Partner && Mood != Town::Reaction::Arrest && Mood != Town::Reaction::Fight)
 	{
 		const FRotator Facing(0.0, (Partner->GetActorLocation() - GetActorLocation()).Rotation().Yaw, 0.0);
@@ -147,6 +153,7 @@ void ATownNpc::Act(float DeltaSeconds)
 		return;
 	}
 
+	const float Pace = Town::PaceOf(*Me);
 	bStrayed = bStrayed || Mood == Town::Reaction::Arrest || Mood == Town::Reaction::Fight || (Mood == Town::Reaction::Flee && Distance < 900.0);
 	switch (Mood)
 	{
@@ -156,14 +163,14 @@ void ATownNpc::Act(float DeltaSeconds)
 		if (Distance < 130.0) { Closest->GetArrested(); Say(TEXT("You're under arrest.")); }
 		return;
 	case Town::Reaction::Fight:
-		Legs->MaxWalkSpeed = 400.f;
+		Legs->MaxWalkSpeed = 400.f * Pace;
 		if (Distance > 110.0) { AddMovementInput(ToPlayer.GetSafeNormal2D()); }
 		else if (Now > NextPunch) { NextPunch = Now + 1.2; Closest->TakeHit(this); }
 		return;
 	case Town::Reaction::Flee:
 		if (Distance < 900.0)
 		{
-			Legs->MaxWalkSpeed = 380.f;
+			Legs->MaxWalkSpeed = 380.f * Pace;
 			AddMovementInput(-ToPlayer.GetSafeNormal2D());
 			return;
 		}
@@ -175,19 +182,53 @@ void ATownNpc::Act(float DeltaSeconds)
 	if (bHasDay)
 	{
 		if (Closest && Closest->GetFocus() == this) { return; } // they have your attention
-		FollowDay(DeltaSeconds);
+		FollowDay(DeltaSeconds, Pace);
 		return;
 	}
-	Legs->MaxWalkSpeed = 180.f;
+	Legs->MaxWalkSpeed = 180.f * Pace;
 	if (Closest && Distance < 250.0) { return; } // stand still while someone is talking to you
-	if (Now > NextWander)
-	{
-		NextWander = Now + FMath::FRandRange(3.0, 8.0);
-		const double Range = JobIndex == static_cast<uint8>(Town::Role::Clerk) ? 120.0 : Sim.IsHome(PersonId) ? 150.0 : 500.0;
-		WanderSpot = HomeSpot + FVector(FMath::FRandRange(-Range, Range), FMath::FRandRange(-Range, Range) * 0.5, 0.0);
-	}
+	if (LeaveBy > 0.0 && Sim.PlanOf(PersonId).At == Town::Site::Block) { LeaveBy = 0.0; } // something came up
+	if (LeaveBy > 0.0) { WanderSpot = HomeSpot; }
+	else if (Now > NextWander) { PickWander(*Me, Now); }
 	const FVector Step = WanderSpot - GetActorLocation();
-	if (Step.Size2D() > 60.0) { AddMovementInput(Step.GetSafeNormal2D()); }
+	if (Step.Size2D() <= 60.0) { NextWander = FMath::Min(NextWander, Now + 8.0); return; } // there. Look around for a moment
+	AddMovementInput(Step.GetSafeNormal2D());
+	if (Now < NextStuck) { return; }
+	// A tree or a parked car in the way: give up and go somewhere else.
+	if (LeaveBy <= 0.0 && FVector::DistSquared2D(GetActorLocation(), StuckSpot) < FMath::Square(40.0)) { WanderSpot = GetActorLocation(); NextWander = Now + 1.0; }
+	StuckSpot = GetActorLocation();
+	NextStuck = Now + 1.0;
+}
+
+void ATownNpc::PickWander(const Town::Npc& Me, double Now)
+{
+	NextWander = Now + FMath::FRandRange(3.0, 8.0);
+	NextStuck = Now + 1.0;
+	StuckSpot = FVector::ZeroVector;
+	const bool bHome = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().IsHome(PersonId);
+	if (!bHome && Walks.Num() > 0 && FMath::FRand() < 0.35f * Town::LeanOf(Me, Town::Bent::Roams))
+	{
+		WanderSpot = Walks[FMath::RandRange(0, Walks.Num() - 1)] + FVector(FMath::FRandRange(-200.0, 200.0), FMath::FRandRange(-200.0, 200.0), 0.0);
+		NextWander = Now + FVector::Dist2D(WanderSpot, GetActorLocation()) / 120.0;
+		return;
+	}
+	const bool bStreet = !bHome && Me.House >= 0 && Me.Where == Town::Place::City && Walks.Num() == 0; // up and down the sidewalk, which runs east
+	const double Range = Is(Town::Role::Clerk) ? 120.0 : bHome ? 150.0 : bStreet ? 1500.0 : 500.0;
+	WanderSpot = HomeSpot + FVector(FMath::FRandRange(-Range, Range), FMath::FRandRange(-Range, Range) * (bStreet ? 0.06 : 0.5), 0.0);
+	if (bStreet) { NextWander = Now + FVector::Dist2D(WanderSpot, GetActorLocation()) / 120.0; }
+}
+
+void ATownNpc::GoHome(const FVector& Door)
+{
+	if (LeaveBy > 0.0) { return; }
+	HomeSpot = Door;
+	LeaveBy = GetWorld()->GetTimeSeconds() + 45.0;
+}
+
+bool ATownNpc::HasLeft() const
+{
+	if (LeaveBy <= 0.0 || TalkingTo.IsValid()) { return false; }
+	return GetWorld()->GetTimeSeconds() > LeaveBy || FVector::DistSquared2D(GetActorLocation(), HomeSpot) < FMath::Square(150.0);
 }
 
 // Out and about
@@ -218,14 +259,14 @@ void ATownNpc::Leave(const std::vector<Town::GroundPoint>& Way)
 {
 	WalkTo(Way, 0.f, false);
 	bLeaving = true;
-	LeaveBy = 0.0; // through the front door, so there is nothing odd about it
+	SlipBy = 0.0; // through the front door, so there is nothing odd about it
 }
 
 void ATownNpc::SlipAway()
 {
 	bLeaving = true;
 	bStrolls = false;
-	LeaveBy = GetWorld()->GetTimeSeconds() + 30.0;
+	SlipBy = GetWorld()->GetTimeSeconds() + 30.0;
 }
 
 bool ATownNpc::IsWatched(const Town::GroundPoint& Where) const
@@ -258,7 +299,7 @@ void ATownNpc::StepTo(const Town::GroundPoint& Where)
 	ClosestYet = TNumericLimits<double>::Max();
 }
 
-void ATownNpc::FollowDay(float DeltaSeconds)
+void ATownNpc::FollowDay(float DeltaSeconds, float Pace)
 {
 	const double Now = GetWorld()->GetTimeSeconds();
 	const FVector Here = GetActorLocation();
@@ -278,7 +319,7 @@ void ATownNpc::FollowDay(float DeltaSeconds)
 	const double Left = Step.Size2D();
 	if (bArrived && Left < 60.0)
 	{
-		if (bLeaving) { if (Now >= LeaveBy || !IsWatched(Spot)) { Destroy(); } return; }
+		if (bLeaving) { if (Now >= SlipBy || !IsWatched(Spot)) { Destroy(); } return; }
 		if (bStrolls && Now > NextWander)
 		{
 			NextWander = Now + FMath::FRandRange(4.0, 16.0); // look in a window, then on to the next
@@ -318,7 +359,7 @@ void ATownNpc::FollowDay(float DeltaSeconds)
 		Feet.Reached();
 		return;
 	}
-	GetCharacterMovement()->MaxWalkSpeed = 190.f + 14.f * static_cast<float>(PersonId % 5);
+	GetCharacterMovement()->MaxWalkSpeed = 215.f * Pace;
 	const FVector Ahead = Step.GetSafeNormal2D();
 	AddMovementInput(Stuck > 0.7 ? (Ahead + FVector(-Ahead.Y, Ahead.X, 0.0)).GetSafeNormal2D() : Ahead); // around whoever is standing there
 }
@@ -421,6 +462,5 @@ void ATownNpc::OnRep_Down()
 	if (!bDown) { return; }
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Body->SetRelativeRotation(FRotator(90.f, 0.f, 0.f));
-	Body->SetRelativeLocation(FVector(0.f, 0.f, -60.f));
+	Figure->SetRelativeLocationAndRotation(FVector(0.0, 0.0, 15.0 - Looks.Height / 2.0), FRotator(90.0, 0.0, 0.0));
 }

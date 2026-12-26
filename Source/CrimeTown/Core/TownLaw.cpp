@@ -146,7 +146,7 @@ float Sim::CaseStrength(PersonId PlayerId, const Charge& Of) const
 	float Doubt = 1.f;
 	for (const Npc& Person : People)
 	{
-		if (!Person.Alive || Person.CrewOf == PlayerId) { continue; }
+		if (!IsAround(Person) || Person.CrewOf == PlayerId) { continue; } // people who moved away don't come back to testify
 		const Opinion View = OpinionOf(Person.Id, PlayerId);
 		const auto Tie = Human ? Human->Bonds.find(Person.Id) : std::map<PersonId, Bond>::const_iterator();
 		const bool bLoves = Human && Tie != Human->Bonds.end() && Tie->second.Stage != static_cast<int>(Romance::None);

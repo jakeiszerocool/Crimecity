@@ -182,14 +182,16 @@ const SiteFacts& FactsOf(Site What)
 		{"the dairy farm", K::Work, 4, 20, EveryDay, true, false}, {"the cattle farm", K::Work, 6, 19, EveryDay, true, false}, {"the potato farm", K::Work, 6, 20, EveryDay, true, false},
 		{"the lumber mill", K::Work, 6, 20, MostDays, true, false}, {"the logging camp", K::Work, 6, 19, MostDays, true, false}, {"the farm supply store", K::Shop, 8, 20, EveryDay, true, false},
 		{"the technical college", K::Work, 8, 21, Weekdays, true, false}, {"the care home", K::Work, 0, 24, EveryDay, true, false}, {"church", K::Work, 9, 11, Sun, true, false},
-		{"the high school", K::Work, 7, 16, Weekdays, true, false}, {"the motel bar", K::Drink, 16, 24, EveryDay, true, false}};
+		{"the high school", K::Work, 7, 16, Weekdays, true, false}, {"the motel bar", K::Drink, 16, 24, EveryDay, true, false},
+		{"their own block", K::Work, 0, 24, EveryDay, true, true}, {"work", K::Work, 0, 24, EveryDay, true, true}};
 	static_assert(sizeof(List) / sizeof(List[0]) == static_cast<size_t>(Site::Count), "one row for each Site");
 	return List[static_cast<size_t>(What)];
 }
 
 const std::vector<Duty>& Duties()
 {
-	// Written by hand first, then the ones anybody in the houses can have.
+	// Written by hand first. Then the jobs downtown needs somebody for, which go to people from the houses around it.
+	// Everybody else has a Trade from the pool. See WorkplaceOf().
 	static const std::vector<Duty> List = {
 		{"store clerk", Site::Store, 7, 15, MostDays, 0, false}, {"store clerk", Site::Store, 15, 21, Wed | Thu | Fri | Sat, 0, false}, {"trainer", Site::Gym, 8, 19, MostDays, 0, false},
 		{"patrol officer", Site::Street, 8, 18, EveryDay, 0, false}, {"patrol officer", Site::Street, 16, 26, EveryDay, 0, false}, {"night patrol officer", Site::Street, 0, 10, EveryDay, 0, false},
@@ -207,13 +209,8 @@ const std::vector<Duty>& Duties()
 		{"paramedic", Site::Hospital, 18, 30, Mon | Wed | Fri | Sun, 0, false},
 
 		{"candy store clerk", Site::Candy, 11, 19, MostDays, 1, true}, {"ice cream server", Site::IceCream, 12, 21, Wed | Thu | Fri | Sat | Sun, 1, true}, {"weekend cook", Site::Burgers, 11, 21, Sun, 1, true},
-		{"ice cream server", Site::IceCream, 12, 21, Mon | Tue, 1, false}, {"postal clerk", Site::PostOffice, 9, 17, MostDays, 1, false}, {"cashier", Site::Burgers, 11, 19, Weekdays, 1, false},
-		{"usher", Site::Movies, 17, 23, Thu | Fri | Sat | Sun, 1, false}, {"orderly", Site::Hospital, 7, 15, Weekdays, 2, false}, {"night nurse", Site::Hospital, 22, 30, Mon | Tue | Wed | Thu, 1, false},
-		{"furnace hand", Site::Plant, 6, 14, Weekdays, 3, false}, {"grinder", Site::Plant, 14, 22, Weekdays, 2, false}, {"sawyer", Site::LumberMill, 6, 15, Weekdays, 2, false},
-		{"logger", Site::LoggingCamp, 6, 16, Weekdays, 2, false}, {"field hand", Site::PotatoFarm, 6, 15, MostDays, 2, false}, {"cattle hand", Site::CattleFarm, 6, 15, MostDays, 1, false},
-		{"teacher", Site::School, 7, 15, Weekdays, 3, false}, {"janitor", Site::School, 14, 21, Weekdays, 1, false}, {"instructor", Site::College, 9, 17, Weekdays, 1, false},
-		{"county clerk", Site::Courthouse, 8, 16, Weekdays, 2, false}, {"care home aide", Site::CareHome, 14, 22, EveryDay, 1, false}, {"farm supply clerk", Site::FarmSupply, 9, 18, MostDays, 2, false},
-		{"firefighter", Site::FireStation, 8, 20, Mon | Wed | Fri | Sun, 1, false}, {"lane attendant", Site::Lanes, 14, 22, Wed | Thu | Fri | Sat | Sun, 1, false}, {"stock clerk", Site::Store, 9, 17, Weekdays, 1, false}};
+		{"ice cream server", Site::IceCream, 12, 21, Mon | Tue, 1, false}, {"cashier", Site::Burgers, 11, 19, Weekdays, 1, false}, {"usher", Site::Movies, 17, 23, Thu | Fri | Sat | Sun, 1, false},
+		{"stock clerk", Site::Store, 9, 17, Weekdays, 1, false}, {"lane attendant", Site::Lanes, 14, 22, Wed | Thu | Fri | Sat | Sun, 1, false}};
 	return List;
 }
 
@@ -242,10 +239,86 @@ std::string HourWord(int HourOfDay)
 }
 
 // The day of one person, from the clock alone. Asking twice about the same hour gives the same answer.
+namespace
+{
+// Somewhere to go when the time is their own. Site::Street when there is nothing better.
+Plan FreeTime(const Npc& Person, int Hour)
+{
+	const int HourOfDay = Hour - DayOf(Hour) * 24;
+	const unsigned Pull = Whim(Person.Id, Hour / 2, 6) % 100;
+	SiteKind Want = SiteKind::Street;
+	if (HourOfDay < 9) { Want = Pull < 75 ? SiteKind::Eat : SiteKind::Street; }
+	else if (HourOfDay < 12) { Want = Pull < 35 ? SiteKind::Shop : Pull < 60 ? SiteKind::Errand : Pull < 72 ? SiteKind::Eat : Pull < 82 ? SiteKind::Quiet : SiteKind::Street; }
+	else if (HourOfDay < 14) { Want = Pull < 55 ? SiteKind::Eat : Pull < 75 ? SiteKind::Shop : Pull < 85 ? SiteKind::Errand : SiteKind::Street; }
+	else if (HourOfDay < 17) { Want = Pull < 40 ? SiteKind::Shop : Pull < 55 ? SiteKind::Fun : Pull < 65 ? SiteKind::Quiet : Pull < 75 ? SiteKind::Errand : SiteKind::Street; }
+	else if (HourOfDay < 19) { Want = Pull < 55 ? SiteKind::Eat : Pull < 70 ? SiteKind::Fun : Pull < 85 ? SiteKind::Drink : SiteKind::Street; }
+	else { Want = Pull < 45 ? SiteKind::Drink : Pull < 85 ? SiteKind::Fun : SiteKind::Street; }
+	Plan Out;
+	Out.At = Want == SiteKind::Street ? Site::Street : PlaceFor(Person, Want, Hour);
+	if (Out.At == Site::Street && Pull % 3 == 0 && HourOfDay >= 9 && HourOfDay < 20) { Out.At = Site::Bench; }
+	Out.What = Out.At == Site::Bench ? Doing::Sitting : Out.At == Site::Street ? Doing::Strolling : DoingAt(FactsOf(Out.At).Kind);
+	return Out;
+}
+
+// Somebody rolled from the pool keeps the hours of their trade. Two days a week are their own, and some evenings they go out, some more than others.
+Plan PoolPlan(const Npc& Person, int Hour, bool bCold)
+{
+	const TradeFacts& Trade = Trades()[static_cast<size_t>(Person.Trade)];
+	const Site Work = WorkplaceOf(Person.Trade);
+	const unsigned Days = FactsOf(Work).Days;
+	const int Today = DayOf(Hour), HourOfDay = Hour - Today * 24, Day = DayOf(Hour + 18), Awake = Hour + 18 - Day * 24; // a day runs from six to six
+	const bool bNights = Trade.Leaves > Trade.Returns;
+	const bool bDayOff = !bNights && Work != Site::Home && (!Falls(Days, Today) || (Days != Weekdays && (static_cast<unsigned>(Today + 7) + Whim(Person.Id, 0, 20)) % 7 < 2));
+	const int Leaves = bDayOff ? 10 : Trade.Leaves, Returns = bDayOff ? 16 : Trade.Returns;
+	const bool bShift = bNights ? HourOfDay >= Leaves || HourOfDay < Returns : HourOfDay >= Leaves && HourOfDay < Returns;
+	const float Roams = LeanOf(Person, Bent::Roams);
+	const bool bEvening = !bNights && static_cast<float>(Whim(Person.Id, Day, 21) % 1000u) < 350.f * Roams && (Roams > 1.f ? Awake >= 13 && Awake < 19 : Awake >= 11 && Awake < 14); // seven until one, or a walk around supper
+	Plan Out;
+	if (Person.House < 0) { Out.What = Doing::Strolling; Out.At = Site::Block; return Out; } // new here, and living out of a suitcase
+	if (!bShift && !bEvening)
+	{
+		const bool bOwl = HasQuirk(Person, Quirk::NightOwl) && Trade.Leaves >= 9;
+		const int Bed = std::max(20, std::min(23, Trade.Leaves + 24 - SleepHours)); // farmers turn in early
+		const bool bAsleep = bNights ? HourOfDay >= Returns + 1 && HourOfDay < 15 : bOwl ? HourOfDay >= 2 && HourOfDay < 8 : HourOfDay >= Bed || HourOfDay < 6;
+		Out.What = bAsleep ? Doing::Sleeping : Doing::AtHome;
+		return Out;
+	}
+	const bool bLocal = WalksDowntown(Person);
+	if (bShift && !bDayOff && Work != Site::Home)
+	{
+		// The first hour they are on their way there, and the last hour on their way home.
+		const bool bOnTheWay = HourOfDay == Leaves || HourOfDay == (Returns + 23) % 24;
+		Out.What = bOnTheWay ? Doing::Commuting : Work == Site::College ? Doing::Studying : Doing::Working;
+		Out.At = !bOnTheWay ? Work : bLocal ? Site::Street : Site::Block;
+		Out.Until = Returns;
+		return Out;
+	}
+	// People from further away mostly stay around their own block.
+	const bool bInTown = bLocal || Whim(Person.Id, Hour / 3, 22) % 100 < 30;
+	if (bInTown) { Out = FreeTime(Person, Hour); if (!(bCold && Out.At == Site::Bench)) { return Out; } }
+	Out = Plan();
+	Out.What = Doing::Strolling;
+	Out.At = bInTown ? Site::Street : Site::Block;
+	return Out;
+}
+}
+
+Site WorkplaceOf(int Trade)
+{
+	// In the order of Trades() in TownPool.cpp.
+	static const Site List[] = {Site::Plant, Site::Plant, Site::Hospital, Site::Hospital, Site::Elsewhere, Site::School, Site::Elsewhere, Site::Diner, Site::Elsewhere, Site::Bank, Site::Bank, Site::Courthouse, Site::Elsewhere,
+		Site::LoggingCamp, Site::LumberMill, Site::DairyFarm, Site::PotatoFarm, Site::Elsewhere, Site::Elsewhere, Site::Elsewhere, Site::Elsewhere, Site::Salon, Site::PostOffice, Site::Elsewhere, Site::Dentist, Site::Hospital,
+		Site::Elsewhere, Site::Elsewhere, Site::Elsewhere, Site::Home, Site::Elsewhere, Site::School, Site::Bar, Site::Elsewhere, Site::College, Site::Home, Site::Home, Site::Home, Site::Home, Site::Home, Site::Home, Site::Elsewhere};
+	if (Trade < 0) { return Site::Home; }
+	return static_cast<size_t>(Trade) < sizeof(List) / sizeof(List[0]) ? List[Trade] : Site::Elsewhere; // a new trade works out of sight until it gets a place here
+}
+bool IsWritten(const Npc& Person) { return Person.Trade < 0 && Person.Aim < 0 && !Person.Lines.empty(); }
+bool WalksDowntown(const Npc& Person) { return Person.Lodger || Person.Duty >= 0 || IsWritten(Person) || WayHome(Person.House) != nullptr; }
+
 Plan Sim::UsualPlan(const Npc& Person, int Hour) const
 {
 	Plan Out;
-	const bool bAway = Person.Where == Place::Jail || Person.Where == Place::Prison || Person.HeldBy != Nobody || !Person.Alive;
+	const bool bAway = Person.Where == Place::Jail || Person.Where == Place::Prison || Person.HeldBy != Nobody || !IsAround(Person);
 	if (bAway) { Out.What = Doing::Held; return Out; }
 	const bool bRoofless = Person.House < 0 && !Person.Lodger;
 	const bool bCold = TemperatureAt(Hour) < 20;
@@ -258,8 +331,9 @@ Plan Sim::UsualPlan(const Npc& Person, int Hour) const
 		return Out;
 	}
 
-	const int Day = DayOf(Hour), HourOfDay = Hour - Day * 24;
 	const Duty* Job = DutyOf(Person);
+	if (Person.Trade >= 0 && !Job) { return PoolPlan(Person, Hour, bCold); }
+	const int Day = DayOf(Hour), HourOfDay = Hour - Day * 24;
 	for (const Habit& Own : Habits)
 	{
 		const bool bToday = Falls(Own.Days, Day) && HourOfDay >= Own.From && HourOfDay < Own.To;
@@ -282,51 +356,48 @@ Plan Sim::UsualPlan(const Npc& Person, int Hour) const
 	if (SleepsNow(Person, Hour)) { Set(Doing::Sleeping, Bed); return Out; }
 
 	// Time of their own. Every two hours they feel like something else.
-	const unsigned Mood = Whim(Person.Id, Hour / 2, 5) % 100, Pull = Whim(Person.Id, Hour / 2, 6) % 100;
+	const unsigned Mood = Whim(Person.Id, Hour / 2, 5) % 100;
 	if (Falls(Sun, Day) && HourOfDay >= 9 && HourOfDay < 11 && Whim(Person.Id, 0, 7) % 100 < 40) { Set(Doing::Praying, Site::Church); return Out; }
-	const unsigned Outgoing = HourOfDay < 9 ? 25 : HourOfDay < 17 ? 62 : HourOfDay < 22 ? 50 : 15;
+	const unsigned Outgoing = static_cast<unsigned>((HourOfDay < 9 ? 25.f : HourOfDay < 17 ? 62.f : HourOfDay < 22 ? 50.f : 15.f) * std::min(1.5f, LeanOf(Person, Bent::Roams)));
 	if (Mood >= (bCold ? Outgoing * 2 / 3 : Outgoing)) { GoHome(); return Out; }
-	SiteKind Want = SiteKind::Street;
-	if (HourOfDay < 9) { Want = Pull < 75 ? SiteKind::Eat : SiteKind::Street; }
-	else if (HourOfDay < 12) { Want = Pull < 35 ? SiteKind::Shop : Pull < 60 ? SiteKind::Errand : Pull < 72 ? SiteKind::Eat : Pull < 82 ? SiteKind::Quiet : SiteKind::Street; }
-	else if (HourOfDay < 14) { Want = Pull < 55 ? SiteKind::Eat : Pull < 75 ? SiteKind::Shop : Pull < 85 ? SiteKind::Errand : SiteKind::Street; }
-	else if (HourOfDay < 17) { Want = Pull < 40 ? SiteKind::Shop : Pull < 55 ? SiteKind::Fun : Pull < 65 ? SiteKind::Quiet : Pull < 75 ? SiteKind::Errand : SiteKind::Street; }
-	else if (HourOfDay < 19) { Want = Pull < 55 ? SiteKind::Eat : Pull < 70 ? SiteKind::Fun : Pull < 85 ? SiteKind::Drink : SiteKind::Street; }
-	else { Want = Pull < 45 ? SiteKind::Drink : Pull < 85 ? SiteKind::Fun : SiteKind::Street; }
-	Site At = Want == SiteKind::Street ? Site::Street : PlaceFor(Person, Want, Hour);
-	if (At == Site::Street && bCold) { GoHome(); return Out; }
-	if (At == Site::Street && Pull % 3 == 0 && HourOfDay >= 9 && HourOfDay < 20) { At = Site::Bench; }
-	Set(At == Site::Bench ? Doing::Sitting : At == Site::Street ? Doing::Strolling : DoingAt(FactsOf(At).Kind), At);
+	Out = FreeTime(Person, Hour);
+	if (bCold && (Out.At == Site::Street || Out.At == Site::Bench)) { GoHome(); }
 	return Out;
 }
 
 // Who stands where this hour. Staff first, because a shop with nobody in it is shut.
-void Sim::SettlePlans()
+void Sim::SettlePlans(bool bNewOnly)
 {
-	HourPlans.clear();
-	std::map<Site, int> Staff, Guests;
+	std::set<int> Taken;
+	std::set<Site> Staffed;
 	std::vector<const Npc*> Visitors;
-	const auto StandFor = [](Site At, bool bStaff, int Number)
+	const auto StandFor = [&Taken](Site At, bool bStaff)
 	{
-		int Seen = 0;
-		for (size_t Index = 0; Index < Stands().size(); ++Index) { const Stand& Next = Stands()[Index]; if (Next.At == At && Next.Staff == bStaff && Seen++ == Number) { return static_cast<int>(Index); } }
+		for (size_t Index = 0; Index < Stands().size(); ++Index) { const Stand& Next = Stands()[Index]; if (Next.At == At && Next.Staff == bStaff && Taken.insert(static_cast<int>(Index)).second) { return static_cast<int>(Index); } }
 		return -1;
 	};
+	if (!bNewOnly) { HourPlans.clear(); }
+	for (const auto& Next : HourPlans)
+	{
+		if (Next.second.Stand >= 0) { Taken.insert(Next.second.Stand); }
+		if (Next.second.What == Doing::Working) { Staffed.insert(Next.second.At); }
+	}
 	for (const Npc& Person : People)
 	{
-		if (!Person.Alive) { continue; }
+		if (!IsAround(Person) || HourPlans.count(Person.Id)) { continue; }
 		const bool bOut = IsOut(Person.Id);
 		Plan Now = UsualPlan(Person, bOut ? Person.DownSince : Clock);
-		if (Now.What == Doing::Working && !bOut) { Now.Stand = StandFor(Now.At, true, Staff[Now.At]++); }
+		if (Now.What == Doing::Working && !bOut) { Now.Stand = StandFor(Now.At, true); Staffed.insert(Now.At); }
 		HourPlans[Person.Id] = Now;
-		if (Now.What != Doing::Working && Now.What != Doing::Held && Now.At != Site::Home && Now.At != Site::Street && !(Now.At == Site::Motel && !HasBody(Now))) { Visitors.push_back(&Person); }
+		const bool bNowhere = Now.At == Site::Home || Now.At == Site::Street || Now.At == Site::Block || (Now.At == Site::Motel && !HasBody(Now));
+		if (Now.What != Doing::Working && Now.What != Doing::Studying && Now.What != Doing::Held && !bNowhere) { Visitors.push_back(&Person); }
 	}
 	for (const Npc* Person : Visitors)
 	{
 		Plan& Now = HourPlans[Person->Id];
 		const SiteFacts& Facts = FactsOf(Now.At);
-		const bool bShut = !Facts.Far && !Facts.Inside && Now.At != Site::Bench && Staff[Now.At] == 0;
-		if (!bShut) { Now.Stand = StandFor(Now.At, false, Guests[Now.At]++); }
+		const bool bShut = !Facts.Far && !Facts.Inside && Now.At != Site::Bench && !Staffed.count(Now.At);
+		if (!bShut) { Now.Stand = StandFor(Now.At, false); }
 		if (Now.Stand >= 0 || (Facts.Inside && !bShut) || Facts.Far) { continue; }
 		Now = Plan(); // shut, or full: they go for a walk instead
 		Now.What = Doing::Strolling;
@@ -378,31 +449,39 @@ std::string Sim::JobText(PersonId NpcId) const
 }
 std::string Sim::PlanText(PersonId NpcId) const
 {
-	static const char* const Verbs[] = {"asleep", "at home", "keeping out of sight at", "working at", "eating at", "shopping at", "having a drink at", "having some fun at", "reading at", "running an errand at", "at", "in class at", "out for a walk on", "sitting on", "locked up"};
+	static const char* const Verbs[] = {"asleep", "at home", "keeping out of sight at", "working at", "eating at", "shopping at", "having a drink at", "having some fun at", "reading at", "running an errand at", "at", "in class at", "out for a walk on", "sitting on", "locked up", "on the way to or from work"};
 	const Plan Now = PlanOf(NpcId);
 	const std::string Verb = Verbs[static_cast<int>(Now.What)];
-	if (Now.What == Doing::Sleeping || Now.What == Doing::AtHome || Now.What == Doing::Held) { return Verb; }
+	if (Now.What == Doing::Sleeping || Now.What == Doing::AtHome || Now.What == Doing::Held || Now.What == Doing::Commuting) { return Verb; }
 	if (Now.What == Doing::Working && Now.At == Site::Street) { return "working, out on 5th Avenue"; }
+	if (Now.At == Site::Elsewhere) { return "at work"; }
+	if (Now.At == Site::Block) { return "out for a walk around the block"; }
 	return Verb + " " + FactsOf(Now.At).Name;
 }
 
-// People who live in the houses take what the town needs first, and then whatever suits them.
+// People from the houses around downtown take the jobs it needs somebody for. The rest keep the trade they were rolled with.
 void Sim::GiveDuty(PersonId NpcId)
 {
 	Npc* Person = FindNpc(NpcId);
 	if (!Person || Person->Duty != NoDuty) { return; }
 	Person->Duty = Jobless;
-	if (Person->Age >= Retired) { return; }
-	const auto Holders = [this](size_t Index) { return static_cast<int>(std::count_if(People.begin(), People.end(), [Index](const Npc& Other) { return Other.Alive && Other.Duty == static_cast<int>(Index); })); };
+	const auto Holders = [this](size_t Index) { return static_cast<int>(std::count_if(People.begin(), People.end(), [Index](const Npc& Other) { return IsAround(Other) && Other.Duty == static_cast<int>(Index); })); };
+	const auto Take = [Person](size_t Index) { Person->Duty = static_cast<int>(Index); Person->Trade = -1; };
+	if (Person->Job != Role::Civilian) // somebody new in town, taking over from whoever is gone
+	{
+		const char* const Wanted = Person->Job == Role::Cop ? "patrol officer" : Person->Job == Role::Clerk ? "store clerk" : "";
+		for (size_t Index = 0; Index < Duties().size(); ++Index) { if (std::strstr(Duties()[Index].Title, Wanted) && *Wanted && Holders(Index) == 0) { Take(Index); return; } }
+		return;
+	}
+	if (Person->Trade < 0 || Person->Age >= Retired || !WayHome(Person->House)) { return; }
 	std::vector<size_t> Open;
 	for (size_t Index = 0; Index < Duties().size(); ++Index)
 	{
 		if (Duties()[Index].Room <= Holders(Index)) { continue; }
-		if (Duties()[Index].Must) { Person->Duty = static_cast<int>(Index); return; }
+		if (Duties()[Index].Must) { Take(Index); return; }
 		Open.push_back(Index);
 	}
-	if (Open.empty() || Whim(Person->House, NpcId, 8) % 100 < 10) { return; }
-	Person->Duty = static_cast<int>(Open[Whim(Person->House, NpcId, 9) % Open.size()]);
+	if (!Open.empty() && Whim(Person->House, NpcId, 8) % 100 < 40) { Take(Open[Whim(Person->House, NpcId, 9) % Open.size()]); }
 }
 
 // What an hour does to somebody depends on how they spend it.
@@ -413,9 +492,9 @@ void Sim::LiveAnHour(Npc& Person)
 	const auto Level = [Needs](Need What) { return Needs[static_cast<int>(What)]; };
 	const Plan Now = UsualPlan(Person, Clock);
 	const bool bAsleep = Now.What == Doing::Sleeping;
-	Change(Need::Money, 0.02f);
-	Change(Need::Food, bAsleep ? 0.03f : 0.08f);
-	Change(Need::Company, bAsleep ? 0.01f : 0.04f);
+	Change(Need::Money, 0.02f * LeanOf(Person, Bent::Spends));
+	Change(Need::Food, (bAsleep ? 0.03f : 0.08f) * LeanOf(Person, Bent::Hungry));
+	Change(Need::Company, (bAsleep ? 0.01f : 0.04f) * LeanOf(Person, Bent::Lonely));
 	Change(Need::Safety, -0.03f);
 	switch (Now.What)
 	{
@@ -428,10 +507,12 @@ void Sim::LiveAnHour(Npc& Person)
 	}
 
 	const int Worst = static_cast<int>(std::max_element(Needs, Needs + static_cast<int>(Need::Count)) - Needs);
-	if (Needs[Worst] < 0.5f) // life is fine: chase the dream. Some take a week, some take months, so there is always news
+	if (Needs[Worst] < 0.5f) // life is fine: chase the dream. Bigger ones take longer, and some people never sit still
 	{
+		// The ones written by hand take a week or take months, so there is always news.
 		static const float Paces[] = {0.010f, 0.007f, 0.004f, 0.002f, 0.001f};
-		Person.GoalProgress = std::min(1.f, Person.GoalProgress + Paces[Whim(Person.Id, 0, 12) % 5]);
+		const float Pace = Person.Aim >= 0 ? 0.01f / static_cast<float>(Aims()[static_cast<size_t>(Person.Aim)].Size) : Paces[Whim(Person.Id, 0, 12) % 5];
+		Person.GoalProgress = std::min(1.f, Person.GoalProgress + Pace * LeanOf(Person, Bent::Strives));
 	}
 	else if (Worst == static_cast<int>(Need::Food)) { if (!bAsleep) { Change(Need::Food, -1.f); Change(Need::Money, 0.05f); } } // whatever is at hand
 	else if (Worst == static_cast<int>(Need::Money)) { Change(Need::Money, -0.2f); }
@@ -463,10 +544,10 @@ void Sim::Mingle()
 	std::map<std::pair<int, int>, std::vector<PersonId>> Rooms;
 	for (const Npc& Person : People)
 	{
-		if (!Person.Alive || Person.HeldBy != Nobody) { continue; }
+		if (!IsAround(Person) || Person.HeldBy != Nobody) { continue; }
 		const Plan Now = PlanOf(Person.Id);
 		if (Now.What == Doing::Sleeping || Now.What == Doing::Hiding) { continue; }
-		const int Room = Now.What == Doing::Held ? 0 : Now.At == Site::Home ? 1000 + Person.House : Now.At == Site::Motel && Now.What == Doing::AtHome ? -Person.Id : static_cast<int>(Now.At == Site::Bench ? Site::Street : Now.At);
+		const int Room = Now.What == Doing::Held ? 0 : Now.At == Site::Home ? 1000 + Person.House : Now.At == Site::Motel && Now.What == Doing::AtHome ? -Person.Id : Now.At == Site::Elsewhere ? -Person.Id : static_cast<int>(Now.At == Site::Bench || Now.At == Site::Block ? Site::Street : Now.At);
 		Rooms[{static_cast<int>(Person.Where), Room}].push_back(Person.Id);
 	}
 	for (const auto& Room : Rooms)
@@ -478,7 +559,9 @@ void Sim::Mingle()
 			if (Roll() < 0.4f) { continue; } // they talked about the weather
 			const int A = std::min(Count - 1, static_cast<int>(Roll() * static_cast<float>(Count)));
 			const int B = std::min(Count - 1, static_cast<int>(Roll() * static_cast<float>(Count)));
-			Gossip(Room.second[static_cast<size_t>(A)], Room.second[static_cast<size_t>(B)]);
+			// Some people never tell. Others can't stop.
+			const float Talkative = LeanOf(*FindNpc(Room.second[static_cast<size_t>(A)]), Bent::Gossips);
+			for (int More = 0; More < static_cast<int>(std::ceil(Talkative - 0.5f)); ++More) { Gossip(Room.second[static_cast<size_t>(A)], Room.second[static_cast<size_t>((B + More) % Count)]); }
 		}
 	}
 }

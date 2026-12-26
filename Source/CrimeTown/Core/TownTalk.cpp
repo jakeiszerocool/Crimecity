@@ -98,6 +98,13 @@ std::string BuildNpcPrompt(const Sim& World, PersonId NpcId, PersonId SpeakerId,
 		+ Level(Person.Personality.Temper, "calm", "a bit touchy", "hot-headed") + ", "
 		+ Level(Person.Personality.Loyalty, "looks out for number one", "fair to friends", "fiercely loyal") + ", "
 		+ Level(Person.Personality.Honesty, "a smooth liar", "mostly honest", "blunt and honest") + ".\n";
+	if (!Person.Quirks.empty())
+	{
+		Out += "What people say about you: ";
+		for (size_t Index = 0; Index < Person.Quirks.size(); ++Index) { Out += (Index ? ", " : "") + std::string(FactsOf(static_cast<Quirk>(Person.Quirks[Index])).Text); }
+		Out += ".\n";
+	}
+	if (Person.Trade >= 0) { Out += "Your work: " + TradeText(Person) + ".\n"; }
 	if (!Person.Voice.empty()) { Out += "How you talk: " + Person.Voice + ".\n"; }
 	if (!Person.Backstory.empty()) { Out += "Your past: " + Person.Backstory + "\n"; }
 	Out += "Likes: " + Person.Likes + ". Dislikes: " + Person.Dislikes + ".\nGoal: " + Person.Goal + ".\n";
@@ -108,6 +115,8 @@ std::string BuildNpcPrompt(const Sim& World, PersonId NpcId, PersonId SpeakerId,
 		Out += "Your job: " + Job + ", from " + HourWord(Shift.Starts) + " to " + HourWord(Shift.Ends) + ".\n";
 	}
 	Out += std::string("It is ") + DayName(World.Hour()) + ". Right now you are " + World.PlanText(NpcId) + ".\n";
+	const std::string Wanted = WishText(Person);
+	if (!Wanted.empty()) { Out += "These days you'd like " + Wanted + ".\n"; }
 	const int Worst = static_cast<int>(std::max_element(Person.Needs, Person.Needs + static_cast<int>(Need::Count)) - Person.Needs);
 	Out += std::string("Biggest worry right now: ") + ToText(static_cast<Need>(Worst)) + " (only mention it if they ask how you are).\n";
 	for (const auto& Tie : Person.Ties) { Out += World.NameOf(Tie.first) + " is your " + Tie.second + ".\n"; }

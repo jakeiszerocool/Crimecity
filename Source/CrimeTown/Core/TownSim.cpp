@@ -1,4 +1,6 @@
 #include "TownSim.h"
+#include "TownDice.h"
+#include "TownPool.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -12,7 +14,7 @@ constexpr size_t MaxMemories = 60;
 constexpr float RetellCertainty = 0.8f;
 constexpr float NameLostBelow = 0.45f;
 
-const char* const PlaceNames[] = {"home", "motel", "city", "sales center", "county jail", "state prison"};
+const char* const PlaceNames[] = {"home", "motel", "city", "sales center", "county jail", "state prison", "another town"};
 const char* const DeedNames[] = {"was kind to", "insulted", "threatened", "dealt drugs to", "extorted", "burglarized", "robbed", "hurt", "kidnapped", "killed"};
 const char* const RoleNames[] = {"civilian", "store clerk", "cop", "gangster", "inmate", "guard"};
 const char* const NeedNames[] = {"money", "safety", "food", "company"};
@@ -84,6 +86,12 @@ std::vector<int*> PlayerNumbers(Player& P)
 	for (int& Value : P.Feats) { Out.push_back(&Value); }
 	for (Want& Next : P.Wants) { for (int* Value : {&Next.Kind, &Next.Count, &Next.Goal, &Next.Until}) { Out.push_back(Value); } }
 	return Out;
+}
+// The same for what the pool gave a townsperson.
+std::vector<int*> FolkNumbers(Npc& N)
+{
+	return {&N.Trade, &N.Aim, &N.Looks.Height, &N.Looks.Muscle, &N.Looks.Fat, &N.Looks.Skin, &N.Looks.Hair, &N.Looks.Cut, &N.Looks.Shirt, &N.Looks.Mark,
+		&N.Wants.Kind, &N.Wants.What, &N.Wants.Pay, &N.Wants.Until, &N.OwesTo, &N.Owes, &N.OwesDue};
 }
 std::vector<int*> FarmNumbers(Farm& Of) { return {&Of.Kind, &Of.Stock, &Of.Weight, &Of.Care, &Of.Days, &Of.Fed, &Of.Milked, &Of.Cleaned, &Of.Late}; }
 std::vector<int*> EstateNumbers(Estate& Of) { return {&Of.House, &Of.Paid, &Of.Owed, &Of.Late, &Of.Fixed, &Of.Quality, &Of.Asking, &Of.Offer, &Of.Rented, &Of.Stage, &Of.Ready, &Of.Payment}; }
@@ -261,11 +269,12 @@ void Sim::Feel(Npc& Who, const Memory& What)
 		if (Who.CrewOf == What.Actor) { Weight *= 0.4f; } // crew knew what they signed up for
 	}
 	Opinion& View = Who.Opinions[What.Actor];
-	const float Skittish = 1.4f - 0.9f * Who.Personality.Bravery;
-	const float Touchy = What.What == Deed::Insult ? 0.6f + 1.2f * Who.Personality.Temper : 1.f;
+	const float Skittish = (1.4f - 0.9f * Who.Personality.Bravery) * LeanOf(Who, Bent::Scares);
+	const float Touchy = (What.What == Deed::Insult ? 0.6f + 1.2f * Who.Personality.Temper : 1.f) * (What.What == Deed::Insult || What.What == Deed::Threat ? LeanOf(Who, Bent::Insulted) : 1.f);
 	const float Charming = What.What == Deed::Kindness ? 1.f + 0.05f * static_cast<float>(SkillLevel(What.Actor, Skill::Charisma)) : 1.f;
+	const float Warmth = What.What == Deed::Kindness ? LeanOf(Who, Bent::Warms) : 1.f;
 	const float Scary = What.What >= Deed::Threat && Has(What.Actor, Perk::Menacing) ? 1.3f : 1.f;
-	View.Trust = Clamp(View.Trust + Impact.Trust * Weight * Touchy * Charming, -100.f, 100.f);
+	View.Trust = Clamp(View.Trust + Impact.Trust * Weight * Touchy * Charming * Warmth, -100.f, 100.f);
 	View.Fear = Clamp(View.Fear + Impact.Fear * Weight * (Impact.Fear > 0.f ? Skittish * Scary : 1.f), -100.f, 100.f);
 	View.Respect = Clamp(View.Respect + Impact.Respect * Weight, -100.f, 100.f);
 	View.Trust = Tidied(View.Trust); View.Fear = Tidied(View.Fear); View.Respect = Tidied(View.Respect);
@@ -357,7 +366,7 @@ void Sim::AdvanceHour()
 	++Clock;
 	for (Npc& Person : People)
 	{
-		if (!Person.Alive || Person.HeldBy != Nobody || Person.Flesh.OutUntil > 0) { continue; } // UpdatePatients says when they come to
+		if (!IsAround(Person) || Person.HeldBy != Nobody || Person.Flesh.OutUntil > 0) { continue; } // UpdatePatients says when they come to
 		LiveAnHour(Person);
 	}
 	SettlePlans();
@@ -385,15 +394,31 @@ void Sim::AdvanceHour()
 	UpdateGigs();
 	UpdateCrew();
 	UpdateHostages();
+	UpdatePeople();
 	Investigate();
 }
 
 bool Sim::Direct(WorldEvent& Out)
 {
 	// A dream come true changes that person, whatever else is going on.
+	for (size_t Index = 0; Index < People.size(); ++Index)
+	{
+		if (!IsAround(People[Index]) || People[Index].Aim < 0 || People[Index].GoalProgress < 1.f) { continue; }
+		const PersonId Id = People[Index].Id;
+		// News about people nobody has talked to rarely makes it around town.
+		const bool bKnown = People[Index].House < 0 || !People[Index].Lines.empty() || std::any_of(Humans.begin(), Humans.end(), [&](const Player& Human) { return HasMet(Human.Id, Id); });
+		std::string Text;
+		if (!GoalComesTrue(Id, Text) || !(bKnown || Luck::Scramble(Id, Clock, 78u) % 6u == 0)) { continue; }
+		Out = WorldEvent();
+		Out.What = WorldEvent::Kind::GoalReached;
+		Out.Who = Id;
+		Out.Where = FindNpc(Id)->Where;
+		Out.Text = Text;
+		return true;
+	}
 	for (Npc& Person : People)
 	{
-		if (!Person.Alive || Person.GoalDone || Person.GoalNews.empty() || Person.GoalProgress < 1.f) { continue; }
+		if (!Person.Alive || Person.Aim >= 0 || Person.GoalDone || Person.GoalNews.empty() || Person.GoalProgress < 1.f) { continue; }
 		Person.GoalDone = true;
 		Person.GoalProgress = 0.f;
 		Person.Goal = Person.NextGoal;
@@ -429,7 +454,7 @@ bool Sim::Direct(WorldEvent& Out)
 		if (Fact.Id <= LastDirectedEvent || Fact.What < Deed::Hurt) { continue; }
 		for (const Npc& Person : People)
 		{
-			if (!Person.Alive || !Person.Ties.count(Fact.Target) || Person.Id == Fact.Actor || Person.Personality.Bravery < 0.5f) { continue; }
+			if (!IsAround(Person) || !Person.Ties.count(Fact.Target) || Person.Id == Fact.Actor || (Person.Personality.Bravery < 0.5f && !HasQuirk(Person, Quirk::HoldsGrudges))) { continue; }
 			for (const Memory& Known : Person.Memories)
 			{
 				if (Known.EventId != Fact.Id || Known.Actor == Nobody) { continue; }
@@ -459,11 +484,11 @@ bool Sim::Direct(WorldEvent& Out)
 		Out.Text = "Extra cops are on the streets.";
 		return true;
 	}
-	if (Heat == 0 && Clock - LastDirectedHour >= 24)
+	if (Heat == 0 && Clock - LastDirectedHour >= 72)
 	{
 		for (const Npc& Person : People)
 		{
-			if (!Person.Alive || Person.Job != Role::Gangster) { continue; }
+			if (!IsAround(Person) || Person.Job != Role::Gangster) { continue; }
 			LastDirectedHour = Clock;
 			Out = WorldEvent();
 			Out.What = WorldEvent::Kind::JobOffer;
@@ -558,6 +583,10 @@ std::string Sim::Save() const
 		Out += "STORY\t" + Clean(N.Backstory) + "\t" + Clean(N.Secret) + "\t" + Num(N.SecretWorth) + "\t" + Clean(N.Voice) + "\t" + Clean(N.GoalNews) + "\t" + Clean(N.NextGoal)
 			+ "\t" + Num(static_cast<int>(N.NextJob)) + "\t" + Num(N.GoalDone ? 1 : 0) + "\t" + Num(N.CrewOf) + "\t" + Num(N.Age) + "\t" + Num(N.Woman ? 1 : 0) + "\n";
 		Out += "STREET\t" + Num(N.House) + "\t" + Num(N.Sells) + "\t" + Num(N.Uses) + "\t" + Num(N.LastBought) + "\t" + Num(N.HeldBy) + "\t" + Num(N.HeldSince) + "\t" + Num(N.RansomDue) + "\t" + Num(N.AwakeUntil) + "\t" + Num(N.Reporting) + "\n";
+		Npc Folk = N; // a copy, because FolkNumbers hands out writable pointers
+		Out += PackAll("FOLK", FolkNumbers(Folk));
+		for (int Has : N.Quirks) { Out += "QUIRK\t" + Num(Has) + "\n"; }
+		for (int Has : N.Interests) { Out += "INTEREST\t" + Num(Has) + "\n"; }
 		if (IsHurt(N.Flesh))
 		{
 			Body Hurt = N.Flesh; // a copy, because BodyNumbers hands out writable pointers
@@ -590,6 +619,8 @@ std::string Sim::Save() const
 	for (const auto& Next : Trees) { Out += "TREE\t" + Num(Next.first) + "\t" + Num(Next.second) + "\n"; }
 	for (const auto& Next : Ground) { Out += "GROUND\t" + Num(Next.first) + "\t" + Num(Next.second) + "\n"; }
 	for (int House : MovedIn) { Out += "MOVEDIN\t" + Num(House) + "\n"; }
+	for (const auto& Next : Gone) { Out += "GONE\t" + Num(Next.first) + "\t" + Num(Next.second) + "\n"; }
+	for (const auto& Next : Turnover) { Out += "TURNOVER\t" + Num(Next.first) + "\t" + Num(Next.second) + "\n"; }
 	for (const auto& Next : Buried)
 	{
 		Out += "BURIED\t" + Num(Next.first) + "\t" + Num(Next.second.Cash);
@@ -692,6 +723,29 @@ bool Sim::Load(const std::string& Text)
 		else if (Kind == "TREE" && F.size() == 3) { Fresh.Trees[Int(F[1])] = Int(F[2]); }
 		else if (Kind == "GROUND" && F.size() == 3) { Fresh.Ground[Int(F[1])] = Int(F[2]); }
 		else if (Kind == "MOVEDIN" && F.size() == 2) { Fresh.MovedIn.insert(Int(F[1])); }
+		else if (Kind == "GONE" && F.size() == 3) { Fresh.Gone[Int(F[1])] = Int(F[2]); }
+		else if (Kind == "TURNOVER" && F.size() == 3) { Fresh.Turnover[Int(F[1])] = Int(F[2]); }
+		else if (Kind == "FOLK" && !Fresh.People.empty())
+		{
+			Npc& N = Fresh.People.back();
+			const std::vector<int*> Numbers = FolkNumbers(N);
+			if (F.size() != 1 + Numbers.size()) { return false; }
+			for (size_t Index = 0; Index < Numbers.size(); ++Index) { *Numbers[Index] = Int(F[1 + Index]); }
+			const int Goals = static_cast<int>(Aims().size()), Asked = N.Wants.Kind;
+			if (!InRange(N.Trade + 1, static_cast<int>(Trades().size()) + 1) || !InRange(N.Aim + 1, Goals + 1) || !InRange(Asked, static_cast<int>(WishKind::Count))
+				|| (Asked == static_cast<int>(WishKind::Thing) && !InRange(N.Wants.What, static_cast<int>(Things().size()))) || (Asked == static_cast<int>(WishKind::Help) && !InRange(N.Wants.What, static_cast<int>(Chores().size())))
+				|| N.Looks.Skin < 0 || N.Looks.Hair < 0 || N.Looks.Cut < 0 || N.Looks.Shirt < 0) { return false; }
+		}
+		else if (Kind == "QUIRK" && F.size() == 2 && !Fresh.People.empty())
+		{
+			if (!InRange(Int(F[1]), static_cast<int>(Quirk::Count))) { return false; }
+			Fresh.People.back().Quirks.push_back(Int(F[1]));
+		}
+		else if (Kind == "INTEREST" && F.size() == 2 && !Fresh.People.empty())
+		{
+			if (!InRange(Int(F[1]), static_cast<int>(Interests().size()))) { return false; }
+			Fresh.People.back().Interests.push_back(Int(F[1]));
+		}
 		else if (Kind == "BURIED" && F.size() == 12)
 		{
 			Cache& Hole = Fresh.Buried[Int(F[1])];

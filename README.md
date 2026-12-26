@@ -14,8 +14,9 @@ The code still uses the working title `CrimeTown` for its files and folders.
 
 ## What's here
 
-- 44 townspeople with a past, a secret, goals that can come true, opinions and memories, plus the people in 4,000 houses, who exist once you look in on them
-- **Days of their own:** townspeople have jobs, shifts, meals, favorite places, days off and a bed. Shops only open when somebody is there to run them, night workers sleep through the morning, and scared people stay in. Everybody walks where they're going
+- 44 townspeople with a past, a secret, goals that can come true, opinions and memories
+- **Everybody else, rolled from a pool:** the people in 4,000 houses each get a name, a build, a job, two to four of 45 traits, a few of 64 interests, something they want today and a goal for life. They fill the streets around you, make friends, marry, move away and get replaced ([how it works](docs/DESIGN.md#the-people))
+- **Days of their own:** those 44 have shifts, meals, favorite places, days off and a bed, and everybody rolled from the pool keeps the hours of their job, goes home, and comes to 5th Avenue to eat and shop. Shops only open when somebody is there to run them, and scared people stay in. Everybody walks where they're going
 - **You:** points to hand out at the start, and skills that improve by doing: fighting, sneaking, charisma, endurance, work, streetwise
 - **A skill tree:** every second skill level gives a point for one of 24 perks
 - **A map of the town** you can zoom, with waypoints that show on the compass
@@ -35,7 +36,7 @@ The code still uses the working title `CrimeTown` for its files and folders.
 - One store to rob, cops, arrests, and a way out that makes the loot yours
 - Conversations: type anything or pick a suggested line. People answer from what they saw, heard and feel, won't tell a stranger everything, and remember your name and what you told them. An AI can put it in better words, but none is needed
 - A simple rule-based game master: revenge, police crackdowns, job offers
-- A city modeled on Antigo, Wisconsin: two hand-built blocks of 5th Avenue, hand-built public buildings, and the rest of town from map data ([see it](Art/README.md)). People are still plain cylinders
+- A city modeled on Antigo, Wisconsin: two hand-built blocks of 5th Avenue, hand-built public buildings, and the rest of town from map data ([see it](Art/README.md)). People are put together from simple shapes, sized and dressed to match who they are
 - **Houses you can go inside:** sneak in, force the door or get invited. People sleep, wake up, catch you and call the police, and you can only carry so much out
 - **Shops you can walk into:** 21 on 5th Avenue, such as the diner, bank, jewelry store, bar and movie theater
 
@@ -84,7 +85,7 @@ cmake --build Tests/build --config Release
 ctest --test-dir Tests/build -C Release --output-on-failure
 ```
 
-To try a conversation in the terminal, run `Tests/build/talk "Joy Okafor"` (on Windows, `Tests\build\Release\talk.exe`).
+To try a conversation in the terminal, run `Tests/build/talk "Joy Okafor"` (on Windows, `Tests\build\Release\talk.exe`). `talk --people 12` makes up the people of twelve houses and introduces them.
 
 ## Check the Unreal build online
 

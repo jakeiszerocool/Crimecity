@@ -47,6 +47,9 @@ struct Stand
 };
 const std::vector<Stand>& Stands();
 std::vector<int> HousesNearby();                              // the ones people can walk downtown from, closest first
+bool IsWritten(const Npc& Person);                              // one of the people written by hand, not rolled from the pool
+Site WorkplaceOf(int Trade);                                   // where somebody with this Trade from the pool goes to work. Site::Home when it isn't work
+bool WalksDowntown(const Npc& Person);                         // spends the day around 5th Avenue, so has a body there wherever the players are
 bool HasBody(const Plan& Of);                                  // could you see them, if you were there
 std::vector<GroundPoint> WayTo(const Plan& Of, const Npc& Who); // from the sidewalk to where the plan takes them
 GroundPoint BeatSpot(PersonId Who, int Leg);                   // the next stretch of sidewalk for people out walking

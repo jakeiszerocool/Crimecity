@@ -27,30 +27,42 @@ public:
 	bool IsCrackdown() const;
 	int32 GetGrudgeAgainst(int32 NpcId) const;
 	void SyncPeople();   // people come and go as the town moves them between maps, homes and cells
+	void SyncBodies();   // only the people: a body for everybody who is out and close to a player
+	UFUNCTION(Exec) void SpawnPeople(int32 Count = 8); // for the console: strangers around you, made up on the spot
 	void SetClockSpeed(); // hours fly by while everyone is asleep or doing time
 	static FTransform PlayerSpawn();
 
 	UPROPERTY(EditDefaultsOnly, Category = "Town") float SecondsPerHour = 45.f;
 	UPROPERTY(EditDefaultsOnly, Category = "Town") float SecondsPerSkippedHour = 1.5f;
+	UPROPERTY(EditDefaultsOnly, Category = "Town") int32 HousesAround = 40;  // how many houses around each player have people in them
+	UPROPERTY(EditDefaultsOnly, Category = "Town") int32 MostStrangers = 140; // people nobody has met, all over town
 
 private:
 	void PassHour();
 	void SyncDrops(); // today's lost wallets
 	void SyncInteriors(); // rooms exist only while a player is in them
+	void FillStreets(); // makes up the people around each player, a few houses at a time
+	bool IsNearPlayer(const FVector& Spot, double Reach) const;
 	ATownNpc* AddBody(const Town::Npc& Person, const FTransform& Spot, uint8 Kind);
-	void SendOut(const Town::Npc& Person); // moves somebody on to the next part of their day
+	void DropBody(int32 PersonId);
+	void SendOut(const Town::Npc& Person); // moves somebody downtown on to the next part of their day
+	void ShowOnBlock(const Town::Npc& Person, int32 Number); // somebody out near their own house, if anybody could see them
+	FVector BlockSpot(const Town::Npc& Person, int32 Number) const;
 
 	UPROPERTY() TMap<int32, TObjectPtr<ATownNpc>> Bodies;
 	UPROPERTY() TMap<int32, TObjectPtr<ATownInterior>> Interiors;
 	UPROPERTY() TObjectPtr<ATownLand> Land;
 	UPROPERTY() TObjectPtr<ATownLots> Sites;
-	TMap<int32, int32> SentTo;    // where each person was last sent: a Town::Site, and where in it
+	TMap<int32, int32> SentTo;     // where each person was last sent: a Town::Site, and where in it
 	TMap<int32, std::vector<Town::GroundPoint>> LastWays; // how they get out of wherever they are, for people with no body
 	TMap<int32, uint8> BodyPlaces; // which place each body was put in
+	TMap<int32, FVector> Eyes;     // where each player was last seen outdoors
+	TMap<int32, FVector> Placed;   // people from SpawnPeople, who have no house to stand in front of
 	UPROPERTY() TArray<TObjectPtr<ATownDrop>> Drops;
 	int32 DropDay = -1;
 	TMap<int32, int32> Grudges;
 	float ClockSpeed = 0.f;
 	int32 CrackdownUntil = 0;
 	FTimerHandle Clock;
+	FTimerHandle Spawner;
 };

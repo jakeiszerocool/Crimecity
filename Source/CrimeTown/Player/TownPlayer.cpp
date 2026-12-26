@@ -1,11 +1,9 @@
 #include "Player/TownPlayer.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
-#include "Components/StaticMeshComponent.h"
 #include "Core/TownSim.h"
 #include "CrimeTown.h"
 #include "Engine/GameInstance.h"
-#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -17,7 +15,6 @@
 #include "Player/TownPlayComponent.h"
 #include "Player/TownTalkComponent.h"
 #include "UI/TownHud.h"
-#include "UObject/ConstructorHelpers.h"
 #include "World/TownGameMode.h"
 #include "World/TownInterior.h"
 #include "World/TownLand.h"
@@ -35,12 +32,8 @@ ATownPlayer::ATownPlayer()
 	Conversation = CreateDefaultSubobject<UTownTalkComponent>(TEXT("Conversation"));
 	MiniGame = CreateDefaultSubobject<UTownPlayComponent>(TEXT("MiniGame"));
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Shape(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	UStaticMeshComponent* Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
-	Body->SetupAttachment(RootComponent);
-	Body->SetStaticMesh(Shape.Object);
-	Body->SetRelativeScale3D(FVector(0.6f, 0.6f, 1.7f));
-	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Figure = CreateDefaultSubobject<UTownFigure>(TEXT("Figure"));
+	Figure->SetupAttachment(RootComponent);
 	Arm = CreateDefaultSubobject<USpringArmComponent>(TEXT("Arm"));
 	Arm->SetupAttachment(RootComponent);
 	Arm->TargetArmLength = 350.f;
@@ -57,6 +50,7 @@ void ATownPlayer::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	DOREPLIFETIME_CONDITION(ATownPlayer, Stashed, COND_OwnerOnly);
 	DOREPLIFETIME(ATownPlayer, bLockedUp);
 	DOREPLIFETIME(ATownPlayer, bAsleep);
+	DOREPLIFETIME(ATownPlayer, Looks);
 	DOREPLIFETIME(ATownPlayer, WalkSpeed);
 	DOREPLIFETIME_CONDITION(ATownPlayer, MaxHealth, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(ATownPlayer, Sheet, COND_OwnerOnly);
@@ -132,8 +126,9 @@ void ATownPlayer::Tick(float DeltaSeconds)
 	if (HasAuthority() && PersonId >= 0)
 	{
 		UpdateRunning(DeltaSeconds);
-		if (GetWorld()->GetTimeSeconds() > NextMenu) { NextMenu = GetWorld()->GetTimeSeconds() + 0.3; RefreshSheet(); RefreshMenu(); }
+		if (GetWorld()->GetTimeSeconds() > NextMenu) { NextMenu = GetWorld()->GetTimeSeconds() + 0.3; RefreshSheet(); RefreshMenu(); RefreshLooks(); }
 	}
+	Figure->Walk(static_cast<float>(GetVelocity().Size2D()), DeltaSeconds);
 	const double Feet = GetActorLocation().Z;
 	FallTop = GetCharacterMovement()->IsFalling() ? FMath::Max(FallTop, Feet) : Feet;
 	if (IsLocallyControlled()) { AimCamera(DeltaSeconds); }
@@ -294,7 +289,7 @@ Town::Nearby ATownPlayer::LookAround() const
 	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 	const Town::Player* Self = Sim.FindPlayer(PersonId);
 	// A mini-game takes the place of the screen where you turned to them, but it's still about them.
-	if (Self && Self->Game.Active && Town::IsAboutPerson(Self->Game.What))
+	if (Self && Self->Game.Active && Town::IsAboutPerson(Self->Game))
 	{
 		for (TActorIterator<ATownNpc> It(GetWorld()); It; ++It) { if (It->GetPersonId() == Self->Game.Who && IsNear(*It) && !It->IsDown()) { Here.Who = Self->Game.Who; } }
 	}
@@ -364,6 +359,10 @@ void ATownPlayer::RefreshMenu()
 	Fresh.PersonId = Here.Who;
 	Fresh.Name = ToUnreal(Card.Name);
 	Fresh.About = ToUnreal(Card.About);
+	Fresh.Looks = ToUnreal(Card.Looks);
+	Fresh.Traits = ToUnreal(Card.Traits);
+	Fresh.Wants = ToUnreal(Card.Wants);
+	Fresh.Dream = ToUnreal(Card.Dream);
 	Fresh.Trust = Card.Trust;
 	Fresh.Fear = Card.Fear;
 	Fresh.Respect = Card.Respect;
@@ -371,6 +370,31 @@ void ATownPlayer::RefreshMenu()
 	if (Options.Version > 0 && FTownOptions::StaticStruct()->CompareScriptStruct(&Fresh, &Options, PPF_None)) { return; }
 	++Fresh.Version;
 	Options = MoveTemp(Fresh);
+}
+
+// You look as strong as you are, and you wear what the job gives you.
+void ATownPlayer::RefreshLooks()
+{
+	const Town::Player* Me = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().FindPlayer(PersonId);
+	if (!Me) { return; }
+	FTownLooks Fresh;
+	Fresh.bWoman = Me->Woman != 0;
+	Fresh.Height = static_cast<uint8>(Fresh.bWoman ? 166 : 176);
+	Fresh.Muscle = static_cast<uint8>(FMath::Clamp(18 + 11 * Me->Traits[static_cast<int32>(Town::Base::Strength)], 0, 100));
+	Fresh.Fat = 28;
+	Fresh.Cut = static_cast<uint8>(Fresh.bWoman ? 3 : 0);
+	Fresh.Shirt = static_cast<uint8>(PersonId * 5 % 12);
+	const bool bPolice = Me->OnShift != 0 && Me->Employer >= 0 && Town::Workplaces()[static_cast<size_t>(Me->Employer)].Needs == Town::Course::PoliceAcademy;
+	Fresh.Job = static_cast<uint8>(bLockedUp ? Town::Role::Inmate : bPolice ? Town::Role::Cop : Town::Role::Civilian);
+	if (Looks == Fresh && Figure->IsBuilt()) { return; }
+	Looks = Fresh;
+	OnRep_Looks();
+}
+
+void ATownPlayer::OnRep_Looks()
+{
+	Figure->SetRelativeLocation(FVector(0.0, 0.0, Looks.Height / 2.0 - 88.0)); // feet on the ground, whatever their height
+	Figure->Show(Looks);
 }
 
 void ATownPlayer::RefreshSheet()

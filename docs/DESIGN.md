@@ -38,6 +38,26 @@ Twelve body parts, each with skin, muscle and bone, and ten organs behind them. 
 
 The **Body** page shows every part and what to do about it. On the street you only see what can't wait. Rules, numbers and sources are in [BODY.md](BODY.md).
 
+## The people
+
+About 4,000 houses have somebody in them, and each person is rolled from a pool: 45 traits, 64 interests, 41 jobs, 26 goals, 144 first names and 96 last names, a past, a secret, something they can't stand, and a build. The order matters, so that people fit together: the house sets what they can afford, that sets the job, and the job sets when they're home and how strong they are.
+
+**Traits** are two to four each, and never two that contradict each other. A trait has to show, so every one changes a number or two: a hothead takes an insult harder, a timid person scares for longer, a gossip tells two stories where others tell one, a light sleeper hears you on the stairs, somebody who hates the police won't call them, a penny pincher pays less for your loot. It also changes how they say hello, how they are today, what advice they give and how they talk about their goal. You notice one trait the first time you talk, and the rest as they come to trust you.
+
+**A day** follows the job. People leave for work, spend the shift there and come home, with days off when the place is closed, and some evenings they go out. Out of a shift they stay around their own block or go to 5th Avenue for a meal, a shop or a drink. The ones who live closest to downtown walk there, and take the jobs it needs filled, such as the candy store. Somebody at work across town isn't standing in their yard.
+
+**Interests** are two or three each, from different corners of life. People who share one become friends, and friends are who news travels through.
+
+**A build** is height, muscle and fat, plus hair and something you'd know them by. Work and hobbies build it, and food and years soften it. Strong people hit harder, take more, and are harder to drag off.
+
+**What they want:** on about half of all days somebody wants something you can help with. Lunch, somebody to talk to, a fishing rod, a loan until Friday, a hand with the roof. Helping earns trust and cash, and brings their goal closer. Most loans come back.
+
+**Goals come true** whether or not you're there, and change that person's life: they marry somebody in town, open a shop, get clean, join the police, or move away. An empty house goes up for sale, and a week later somebody new lives there. When the last officer, clerk or gangster in town dies, somebody new turns up.
+
+**The spawner** fills the 40 houses closest to each player, nearest first, a few every three seconds. The town remembers at most 140 people nobody has met. Past that it forgets the ones farthest off, and because the same house always rolls the same person, they are there again when you come back. The 44 people written by hand and whoever works on 5th Avenue are always kept. Anybody you have talked to, hurt or robbed is never forgotten, and neither is anybody who saw you do it. Type `SpawnPeople 8` in the console to make eight strangers on the spot.
+
+The ideas come from RimWorld (traits that rule each other out), Dwarf Fortress (likes and dreams that come up in talk), The Sims 4 (a trait is worth having only if you can see it) and Watch Dogs: Legion (jobs first, then a day that fits).
+
 ## Making a living
 
 Every job is three steps that turn out something real, with a mini-game for each. Doing them well earns extra and leads to promotions. "Let your skill decide" skips any of them. What each workplace turns out feeds the town: a slow week at the castings plant or the mill makes things cost more, a busy one makes them cheaper.
@@ -125,7 +145,7 @@ Crime pays fast at first: the burglar made $5,500 in the first week. Then the co
 
 **Getting around:** on foot, plus a $6 ride from the map to anywhere that is a long walk from downtown. Nobody gives a ride to somebody the police are looking for. Rides are a stand-in until there is driving.
 
-**Houses you can enter:** every house stands where a real one does, but its residents are made up. They come from its number, so nothing is saved until you get involved with them. From then on they are full townspeople. Rooms and valuables come from the number too. Being seen by someone who is awake is what brings the police, unless an alarm does it first.
+**Houses you can enter:** every house stands where a real one does, but its residents are made up. They come from its number, as described under [The people](#the-people). Rooms and valuables come from the number too. Being seen by someone who is awake is what brings the police, unless an alarm does it first.
 
 **Loot:** what's in a container comes from its number and the day, so walking away or loading a save doesn't change it. Trash refills after three days, cars after two, most others after one. After three empty ones in a row, the next has something. Prices depend on who you sell to.
 
@@ -146,10 +166,14 @@ New rows go at the end, because saves store them by number.
 ## To add somebody to the town
 
 1. Add a row to `Duties()` in `TownRoutine.cpp` if they need a new job. New rows go at the end, because saves store them by number.
-2. Add them to `Folks` in `Townsfolk.cpp`, with somebody they know in `Bonds` and something they want done in `Errands`.
+2. Add them to `Folks` in `Townsfolk.cpp`, with traits and a build in `GiveNatures`, somebody they know in `Bonds` and something they want done in `Errands`.
 3. Give them habits in `TownRoutine.cpp` and a few lines in `TownVoices.cpp`.
 
 Towns that were saved before get them on the next load.
+
+## To add a trait, an interest or a goal
+
+Add a row to the end of its list in `TownPool.cpp`. A trait also needs a name at the end of `Quirk` in `TownTypes.h`. Give a trait at least one `Bent`, or a push on bravery, temper, loyalty or honesty: the tests fail if it does nothing. To see who comes out, run `talk --people 12`. A new job also needs a place in `WorkplaceOf()` in `TownRoutine.cpp`, or its people work somewhere out of sight.
 
 ## Build order
 
