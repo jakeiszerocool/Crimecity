@@ -69,29 +69,37 @@ def two_centimeters(mesh):
     return min(1.0, 200.0 / max(1.0, (2.0 * (x * y + y * z + z * x)) ** 0.5))
 
 
-plainer, leafy, exact, stuck = 0, 0, 0, []
+# An import over an older one keeps the old settings, so a mesh that had glass in it once has to be told that it can use Nanite now.
+plainer, leafy, exact, woken, stuck = 0, 0, 0, [], []
 for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):
     name = str(asset.asset_name)
     if not name.startswith("SM_"):
         continue
     try:
         mesh = asset.get_asset()
+        asleep = name not in glassy and not mesh.get_editor_property("nanite_settings").get_editor_property("enabled")
+        if asleep:
+            woken.append(name)
         if name in glassy:
             set_nanite(mesh, enabled=False)
             plainer += 1
         elif name.startswith(("SM_Tree", "SM_Shrub")) or name.endswith("Pine"):
-            set_nanite(mesh, shape_preservation=unreal.NaniteShapePreservation.PRESERVE_AREA)
+            set_nanite(mesh, enabled=True, shape_preservation=unreal.NaniteShapePreservation.PRESERVE_AREA)
             leafy += 1
         elif name.startswith(SOLID):
             if name.startswith("SM_Ground"):  # the game cuts holes in it where people dig
                 mesh.set_editor_property("allow_cpu_access", True, unreal.PropertyAccessChangeNotifyMode.NEVER)
-            set_nanite(mesh, now=False, fallback_target=unreal.NaniteFallbackTarget.RELATIVE_ERROR, fallback_relative_error=two_centimeters(mesh))
+            set_nanite(mesh, now=False, enabled=True, fallback_target=unreal.NaniteFallbackTarget.RELATIVE_ERROR, fallback_relative_error=two_centimeters(mesh))
             exact += 1
+        elif asleep:
+            set_nanite(mesh, now=False, enabled=True)
     except Exception as error:
         stuck.append(f"{name}: {error}")
 if stuck:
     unreal.log_warning(f"City kit: windows, walls or far trees may look wrong on {len(stuck)} meshes, such as {stuck[0]}")
 unreal.log(f"City kit: Nanite is off for {plainer} of {len(glassy)} meshes with glass, keeps the leaves on {leafy} kinds of plant, and keeps {exact} stand-ins within 2 cm.")
+if woken:
+    unreal.log(f"City kit: Nanite was off for {len(woken)} meshes without glass, and is on again after you restart Unreal: {', '.join(sorted(woken))}.")
 
 # Leaves let light through, and Unreal makes that light white unless a material gives it a color. The materials made from the kit can't, so leaves get their own.
 edit = unreal.MaterialEditingLibrary

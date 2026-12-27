@@ -322,6 +322,7 @@ void ATownTestBlock::BeginPlay()
 			FVector(Piece.ScaleX, Piece.ScaleY, Piece.ScaleZ)));
 	}
 	const TMap<FName, FAssetData> Assets = KitAssets();
+	TArray<FString> Slow;
 	for (const TPair<FName, TArray<FTransform>>& Place : Places)
 	{
 		const FString Name = Place.Key.ToString();
@@ -350,8 +351,12 @@ void ATownTestBlock::BeginPlay()
 		Art->SetupAttachment(RootComponent);
 		Art->RegisterComponent();
 		Art->AddInstances(Place.Value, false);
+		if (Art->CastShadow && !Mesh->HasValidNaniteData()) { Slow.Add(Name); }
 		if (Sky) { Sky->LightUp(Art); }
 	}
+	// Only Nanite draws the shadows of a whole town quickly. The rest make Unreal warn about a "Non-Nanite Marking Job Queue overflow".
+	if (Slow.Num() > 0) { UE_LOG(LogCrimeTown, Warning, TEXT("%d kinds of scenery cast shadows without Nanite. Import the city kit again, then restart Unreal: %s"), Slow.Num(), *FString::Join(Slow, TEXT(", "))); }
+	else { UE_LOG(LogCrimeTown, Log, TEXT("All scenery that casts a shadow uses Nanite.")); }
 }
 
 ATownLoot::ATownLoot()
