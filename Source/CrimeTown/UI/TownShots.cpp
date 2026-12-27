@@ -377,7 +377,8 @@ void StartTownShots(ATownHud* Hud)
 			Me.TeleportTo(View.From, Facing, false, true);
 			if (Me.GetController()) { Me.GetController()->SetControlRotation(Facing); }
 		});
-		for (int32 Wait = 0; Wait < 4; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
+		const int32 Settle = View.Hour > 20.f ? 12 : 4; // eyes need a while to get used to the dark
+		for (int32 Wait = 0; Wait < Settle; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
 		Steps.Add([Shoot, View](ATownHud&, ATownPlayer&) { Shoot(View.Name); });
 	}
 
