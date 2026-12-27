@@ -11,10 +11,15 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
+#include "MaterialShared.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/PackageName.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/TownPlayer.h"
+#include "PrimitiveSceneProxy.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
+#include "UObject/UObjectIterator.h"
 #include "World/TownGameMode.h"
 #include "World/TownSky.h"
 #include "World/TownSubsystem.h"
@@ -322,6 +327,7 @@ void ATownTestBlock::BeginPlay()
 			FVector(Piece.ScaleX, Piece.ScaleY, Piece.ScaleZ)));
 	}
 	const TMap<FName, FAssetData> Assets = KitAssets();
+	TArray<FString> Slow;
 	for (const TPair<FName, TArray<FTransform>>& Place : Places)
 	{
 		const FString Name = Place.Key.ToString();
@@ -350,8 +356,44 @@ void ATownTestBlock::BeginPlay()
 		Art->SetupAttachment(RootComponent);
 		Art->RegisterComponent();
 		Art->AddInstances(Place.Value, false);
+		UE_LOG(LogCrimeTown, Verbose, TEXT("%s draws %s"), *Art->GetName(), *Name); // Unreal's own warnings only give the first name
+		// One see-through material keeps a whole mesh out of Nanite, even on a slot that nothing uses.
+		bool bNanite = Mesh->HasValidNaniteData();
+		for (int32 Slot = 0; Slot < Art->GetNumMaterials(); ++Slot)
+		{
+			const UMaterialInterface* Material = Art->GetMaterial(Slot);
+			bNanite = bNanite && (!Material || IsOpaqueOrMaskedBlendMode(Material->GetBlendMode()));
+		}
+		if (Art->CastShadow && !bNanite) { Slow.Add(Name); }
 		if (Sky) { Sky->LightUp(Art); }
 	}
+	// Only Nanite draws the shadows of a whole town quickly. The rest make Unreal warn about a "Non-Nanite Marking Job Queue overflow".
+	if (Slow.Num() > 0) { UE_LOG(LogCrimeTown, Warning, TEXT("%d kinds of scenery cast shadows without Nanite. Import the city kit again, then restart Unreal: %s"), Slow.Num(), *FString::Join(Slow, TEXT(", "))); }
+	else { UE_LOG(LogCrimeTown, Log, TEXT("All scenery that casts a shadow can use Nanite.")); }
+	// What Unreal really made of each mesh is only known a little later, and only when there is a screen.
+	FTimerHandle Later;
+	GetWorldTimerManager().SetTimer(Later, this, &ATownTestBlock::ReportSlowShadows, 10.f, false);
+}
+
+// Lists what could cost Unreal slow shadows, near or far. It can't tell which of them are in view.
+void ATownTestBlock::ReportSlowShadows()
+{
+	TMap<FString, int32> Slow;
+	bool bScreen = false;
+	for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+	{
+		const FPrimitiveSceneProxy* Proxy = It->GetWorld() == GetWorld() ? It->GetSceneProxy() : nullptr;
+		if (!Proxy || !It->IsVisible() || It->bHiddenInGame) { continue; }
+		bScreen = true;
+		if (!It->CastShadow || Proxy->IsNaniteMesh()) { continue; }
+		const UStaticMeshComponent* Shape = Cast<UStaticMeshComponent>(*It);
+		const UObject* Looks = Shape ? static_cast<const UObject*>(Shape->GetStaticMesh()) : It->GetClass(); // dug ground and bodies have no model of their own
+		++Slow.FindOrAdd(FString::Printf(TEXT("%s on %s"), *GetNameSafe(Looks), *GetNameSafe(It->GetOwner() ? It->GetOwner()->GetClass() : nullptr)));
+	}
+	if (!bScreen) { return; }
+	Slow.ValueSort([](int32 A, int32 B) { return A > B; });
+	UE_LOG(LogCrimeTown, Log, TEXT("%d kinds of things anywhere in town could cast shadows without Nanite."), Slow.Num());
+	for (const TPair<FString, int32>& Kind : Slow) { UE_LOG(LogCrimeTown, Log, TEXT("Without Nanite: %d x %s"), Kind.Value, *Kind.Key); }
 }
 
 ATownLoot::ATownLoot()

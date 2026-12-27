@@ -38,6 +38,7 @@ public:
 	virtual void BeginPlay() override;
 private:
 	void AddBox(const TCHAR* Name, const FVector& Center, const FVector& Size, bool bSeeThrough = false);
+	void ReportSlowShadows(); // to the log, for Unreal's shadow warnings
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Boxes;
 };
 
