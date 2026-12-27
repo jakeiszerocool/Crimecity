@@ -182,7 +182,7 @@ PersonId Sim::WeddingFor(PersonId Id)
 	unsigned Best = 0;
 	for (const Npc& Other : People)
 	{
-		const bool bSuits = IsFree(Other) && Other.Id != Id && Other.Job == Role::Civilian && Other.House >= 0 && Other.House != Groom.House && Other.Woman == bWoman && Other.Age >= Groom.Age - 10 && Other.Age <= Groom.Age + 10;
+		const bool bSuits = IsFree(Other) && Other.Id != Id && Other.Job == Role::Civilian && !IsWritten(Other) && Other.House >= 0 && Other.House != Groom.House && Other.Woman == bWoman && Other.Age >= Groom.Age - 10 && Other.Age <= Groom.Age + 10;
 		const auto Tie = Groom.Ties.find(Other.Id);
 		const bool bFamily = Tie != Groom.Ties.end() && (Tie->second == "mother" || Tie->second == "father" || Tie->second == "son" || Tie->second == "daughter");
 		if (!bSuits || bFamily || Other.CrewOf != Nobody || HasQuirk(Other, Quirk::NotLooking) || IsPartnered(Other)) { continue; }
@@ -243,13 +243,15 @@ bool Sim::GoalComesTrue(PersonId Id, std::string& News)
 	case GoalEnd::JoinsPolice:
 		Person->Job = Person->NextJob = Role::Cop;
 		Person->Trade = -1;
+		Person->Duty = NoDuty;
+		GiveDuty(Id);
 		Person->CrewOf = Nobody;
 		Person->Sells = Person->Uses = -1;
 		Person->Name = "Officer " + Name.substr(Name.rfind(' ') + 1);
 		break;
 	case GoalEnd::Slims: Person->Looks.Fat = std::max(15, Person->Looks.Fat - 35); break;
-	case GoalEnd::Retires: Person->Trade = TradeCalled("retired"); break;
-	case GoalEnd::OpensShop: Person->Trade = TradeCalled("owner of a little shop"); Person->SecretWorth += 100; break;
+	case GoalEnd::Retires: Person->Trade = TradeCalled("retired"); Person->Duty = Jobless; break;
+	case GoalEnd::OpensShop: Person->Trade = TradeCalled("owner of a little shop"); Person->Duty = Jobless; Person->SecretWorth += 100; break;
 	case GoalEnd::Richer: Person->SecretWorth += 80; Person->Needs[static_cast<int>(Need::Money)] = 0.f; break;
 	default: break;
 	}
@@ -352,7 +354,9 @@ PersonId Sim::Arrive(Role Job)
 	From.Job = Job;
 	if (Job != Role::Civilian) { From.Oldest = 45; }
 	const PersonId Id = AddNpc(RollNew(From));
+	if (Job != Role::Civilian) { FindNpc(Id)->Lodger = true; GiveDuty(Id); } // a room at the motel, to begin with
 	MakeWish(*FindNpc(Id), 0);
+	SettlePlans(true);
 	return Id;
 }
 
@@ -425,11 +429,13 @@ std::set<PersonId> Sim::Remembered() const
 	{
 		const bool bFeels = std::any_of(Person.Opinions.begin(), Person.Opinions.end(), [&](const std::pair<const PersonId, Opinion>& View) { return FindPlayer(View.first) && (std::fabs(View.second.Trust) >= 5.f || View.second.Fear >= 5.f); });
 		const bool bSaw = std::any_of(Person.Memories.begin(), Person.Memories.end(), [](const Memory& Known) { return Known.How != Source::Heard; });
-		if (bFeels || bSaw || Person.House < 0 || Person.Job != Role::Civilian || !Person.Alive || Person.OwesTo != Nobody || Person.HeldBy != Nobody || Person.CrewOf != Nobody || Person.Reporting != 0
+		if (bFeels || bSaw || Person.Job != Role::Civilian || !Person.Alive || Person.OwesTo != Nobody || Person.HeldBy != Nobody || Person.CrewOf != Nobody || Person.Reporting != 0
 			|| IsHurt(Person.Flesh) || Burgled.count(Person.House) || std::any_of(Humans.begin(), Humans.end(), [&](const Player& Human) { return Human.Inside == Person.House; })) { Out.insert(Person.Id); }
 	}
 	for (const Npc& Person : People) { if (Out.count(Person.Id)) { for (const auto& Tie : Person.Ties) { Friends.push_back(Tie.first); } Friends.insert(Friends.end(), Person.Tips.begin(), Person.Tips.end()); } }
 	Out.insert(Friends.begin(), Friends.end());
+	// The town can't do without these, but that doesn't mean anybody knows their friends.
+	for (const Npc& Person : People) { if (Person.House < 0 || !Person.Lines.empty() || Person.Duty >= 0) { Out.insert(Person.Id); } }
 	return Out;
 }
 
@@ -437,6 +443,7 @@ void Sim::ForgetHousehold(int House)
 {
 	std::set<PersonId> Lost;
 	for (const Npc& Person : People) { if (Person.House == House) { Lost.insert(Person.Id); } }
+	for (PersonId Id : Lost) { HourPlans.erase(Id); }
 	People.erase(std::remove_if(People.begin(), People.end(), [&](const Npc& Person) { return Lost.count(Person.Id) > 0; }), People.end());
 	for (Npc& Person : People)
 	{
