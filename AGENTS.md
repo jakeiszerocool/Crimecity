@@ -2,6 +2,8 @@
 
 Read `docs/DESIGN.md` for what the game is meant to be. Read this for how the code works.
 
+**Before you start anything, read `docs/ROADMAP.md`.** It says what to do next, in what order, and how several models work here without colliding.
+
 ## Layout
 
 | Path | Holds |
