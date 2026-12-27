@@ -184,9 +184,11 @@ PersonCard Sim::CardOf(PersonId PlayerId, PersonId NpcId) const
 	}
 	static const char* const Roles[] = {"Townsperson", "Store clerk", "Police officer", "Gangster", "Inmate", "Guard", "Federal soldier"};
 	Out.Name = Person->Name;
-	Out.About = Person->Job == Role::Civilian && Person->Trade >= 0 && HasMet(PlayerId, NpcId) ? TradeText(*Person) : Roles[static_cast<int>(Person->Job)];
+	const std::string Job = Person->Job == Role::Civilian || Person->Job == Role::Clerk ? JobText(NpcId) : std::string();
+	Out.About = !Job.empty() ? Capital(Job) : Person->Job == Role::Civilian && Person->Trade >= 0 && HasMet(PlayerId, NpcId) ? TradeText(*Person) : Roles[static_cast<int>(Person->Job)];
 	if (Person->Where == Place::Away) { Out.About += ", moved away"; }
-	if (IsDetained(NpcId)) { Out.About += ", taken by the troops"; }
+	else if (IsDetained(NpcId)) { Out.About += ", taken by the troops"; }
+	else if (PlanOf(NpcId).What == Doing::Working && !IsSleeping(NpcId) && !IsOut(NpcId)) { Out.About += ", on the clock"; }
 	if (Person->HeldBy == PlayerId) { Out.About += ", held by you"; }
 	else if (IsOut(NpcId)) { Out.About += ", out cold"; }
 	else if (IsSleeping(NpcId)) { Out.About += ", asleep"; }

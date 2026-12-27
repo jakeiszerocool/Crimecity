@@ -318,8 +318,8 @@ std::string RollFamilyName(unsigned Seed) { return OneOf(Families, static_cast<i
 int RollAim(const Npc& Person, unsigned Seed, int Wealth, bool bCouple, int Except)
 {
 	Throws Dice(Seed);
-	const bool bWorks = Person.Trade >= 0 && std::string(Trades()[static_cast<size_t>(Person.Trade)].Title).find("retired") == std::string::npos && std::string(Trades()[static_cast<size_t>(Person.Trade)].Title).find("out of work") == std::string::npos
-		&& std::string(Trades()[static_cast<size_t>(Person.Trade)].Title).find("disability") == std::string::npos;
+	const bool bWorks = Person.Duty >= 0 || (Person.Trade >= 0 && std::string(Trades()[static_cast<size_t>(Person.Trade)].Title).find("retired") == std::string::npos && std::string(Trades()[static_cast<size_t>(Person.Trade)].Title).find("out of work") == std::string::npos
+		&& std::string(Trades()[static_cast<size_t>(Person.Trade)].Title).find("disability") == std::string::npos);
 	std::vector<int> Weights;
 	for (const AimFacts& Next : Aims())
 	{

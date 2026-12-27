@@ -1,6 +1,7 @@
 // The town's brain: who knows what, how they feel about it, and how news travels.
 #pragma once
 #include "TownPool.h"
+#include "TownRoutine.h"
 #include "TownTypes.h"
 
 namespace Town
@@ -142,7 +143,8 @@ public:
 	int StandOf(PersonId NpcId) const;                       // -100 for the government to 100 for the uprising. 25 and up will act on it
 	int BackersOf(bool bTown) const;                         // how many townspeople feel strongly one way
 	int WarTax() const;                                      // percent of every paycheck
-	bool IsCurfew() const;
+	bool IsCurfew() const { return IsCurfewAt(Clock); }
+	bool IsCurfewAt(int Hour) const;
 	static int PostAt(const Nearby& Here);                   // which of the four posts this is, or -1
 	static int PostWork(int Post);                           // and the workplace it guards
 	int PostState(int Post) const;                           // how high the barricade is, HeldPost for the troops, or -1 when nothing stands there
@@ -162,6 +164,14 @@ public:
 	PersonId Arrive(Role Job);                       // somebody new, with nowhere to live yet
 	int FillStreets(const std::vector<int>& Near, int Most); // meets the next household on this list, nearest first. Never more than Most people in town. Returns how many are new
 	bool IsHome(PersonId NpcId) const;
+
+	// Everybody's day. See TownRoutine.cpp.
+	Plan PlanOf(PersonId NpcId) const;                    // what they are doing right now
+	std::string PlanText(PersonId NpcId) const;           // "working at the diner"
+	std::string JobText(PersonId NpcId) const;            // "waitress at the diner", or nothing
+	bool IsOpen(Site What) const;                         // the hours are right and somebody is there to run it
+	void GiveDuty(PersonId NpcId);                        // a job that suits them, for people who live in the houses
+	void SettlePlans(bool bNewOnly = false);                                   // who stands where, after people came or went
 	bool IsSleeping(PersonId NpcId) const;
 	static int HomeInside(int Lives) { return -10 - Lives; } // the inside of your own place, next to house numbers
 	static std::vector<HouseItem> ItemsIn(int House);         // fixed for each house
@@ -198,6 +208,10 @@ public:
 	bool Load(const std::string& Text);
 
 private:
+	Plan UsualPlan(const Npc& Person, int Hour) const;
+	Plan OrdinaryPlan(const Npc& Person, int Hour) const;                      // what it would be without the unrest
+	void LiveAnHour(Npc& Person);
+	void Mingle(); // people who are in the same place talk
 	void Learn(Npc& Who, const Memory& What);
 	void Feel(Npc& Who, const Memory& What);
 	bool IsHotLead(const Memory& Known, PersonId About) const;
@@ -326,6 +340,7 @@ private:
 	void UnrestChoices(const Player& Who, const Nearby& Here, std::vector<Choice>& Out) const;
 	std::string DoUnrest(Player& Who, const Nearby& Here, Act What);
 	std::string UnrestDone(Player& Who, const MiniGame& Done, const Nearby& Here, bool bWon, float Quality);
+	void UnrestPlan(const Npc& Person, int Hour, Plan& Now) const; // what it changes about somebody's day: guard duty, marches, curfew
 	void UpdateUnrest();
 	void UpdateCurfew(Player& Who);
 	void SetUnrest(UnrestStage To);
@@ -410,6 +425,7 @@ private:
 	std::map<PersonId, int> Sway;     // how far somebody has been talked round, or pushed
 	std::map<PersonId, int> Detained; // taken by the troops -> the hour they come home
 	std::map<PersonId, std::vector<std::string>> Messages; // shown once, not saved
+	std::map<PersonId, Plan> HourPlans; // this hour's. Worked out again after loading
 	int NextId = 1;
 	int NextGigId = 1;
 	int Clock = 8;

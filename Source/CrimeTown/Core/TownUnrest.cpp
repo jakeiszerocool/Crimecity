@@ -6,6 +6,7 @@
 // people in town argue both sides of the war, and nobody blames a people or a religion for it. Keep it that way when you add lines.
 #include "TownSim.h"
 #include "TownDice.h"
+#include "TownPool.h"
 #include <algorithm>
 
 namespace Town
@@ -26,6 +27,7 @@ constexpr int BoardsEach = 4;
 constexpr int AllFiles = 3;
 constexpr int HushMoney = 3000;
 constexpr int FirmStand = 25;         // a stand people act on
+constexpr int MarchFrom = 17, MarchTo = 19; // after work, on 5th Avenue
 constexpr int LibraryWork = 1;
 constexpr int PoliceHouse = 6;
 
@@ -148,11 +150,31 @@ int Sim::WarTax() const
 	return Trouble.Stage == static_cast<int>(UnrestStage::Lost) && Clock - Trouble.Since > 14 * 24 ? 5 : Rates[Trouble.Stage];
 }
 
-bool Sim::IsCurfew() const
+bool Sim::IsCurfewAt(int Hour) const
 {
 	const UnrestStage Now = static_cast<UnrestStage>(Trouble.Stage);
-	const bool bTroops = Now == UnrestStage::Occupied || (Now == UnrestStage::Lost && Clock - Trouble.Since < MartialDays * 24);
-	return bTroops && (Clock % 24 >= 22 || Clock % 24 < 5);
+	const bool bTroops = Now == UnrestStage::Occupied || (Now == UnrestStage::Lost && Hour - Trouble.Since < MartialDays * 24);
+	return bTroops && Hour >= Trouble.Since && (Hour % 24 >= 22 || Hour % 24 < 5);
+}
+
+// Soldiers stand guard, people who are angry enough march after work, and at curfew everybody goes home. Whoever has a job at night keeps it.
+void Sim::UnrestPlan(const Npc& Person, int Hour, Plan& Now) const
+{
+	const UnrestStage Stage = static_cast<UnrestStage>(Trouble.Stage);
+	const auto Set = [&Now](Doing What, Site At) { Now = Plan(); Now.What = What; Now.At = At; };
+	if (Now.What == Doing::Held) { return; }
+	if (Person.Job == Role::Soldier) { Set(Doing::Guarding, Site::Elsewhere); return; }
+	if (Stage == UnrestStage::Quiet) { return; }
+	const bool bAtHome = Now.What == Doing::AtHome;
+	const bool bOutside = Now.What == Doing::Eating || Now.What == Doing::Shopping || Now.What == Doing::Drinking || Now.What == Doing::HavingFun || Now.What == Doing::Reading || Now.What == Doing::Errand || Now.What == Doing::Praying || Now.What == Doing::Strolling || Now.What == Doing::Sitting;
+	if (bOutside && !IsLaw(Person) && IsCurfewAt(Hour))
+	{
+		if (Person.Lodger) { Set(Doing::AtHome, Site::Motel); }
+		else if (Person.House >= 0) { Set(Doing::AtHome, Site::Home); }
+		return;
+	}
+	const bool bMarches = Stage >= UnrestStage::Protests && Stage <= UnrestStage::Occupied && Hour >= Trouble.Since && Hour % 24 >= MarchFrom && Hour % 24 < MarchTo;
+	if (bMarches && (bOutside || bAtHome) && HasPart(Person) && WalksDowntown(Person) && StandOf(Person.Id) >= (Stage == UnrestStage::Occupied ? 40 : FirmStand)) { Set(Doing::Marching, Site::Street); }
 }
 
 void Sim::Rile(int Amount) { Trouble.Anger = ToHundred(Trouble.Anger + Amount); }
