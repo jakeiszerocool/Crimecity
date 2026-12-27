@@ -67,7 +67,7 @@ The brick lodge at 737 5th Avenue is included even though the real one came down
 
 1. Open the project in Unreal and choose **Tools > Execute Python Script**.
 2. Pick `Content/Python/import_city_kit.py`.
-3. Restart Unreal and press Play. The first start after an import takes longer, because Unreal builds the walls and ground exactly as people bump into them. The kit replaces the plain cubes, which stay as invisible collision. If the log says scenery casts shadows without Nanite, import again and restart. Run the import from the menu, not with `-nullrhi`: on the PC some materials failed that way.
+3. Restart Unreal and press Play. The first start after an import takes longer, because Unreal builds the walls and ground exactly as people bump into them. The kit replaces the plain cubes, which stay as invisible collision. If the log says scenery casts shadows without Nanite, import again and restart. Ten seconds into Play the log also lists everything that really does. To see which model a numbered batch in one of Unreal's warnings is, type `Log LogCrimeTown Verbose` before you press Play. Run the import from the menu, not with `-nullrhi`: on the PC some materials failed that way.
 
 If the script fails, make a folder called `CityKit` in the Content Browser and drag every `CityKit` file from `Export` into it. The town is split over six files because GitHub refuses any file over 100 MB.
 

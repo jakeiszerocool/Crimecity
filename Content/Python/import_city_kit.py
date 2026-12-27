@@ -69,14 +69,28 @@ def two_centimeters(mesh):
     return min(1.0, 200.0 / max(1.0, (2.0 * (x * y + y * z + z * x)) ** 0.5))
 
 
+def drop_old_glass(mesh):
+    """An import over an older one can leave materials on a mesh that nothing on it uses any more. One see-through one is enough to keep all of it out of Nanite."""
+    slots = [slot.material_interface for slot in mesh.get_editor_property("static_materials")]
+    old = [i for i, material in enumerate(slots) if material and material.get_blend_mode() not in (unreal.BlendMode.BLEND_OPAQUE, unreal.BlendMode.BLEND_MASKED)]
+    solid = [material for i, material in enumerate(slots) if material and i not in old]
+    for i in old:
+        mesh.set_material(i, solid[0])
+    if old:
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh, False)
+    return bool(old)
+
+
 # A mesh that once had glass in it may still have Nanite off after an import over the old one, so tell it that it can use Nanite now.
-plainer, leafy, exact, woken, stuck = 0, 0, 0, [], []
+plainer, leafy, exact, woken, cleared, stuck = 0, 0, 0, [], [], []
 for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):
     name = str(asset.asset_name)
     if not name.startswith("SM_"):
         continue
     try:
         mesh = asset.get_asset()
+        if name not in glassy and drop_old_glass(mesh):
+            cleared.append(name)
         asleep = name not in glassy and not mesh.get_editor_property("nanite_settings").get_editor_property("enabled")
         if name in glassy:
             set_nanite(mesh, enabled=False)
@@ -98,6 +112,8 @@ for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path
 if stuck:
     unreal.log_warning(f"City kit: windows, walls or far trees may look wrong on {len(stuck)} meshes, such as {stuck[0]}")
 unreal.log(f"City kit: Nanite is off for {plainer} of {len(glassy)} meshes with glass, keeps the leaves on {leafy} kinds of plant, and keeps {exact} stand-ins within 2 cm.")
+if cleared:
+    unreal.log(f"City kit: took leftover glass off {len(cleared)} meshes: {', '.join(sorted(cleared))}.")
 if woken:
     unreal.log(f"City kit: Nanite was off for {len(woken)} meshes without glass, and is on again after you restart Unreal: {', '.join(sorted(woken))}.")
 
