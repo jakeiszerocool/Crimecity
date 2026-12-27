@@ -191,7 +191,10 @@ private:
 			}
 			if (Now.Board.Ends[static_cast<size_t>(Index)] == Now.Board.Goal && Find(Where, Scene.WireSpot(Now.Board.Goal, Count, true), At))
 			{
-				PaintText(Out, Layer + 1, Where, At + FVector2f(48.f, -14.f), ToUnreal(Now.Board.EndName), Font(EFace::Bold, 17), Town::IsCrimeTask(Now.Game.What) ? Bad() : Warn());
+				const FString Name = ToUnreal(Now.Board.EndName);
+				const FVector2f Size(TextWidth(Name, Face) + 24.f, 32.f), Tag = At + FVector2f(Size.X * -0.5f, -80.f);
+				PaintBox(Out, Layer, Where, Tag, Size, FLinearColor::White, Plate(Ink(0.8f), Ink(), 7.f));
+				PaintText(Out, Layer + 1, Where, Tag + FVector2f(12.f, 5.f), Name, Face, Town::IsCrimeTask(Now.Game.What) ? Bad() : Warn());
 			}
 		}
 	}
@@ -435,7 +438,7 @@ void STownPlay::Fill()
 			const FString Name = ToUnreal(Board.Options[static_cast<size_t>(Index)]);
 			const bool bWire = !Board.Ends.empty();
 			const TSharedRef<STownOption> Fresh = SNew(STownOption).Label(bWire ? (Town::IsCrimeTask(Game.Task()) ? TEXT("Cut wire ") : TEXT("Wire ")) + Name : Name).KeyName(bWire ? FString() : FString::FromInt(Index + 1))
-				.Paper(bPaper).Size(bPaper ? 22 : 16).OnPick_Lambda([this, Index]() { Pick(Index); });
+				.Center(bWire).Paper(bPaper).Size(bPaper ? 22 : 16).OnPick_Lambda([this, Index]() { Pick(Index); });
 			if (!FirstChoice.IsValid()) { FirstChoice = Fresh->GetButton(); }
 			if (bWire) { Row->AddSlot().AutoWidth().Padding(4.f, 0.f, 0.f, 0.f) [ Fresh ]; }
 			else { List.AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f) [ Fresh ]; }

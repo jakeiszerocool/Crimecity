@@ -207,7 +207,7 @@ void STownFocus::AddLine(const FString& Speaker, const FString& Text, const FLin
 	Line->SetJustification(ETextJustify::Center);
 	Lines->AddSlot().AutoHeight() [ Line ];
 	Log->AddSlot().Padding(0.f, 0.f, 0.f, 12.f) [ Lines ];
-	ToEndUntil = FSlateApplication::Get().GetCurrentTime() + 0.5; // it only knows how long it is once the words have wrapped
+	FramesToEnd = 30; // it only knows how long it is once the words have wrapped
 }
 
 void STownFocus::FillChoices()
@@ -307,7 +307,7 @@ void STownFocus::Tick(const FGeometry& AllottedGeometry, const double InCurrentT
 	// What came of the things you did, in with the talk.
 	const TArray<FString>& Feed = Mine->GetFeed();
 	for (; SeenFeed < Feed.Num(); ++SeenFeed) { if (Log.IsValid()) { AddLine(FString(), Feed[SeenFeed], Warn()); } }
-	if (Log.IsValid() && InCurrentTime < ToEndUntil) { Log->ScrollToEnd(); }
+	if (Log.IsValid() && FramesToEnd > 0) { --FramesToEnd; Log->ScrollToEnd(); }
 	if (bRefill) { FillChoices(); }
 }
 

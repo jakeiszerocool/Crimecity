@@ -121,7 +121,7 @@ enum class EBenchMove : uint8 { TurnX, TurnY, TurnZ, MoveX, MoveY, MoveZ, GrowX,
 {TEXT("SM_BenchLightBox"), FVector(0.00, 0.00, 0.00), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 12, 0}, // SetBone
 {TEXT("SM_BenchBoneNear"), FVector(-2.20, 1.20, 1.00), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 12, 0}, // SetBone
 {TEXT("SM_BenchBoneFar"), FVector(3.40, 1.20, -1.80), FQuat(0.00000, -0.09585, 0.00000, 0.99540), 1.0f, -1, 12, 3}, // SetBone
-{TEXT("SM_BenchPullStrap"), FVector(14.00, 1.50, -15.50), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 15, 1}, // SetBone
+{TEXT("SM_BenchPullStrap"), FVector(1.50, 3.00, 10.50), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 15, 1}, // SetBone
 {TEXT("SM_BenchSafeDoor"), FVector(0.00, 0.00, 0.00), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 16, 0}, // CrackSafe
 {TEXT("SM_BenchSafeDial"), FVector(-6.00, 1.40, 2.00), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 16, 1}, // CrackSafe
 {TEXT("SM_BenchSafeHandle"), FVector(15.50, 1.00, -8.00), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 17, 2}, // CrackSafe
