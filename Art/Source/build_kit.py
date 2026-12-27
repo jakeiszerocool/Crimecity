@@ -18,6 +18,7 @@ from mathutils import Matrix, Vector, noise
 
 import antigo
 import antigo_civic
+import antigo_halls
 import antigo_homes
 import antigo_jail
 import antigo_jobs
@@ -611,6 +612,33 @@ def kit_file(name):
     return "CityKit"  # houses, trees, cars, signs, props and downtown
 
 
+def split_glass():
+    """Takes the glass out of every mesh into one of its own. Unreal's fast way of drawing (Nanite) can't do glass, and one
+    window would shut a whole building out of it."""
+    clear = {m for m, _ in MATS.values() if m.surface_render_method == "BLENDED"}
+    split = set()
+    for name in sorted(KIT):
+        mesh = KIT[name]
+        slots = {i for i, m in enumerate(mesh.materials) if m in clear}
+        if not slots or len(slots) == len(mesh.materials):
+            continue
+        for part, out in ((name + "Glass", True), (name, False)):
+            bm = bmesh.new()
+            bm.from_mesh(mesh)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if (f.material_index in slots) != out], context="FACES")
+            piece = mesh.copy()
+            bm.to_mesh(piece)
+            bm.free()
+            for i in reversed(range(len(piece.materials))):
+                if (i in slots) != out:
+                    piece.materials.pop(index=i)
+            piece.name = "SM_" + part
+            KIT[part] = piece
+        split.add(name)
+    LAYOUT.extend([(name + "Glass", *rest) for name, *rest in LAYOUT if name in split])
+    print(len(split), "meshes had their glass taken out")
+
+
 def export():
     names = sorted(KIT)
     os.makedirs(os.path.join(ART, "Export"), exist_ok=True)
@@ -811,6 +839,7 @@ if __name__ == "__main__":
     antigo_shops.materials(textured, plain)
     antigo_jail.materials(textured, plain)
     antigo_jobs.materials(textured, plain)
+    antigo_halls.materials(textured, plain)
     antigo_town.materials(textured, plain, leafy, picture)
     antigo_homes.materials(textured, plain)
     antigo_civic.materials(textured, plain)
@@ -830,9 +859,11 @@ if __name__ == "__main__":
     antigo_stores.build(antigo_civic.site_class(Part), put)
     antigo_parks.build(antigo_civic.site_class(Part), put)
     antigo_jobs.build(Part, put)
+    antigo_halls.build(Part, put)
     antigo.furniture(Part, put)
     for name, x, y, z, yaw, a, b, c in antigo_civic.tidy_spots(antigo_town.SPOTS):  # last, once every building has said what to keep clear
         put(name, x, y, z, yaw, (a, b, c))
+    split_glass()
     export()
     glow_through()
     # Any number of view names, then optional width and samples.

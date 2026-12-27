@@ -176,13 +176,18 @@ void StartTownShots(ATownHud* Hud)
 		Steps.Add([](ATownHud&, ATownPlayer&) {});
 		Steps.Add([Shoot, Stage](ATownHud&, ATownPlayer&) { Shoot(*FString::Printf(TEXT("13_building_%d"), Stage)); });
 	}
-	// A tree comes down, then a hole and a mound next to its stump.
-	Steps.Add([](ATownHud&, ATownPlayer& Me)
+	// A tree comes down, then a hole and a mound next to its stump. A tree that kicks back knocks out somebody this badly hurt, and then
+	// there's an ambulance instead of a hole. So they do it healthy and good at it, and get their injuries back for the other pictures.
+	const TSharedRef<Town::Player> Before = MakeShared<Town::Player>();
+	Steps.Add([Before](ATownHud&, ATownPlayer& Me)
 	{
 		Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 		Town::Player& Who = *Sim.FindPlayer(Me.GetPersonId());
 		for (const char* Tool : {"an axe", "a shovel", "a sapling"}) { Who.Bag[Town::ThingCalled(Tool)].Count = 1; }
 		Who.Tired = 20;
+		*Before = Who;
+		Who.Flesh = Town::Body();
+		for (int& Practised : Who.Practice) { Practised = 100000; }
 		int32 Tree = INDEX_NONE;
 		for (const Town::LotPlace& Lot : Town::Lots()) { if (Tree == INDEX_NONE) { Tree = FindTree(FVector(Lot.X, Lot.Y, 0.0), 2000.0); } }
 		float X = 0.f, Y = 0.f;
@@ -199,11 +204,18 @@ void StartTownShots(ATownHud* Hud)
 		UE_LOG(LogCrimeTown, Display, TEXT("Town shots: tree %d"), Tree);
 	});
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("14_tree")); });
-	Steps.Add([Pick, Queue, Check, SelfOf](ATownHud&, ATownPlayer&)
+	Steps.Add([Pick, Queue, Check, SelfOf, Before](ATownHud&, ATownPlayer&)
 	{
 		Pick(Town::Act::ChopTree, 0);
 		Pick(Town::Act::LetSkillDecide, 0);
-		Queue->Add([Check, SelfOf](ATownHud&, ATownPlayer& Me) { Check(SelfOf(Me).Logs > 0, TEXT("cutting down a tree")); });
+		Queue->Add([Check, SelfOf, Before](ATownHud&, ATownPlayer& Me)
+		{
+			Town::Player& Who = SelfOf(Me);
+			Check(Who.Logs > 0, TEXT("cutting down a tree"));
+			Who.Flesh = Before->Flesh;
+			for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(Who.Practice)); ++Index) { Who.Practice[Index] = Before->Practice[Index]; }
+			Me.RefreshFromTown();
+		});
 	});
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("15_stump")); });
@@ -341,6 +353,33 @@ void StartTownShots(ATownHud* Hud)
 		});
 		for (int32 Wait = 0; Wait < 3; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
 		Steps.Add([Shoot, Room](ATownHud&, ATownPlayer&) { Shoot(Room.Name); });
+	}
+	// The ambulance takes you to the hospital, and you wake up in the ward.
+	Steps.Add([SelfOf](ATownHud&, ATownPlayer& Me) { SelfOf(Me).Rescued = 1; Me.RefreshFromTown(); });
+	for (int32 Wait = 0; Wait < 3; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
+	Steps.Add([Shoot, Check](ATownHud&, ATownPlayer& Me)
+	{
+		const Town::Workplace& Hospital = Town::Workplaces()[Town::HospitalWork];
+		Check(FVector::Dist2D(Me.GetActorLocation(), FVector(Hospital.X, Hospital.Y, 0.0)) < 300.0, TEXT("waking up inside the hospital"));
+		Shoot(TEXT("50_ward"));
+	});
+	// The rest of the hospital, the courthouse, the edge of town, and downtown at night. What hour it is matters for the last two.
+	struct FTownView { const TCHAR* Name; FVector From; double Yaw; float Hour; };
+	static const FTownView Views[] = {{TEXT("51_courtroom"), FVector(-10160.0, -38070.0, 290.0), -90.0, 13.f}, {TEXT("52_court_lobby"), FVector(-9180.0, -38320.0, 290.0), -90.0, 13.f},
+		{TEXT("53_reception"), FVector(115123.0, -14300.0, 120.0), -80.0, 13.f}, {TEXT("54_surgery"), FVector(116529.0, -15905.0, 120.0), -90.0, 13.f}, {TEXT("55_edge_of_town"), FVector(-40000.0, -325500.0, 120.0), -90.0, 13.f},
+		{TEXT("56_shops_by_day"), FVector(-5000.0, 300.0, 120.0), -60.0, 13.f}, {TEXT("57_downtown_10pm"), FVector(-7000.0, -380.0, 120.0), 0.0, 22.f}, {TEXT("58_neighborhood_10pm"), FVector(-48390.0, -22190.0, 120.0), -90.0, 22.f}, {TEXT("59_neighborhood_dusk"), FVector(-48390.0, -22190.0, 120.0), -90.0, 20.9f}};
+	for (const FTownView& View : Views)
+	{
+		Steps.Add([View](ATownHud&, ATownPlayer& Me)
+		{
+			if (IConsoleVariable* Sky = IConsoleManager::Get().FindConsoleVariable(TEXT("town.Hour"))) { Sky->Set(View.Hour); }
+			const FRotator Facing(0.0, View.Yaw, 0.0);
+			Me.TeleportTo(View.From, Facing, false, true);
+			if (Me.GetController()) { Me.GetController()->SetControlRotation(Facing); }
+		});
+		const int32 Settle = View.Hour > 20.f ? 12 : 4; // eyes need a while to get used to the dark
+		for (int32 Wait = 0; Wait < Settle; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
+		Steps.Add([Shoot, View](ATownHud&, ATownPlayer&) { Shoot(View.Name); });
 	}
 
 	// With -TownMonkey, somebody who picks anything they can, all over town, at twenty times the speed. It finds crashes, not fun.

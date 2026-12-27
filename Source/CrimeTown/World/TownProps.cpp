@@ -10,6 +10,8 @@
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "Misc/PackageName.h"
 #include "Net/UnrealNetwork.h"
 #include "Player/TownPlayer.h"
 #include "UObject/ConstructorHelpers.h"
@@ -60,6 +62,27 @@ TMap<FName, FAssetData> KitAssets()
 #endif
 	Registry.GetAssetsByPath(FName(*Folder), Found, true);
 	TMap<FName, FAssetData> Out;
+#if WITH_EDITOR
+	// Started with -game, looking again can still miss new files. Load those straight from the folder, once.
+	static TArray<FAssetData> Missed;
+	static bool bChecked = false;
+	if (!bChecked)
+	{
+		bChecked = true;
+		TSet<FName> Known;
+		for (const FAssetData& Asset : Found) { Known.Add(Asset.PackageName); }
+		TArray<FString> Files;
+		IFileManager::Get().FindFilesRecursive(Files, *FPackageName::LongPackageNameToFilename(Folder), TEXT("SM_*.uasset"), true, false);
+		for (const FString& File : Files)
+		{
+			FString Package;
+			if (!FPackageName::TryConvertFilenameToLongPackageName(File, Package) || Known.Contains(FName(*Package))) { continue; }
+			if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *(Package + TEXT(".") + FPackageName::GetShortName(Package)))) { Missed.Add(FAssetData(Mesh)); }
+		}
+		if (Missed.Num() > 0) { UE_LOG(LogCrimeTown, Log, TEXT("Loaded %d city models that the saved list of files left out."), Missed.Num()); }
+	}
+	Found.Append(Missed);
+#endif
 	for (const FAssetData& Asset : Found) { if (Asset.AssetName.ToString().StartsWith(TEXT("SM_"))) { Out.Add(Asset.AssetName, Asset); } }
 	return Out;
 }
@@ -252,7 +275,7 @@ ATownTestBlock::ATownTestBlock()
 		Tube->SetRelativeLocation(Spot);
 		Tube->SetMobility(EComponentMobility::Movable);
 		Tube->SetIntensityUnits(ELightUnits::Lumens);
-		Tube->SetIntensity(1600.f);
+		Tube->SetIntensity(500.f); // see LightRooms in TownSky.cpp
 		Tube->SetLightColor(FLinearColor(1.f, 0.93f, 0.82f));
 		Tube->SetAttenuationRadius(700.f);
 		Tube->SetSourceLength(110.f);
@@ -322,7 +345,8 @@ void ATownTestBlock::BeginPlay()
 		if (bSmall) { Art->SetCullDistances(9000, 14000); }
 		if (Name.StartsWith(TEXT("SM_ShopRoom"))) { Art->SetCullDistances(16000, 20000); }
 		else if (Name.StartsWith(TEXT("SM_Shop"))) { Art->SetCullDistances(5000, 7000); } // only seen through a shop window from further away
-		if (Name.StartsWith(TEXT("SM_Wires"))) { Art->SetCastShadow(false); }
+		// Window glass lets the light through, and a lamp shade right under its bulb would throw a big dark circle on the ceiling.
+		if (Name.StartsWith(TEXT("SM_Wires")) || Name.EndsWith(TEXT("Glass")) || Name == TEXT("SM_ShopPendant") || Name == TEXT("SM_FarCountry")) { Art->SetCastShadow(false); }
 		Art->SetupAttachment(RootComponent);
 		Art->RegisterComponent();
 		Art->AddInstances(Place.Value, false);

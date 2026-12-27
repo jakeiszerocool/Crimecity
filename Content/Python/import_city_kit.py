@@ -162,6 +162,70 @@ if pale or not green:
 else:
     unreal.log(f"City kit: light comes through {green} kinds of leaf in their own color.")
 
+# The photo of the farmland around town has 4 meters to a dot, so up close it is a blur. Give it the grain of grass, which averages out from far away.
+def far_material():
+    path = f"{TARGET}/M_TownFar"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        far = unreal.EditorAssetLibrary.load_asset(path)
+        edit.delete_all_material_expressions(far)
+    else:
+        far = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_TownFar", TARGET, unreal.Material, unreal.MaterialFactoryNew())
+    joined = []
+
+    def node(kind, x, y, **values):
+        made = edit.create_material_expression(far, kind, x, y)
+        for key, value in values.items():
+            made.set_editor_property(key, value)
+        return made
+
+    def join(a, out, b, into):
+        joined.append(edit.connect_material_expressions(a, out, b, into))
+
+    color = node(unreal.MaterialExpressionTextureSampleParameter2D, -900, -200, parameter_name="BaseColorTexture")
+    where = node(unreal.MaterialExpressionWorldPosition, -1800, 200)
+    flat = node(unreal.MaterialExpressionComponentMask, -1600, 200, r=True, g=True, b=False, a=False)
+    join(where, "", flat, "")
+    gray = node(unreal.MaterialExpressionConstant3Vector, -900, 600, constant=unreal.LinearColor(0.3 / 0.126, 0.59 / 0.126, 0.11 / 0.126))  # 0.126: how bright the grass picture is on average
+    for number, size in enumerate((430.0, 5900.0)):  # centimeters
+        spread = node(unreal.MaterialExpressionDivide, -1400, 200 + number * 250, const_b=size)
+        join(flat, "", spread, "A")
+        grain = node(unreal.MaterialExpressionTextureSampleParameter2D, -1200, 200 + number * 250, parameter_name=f"Grain{number}")
+        join(spread, "", grain, "UVs")
+        level = node(unreal.MaterialExpressionDotProduct, -800, 200 + number * 250)
+        join(grain, "RGB", level, "A")
+        join(gray, "", level, "B")
+        mixed = node(unreal.MaterialExpressionMultiply, -500, number * 250)
+        join(color, "RGB" if number == 0 else "", mixed, "A")
+        join(level, "", mixed, "B")
+        color = mixed
+    rough = node(unreal.MaterialExpressionConstant, -300, 400, r=0.95)
+    joined.append(edit.connect_material_property(color, "", unreal.MaterialProperty.MP_BASE_COLOR))
+    joined.append(edit.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS))
+    if not all(joined):
+        raise RuntimeError(f"its parts did not join: {joined}")
+    for usage in (unreal.MaterialUsage.MATUSAGE_NANITE, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES):
+        edit.set_material_usage(far, usage)
+    edit.recompile_material(far)
+    unreal.EditorAssetLibrary.save_loaded_asset(far)
+    return far
+
+
+try:
+    kit_materials = {str(a.asset_name): a for a in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True)}
+    fields, lawn = kit_materials["M_Country"].get_asset(), kit_materials["M_Grass"].get_asset()
+    photo = edit.get_material_instance_texture_parameter_value(fields, "BaseColorTexture")
+    blades = edit.get_material_instance_texture_parameter_value(lawn, "BaseColorTexture")
+    if not photo or not blades or not photo.get_name().startswith("T_Country") or not blades.get_name().startswith("T_Grass"):
+        raise RuntimeError(f"found the pictures {photo and photo.get_name()} and {blades and blades.get_name()}")
+    edit.set_material_instance_parent(fields, far_material())
+    for key, value in (("BaseColorTexture", photo), ("Grain0", blades), ("Grain1", blades)):
+        edit.set_material_instance_texture_parameter_value(fields, key, value)
+    edit.update_material_instance(fields)
+    unreal.EditorAssetLibrary.save_loaded_asset(fields)
+    unreal.log("City kit: the farmland around town has the grain of grass.")
+except Exception as error:
+    unreal.log_warning(f"City kit: the farmland around town will look blurry: {error}")
+
 # Unreal swaps in its plain gray material during Play unless each material says what it is used on.
 painted, plain = 0, []
 for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):

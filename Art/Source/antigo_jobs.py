@@ -70,7 +70,7 @@ class Place:
 
     def put(self, name, x, y, yaw=0.0, z=0.03):
         turn = math.degrees(self.p.at.to_euler().z)
-        self._put(name, *self.world(x, y), CURB + z, self.yaw + turn + yaw)
+        self._put(name, *self.world(x, y), CURB + z + self.p.at.translation.z, self.yaw + turn + yaw)
 
     def work(self, name, x, y):
         WORK[f"{self.name}: {name}"] = self.world(x, y)
@@ -145,6 +145,8 @@ def surround(p, a, b, z0, z1, kind, frame):
     for u, v in ((a, a + t), (b - t, b)):
         p.box(u, v, -0.42, 0.07, z0, z1, frame)
     p.box(a, b, -0.42, 0.07, z1 - t, z1, frame)
+    if z0 == 0:
+        p.box(a, b, -0.6, 0.07, 0, 0.028, "Concrete")  # doorstep
     if kind == "glass":
         p.box(a, b, -0.42, 0.09, z0, z0 + 0.05, frame)
         p.box(a + t, b - t, -0.16, -0.14, z0 + 0.05, z1 - t, "Glass")
@@ -157,7 +159,7 @@ def surround(p, a, b, z0, z1, kind, frame):
 def room(w, x0, x1, y0, y1, h, wall="DrywallWhite", floor="Lino", ceiling="DrywallWhite", openings=(), stripe=None, tubes=(2, 2)):
     """The inside of one room: floor, ceiling and four walls with the same openings as the outside."""
     p = w.p
-    p.box(x0, x1, y0, y1, 0.0, 0.03, floor)
+    p.box(x0 - SKIN, x1 + SKIN, y0 - SKIN, y1 + SKIN, 0.0, 0.03, floor)  # out to the next room, so no ground shows in a doorway
     p.box(x0 - SKIN, x1 + SKIN, y0 - SKIN, y1 + SKIN, h, h + 0.08, ceiling)
     mx, my = (x0 + x1) / 2, (y0 + y1) / 2
     for x, y, turn, L in ((mx, y0, 0, x1 - x0), (mx, y1, 180, x1 - x0), (x0, my, -90, y1 - y0), (x1, my, 90, y1 - y0)):  # each faces into the room
