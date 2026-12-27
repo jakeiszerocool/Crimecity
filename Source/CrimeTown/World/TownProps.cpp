@@ -370,26 +370,30 @@ void ATownTestBlock::BeginPlay()
 	// Only Nanite draws the shadows of a whole town quickly. The rest make Unreal warn about a "Non-Nanite Marking Job Queue overflow".
 	if (Slow.Num() > 0) { UE_LOG(LogCrimeTown, Warning, TEXT("%d kinds of scenery cast shadows without Nanite. Import the city kit again, then restart Unreal: %s"), Slow.Num(), *FString::Join(Slow, TEXT(", "))); }
 	else { UE_LOG(LogCrimeTown, Log, TEXT("All scenery that casts a shadow can use Nanite.")); }
-	// What the graphics card really gets is only known once everything has been drawn, and only when there is a screen.
+	// What Unreal really made of each mesh is only known a little later, and only when there is a screen.
 	FTimerHandle Later;
 	GetWorldTimerManager().SetTimer(Later, this, &ATownTestBlock::ReportSlowShadows, 10.f, false);
 }
 
+// Lists what could cost Unreal slow shadows, near or far. It can't tell which of them are in view.
 void ATownTestBlock::ReportSlowShadows()
 {
 	TMap<FString, int32> Slow;
-	int32 Drawn = 0;
-	for (TObjectIterator<UStaticMeshComponent> It; It; ++It)
+	bool bScreen = false;
+	for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
 	{
 		const FPrimitiveSceneProxy* Proxy = It->GetWorld() == GetWorld() ? It->GetSceneProxy() : nullptr;
-		if (!Proxy || !It->IsVisible()) { continue; }
-		++Drawn;
-		if (It->CastShadow && !Proxy->IsNaniteMesh()) { ++Slow.FindOrAdd(FString::Printf(TEXT("%s on %s"), *GetNameSafe(It->GetStaticMesh()), *GetNameSafe(It->GetOwner() ? It->GetOwner()->GetClass() : nullptr))); }
+		if (!Proxy || !It->IsVisible() || It->bHiddenInGame) { continue; }
+		bScreen = true;
+		if (!It->CastShadow || Proxy->IsNaniteMesh()) { continue; }
+		const UStaticMeshComponent* Shape = Cast<UStaticMeshComponent>(*It);
+		const UObject* Looks = Shape ? static_cast<const UObject*>(Shape->GetStaticMesh()) : It->GetClass(); // dug ground and bodies have no model of their own
+		++Slow.FindOrAdd(FString::Printf(TEXT("%s on %s"), *GetNameSafe(Looks), *GetNameSafe(It->GetOwner() ? It->GetOwner()->GetClass() : nullptr)));
 	}
-	if (Drawn == 0) { return; }
+	if (!bScreen) { return; }
 	Slow.ValueSort([](int32 A, int32 B) { return A > B; });
-	UE_LOG(LogCrimeTown, Log, TEXT("%d meshes are drawn. %d kinds cast shadows without Nanite."), Drawn, Slow.Num());
-	for (const TPair<FString, int32>& Kind : Slow) { UE_LOG(LogCrimeTown, Log, TEXT("Shadow without Nanite: %d x %s"), Kind.Value, *Kind.Key); }
+	UE_LOG(LogCrimeTown, Log, TEXT("%d kinds of things anywhere in town could cast shadows without Nanite."), Slow.Num());
+	for (const TPair<FString, int32>& Kind : Slow) { UE_LOG(LogCrimeTown, Log, TEXT("Without Nanite: %d x %s"), Kind.Value, *Kind.Key); }
 }
 
 ATownLoot::ATownLoot()
