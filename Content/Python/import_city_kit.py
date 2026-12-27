@@ -257,6 +257,17 @@ if dull or not lamps:
 else:
     unreal.log(f"City kit: {len(lamps)} kinds of light can come on at night.")
 
+# Dirt, water streaks, mud, moss and rust on the buildings. weather_city_kit.py says what to tweak.
+try:
+    import importlib
+    import sys
+    if "__file__" in globals():
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import weather_city_kit
+    importlib.reload(weather_city_kit).run()
+except Exception as error:
+    unreal.log_warning(f"City kit: the buildings stay clean, because weathering failed: {error}")
+
 names = [str(a.asset_name) for a in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True)]
 meshes = sorted(n for n in names if n.startswith("SM_"))
 missing = [n for n in ("SM_CornerStore", "SM_BlocksHospital", "SM_ShopRoomN714", "SM_JailCounty") if n not in meshes]

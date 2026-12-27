@@ -71,6 +71,21 @@ The brick lodge at 737 5th Avenue is included even though the real one came down
 
 If the script fails, make a folder called `CityKit` in the Content Browser and drag every `CityKit` file from `Export` into it. The town is split over six files because GitHub refuses any file over 100 MB.
 
+## Dirt and wear
+
+The import also runs `Content/Python/weather_city_kit.py`, which dirties the walls and roofs in Unreal: blotches that break up the repeating textures, dirt in mortar lines and siding laps, water stains running down the walls, mud and road salt along the bottom, moss on roofs and shady north walls, and rust on sheet metal. It works from where each surface is in the town and which way it faces, so no two walls look the same and nothing in `Export` has to be rebuilt.
+
+![Before and after: a sided house, and brick on 5th Avenue](Previews/weathering.jpg)
+
+Clean on the left, weathered on the right, photographed by the Unreal check. It draws without a graphics card and with the heavy lighting off, so the light is flatter than in the game.
+
+- **The whole town:** open `/Game/CityKit/Weathering/MPC_CityWeathering` and change `Overall` (0 is clean, 2 is neglected), `Splash`, `Streaks`, `Moss`, `Rust` and the rest. Changes show at once, also during Play, and a later import keeps them.
+- **One kind of wall or roof:** open its material in `/Game/CityKit` (it is now a child of `M_CityWeathered`) and change `Amount`, `SplashAmount`, `StreakAmount`, `MossAmount` or `RustAmount`.
+- **Which materials get dirty:** `RULES` and `CLEAN` at the top of `weather_city_kit.py`. Run it again after changing them. Shop rooms, the jail, glass, lamps, plants, cars and the ground stay clean.
+- **Clean again:** set `Overall` to 0.
+
+`Source/make_grime.py` makes the masks it uses, `Source/textures/T_Grime_Masks.png`.
+
 ## Change it
 
 You need Python 3.13. Units are meters: x is east, y is north, and 0,0 is the corner store on 5th Avenue.
@@ -85,6 +100,7 @@ python Art/Source/build_kit.py main_street
 | File | Makes |
 | --- | --- |
 | `make_textures.py` | The hand-made textures: shop floor, product labels, plaster, wood |
+| `make_grime.py` | The masks that dirty the town in Unreal: blotches, water streaks, grit and clumps |
 | `scan_textures.py` | The real-world surfaces: brick, siding, shingles, asphalt, concrete, grass, gravel, bark, leaves |
 | `antigo.py` | The two hand-built blocks of 5th Avenue |
 | `antigo_civic.py` | The hospital, schools, churches, library, post office, fairgrounds and playing fields |
@@ -111,4 +127,4 @@ python Art/Source/build_kit.py main_street
 - A drivable car
 - The sales center, the home plot, and rooms inside the motel
 - Insides for the other 5th Avenue buildings and for public buildings
-- Dirt decals, litter
+- Litter, and stains on the ground (the walls and roofs already weather)
