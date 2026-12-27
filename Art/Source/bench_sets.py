@@ -191,7 +191,7 @@ def locks():
     stage("SetBone", (0, -58, 0), (0, 0, 0), [
         piece("LightBox"), piece("BoneNear", (-2.2, -1.2, 1)),
         piece("BoneFar", (3.4, -1.2, -1.8), (0, -11, 0), turn("Give", "Y", 0, 11), move("Give", "X", 0, -4.0), move("Give", "Z", 0, 2.8)),
-        piece("PullStrap", (14, -1.5, -15.5), (0, 0, 0), turn("Dial", "Y", 90 - 60, 90 + 60)),
+        piece("PullStrap", (1.5, -3, 10.5), (0, 0, 0), turn("Dial", "Y", 90 - 60, 90 + 60)),
     ], fov=40, light=(0.7, 0.88, 1.0))
 
 
@@ -898,8 +898,9 @@ def swings():
     p = Prop("Fire")
     for k in range(9):
         x, h = rnd.uniform(-13, 13), rnd.uniform(16, 38)
-        p.lathe([(0, 0), (4.5, 3), (5, 9), (2.4, h * 0.6), (0, h)], M("Flame"), (x, rnd.uniform(-3, 3), 0), sides=14)
-        p.lathe([(0, 0), (2.4, 2), (2.6, 6), (0, h * 0.55)], M("FlameHot"), (x, -4.6, 0), sides=12)
+        y = rnd.uniform(-3, 3)
+        p.flame((x, y, 0), 5.2, h, M("Flame"), k)
+        p.flame((x, y - 3.4, 0), 3.0, h * 0.58, M("FlameHot"), k)
     p.done()
     p = Prop("Nozzle")
     p.lathe([(5, 0), (5.4, 1), (5.4, 6), (3.6, 9), (3.4, 20), (4.6, 24), (4.8, 30), (4.0, 30.4), (3.0, 26)], M("Brass"), (0, 0, 0), (-90, 0, 0), 40)
@@ -950,7 +951,9 @@ def floors():
     for i in range(12):
         p.lump((rnd.uniform(-3.4, 3.4), rnd.uniform(-3.4, 3.4), 2.0), rnd.uniform(1.0, 2.2), M("Rubber"), (1, 1, 0.8), 0.5, 3, i)
     for i in range(3):
-        p.lathe([(0, 0), (1.0, 0.7), (0.9, 2), (0, 5)], M("Flame"), (rnd.uniform(-3, 3), -2, 1.5), sides=12)
+        x = 2.6 * (i - 1) + rnd.uniform(-0.6, 0.6)
+        p.flame((x, -1.6, 1.6), 1.25, rnd.uniform(4.0, 6.5), M("Flame"), i, 14, 16)
+        p.flame((x, -2.4, 1.6), 0.7, rnd.uniform(2.2, 3.2), M("FlameHot"), i, 12, 14)
     p.done()
     tile("Muck", "Concrete", 0, lambda p: [p.block(rnd.uniform(-5, 5), rnd.uniform(-5, 5), 0.1, 5, 0.18, 0.12, M("Straw"), 0, spin=rnd.uniform(0, 180)) for _ in range(16)])
     mess("Muck", ("Dung", "Mud"), 2.6, 7, 0.4)

@@ -123,6 +123,35 @@ class Prop(Part):
                     t.faces.new(quad)
         self.place(t, where, turn, mat)
 
+    def flame(self, where, r, tall, mat, seed=0, sides=20, steps=26):
+        """One tongue of fire: fat near the bottom, pinched and bent more and more toward the tip."""
+        dice = random.Random(seed)
+        lean, curl, turn, twist = dice.uniform(-0.9, 0.9), dice.uniform(0.5, 1.0) * r, dice.uniform(0, 6.28), dice.uniform(1.5, 3.0)
+        t = bmesh.new()
+        loops = []
+        for k in range(steps + 1):
+            up = k / steps
+            wide = r * (math.sin(math.pi * min(1.0, up * 0.86 + 0.14) ** 0.62)) ** 1.15 * (1 + 0.10 * math.sin(up * 11 + turn))
+            x = lean * r * up * up + curl * up * math.sin(up * 5.0 + turn)
+            y = 0.35 * curl * up * math.cos(up * 4.0 + turn)
+            if k == steps:
+                loops.append([t.verts.new((x, y, tall))] * sides)
+                continue
+            ring = []
+            for i in range(sides):
+                a = 2 * math.pi * i / sides
+                fold = wide * (1 + 0.20 * up * math.cos(3 * a + twist * up * 3))
+                ring.append(t.verts.new((x + fold * math.cos(a), y + 0.7 * fold * math.sin(a), tall * up)))
+            loops.append(ring)
+        for low, high in zip(loops, loops[1:]):
+            for i in range(sides):
+                quad = []
+                for v in (low[i], low[(i + 1) % sides], high[(i + 1) % sides], high[i]):
+                    if v not in quad:
+                        quad.append(v)
+                t.faces.new(quad)
+        self.place(t, where, (0, 0, 0), mat)
+
     def disc(self, r, thick, mat, where=(0, 0, 0), turn=(90, 0, 0), bevel=0.1, sides=64, hole=0.0):
         """A coin facing you: its back is at `where` and it sticks out toward you."""
         b = min(bevel, thick * 0.45)
