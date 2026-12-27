@@ -19,7 +19,7 @@ The code still uses the working title `CrimeTown` for its files and folders.
 - **Days of their own:** those 44 have shifts, meals, favorite places, days off and a bed, and everybody rolled from the pool keeps the hours of their job, goes home, and comes to 5th Avenue to eat and shop. Shops only open when somebody is there to run them, and scared people stay in. Everybody walks where they're going
 - **You:** points to hand out at the start, and skills that improve by doing: fighting, sneaking, charisma, endurance, work, streetwise
 - **A skill tree:** every second skill level gives a point for one of 24 perks
-- **A map of the town** you can zoom, with waypoints that show on the compass
+- **A map of the town** you can zoom, and a small one on the screen that turns with you and shows your waypoint
 - **Needs, moods and wants:** hunger, sleep, company, boredom, dirt, stress and cold, a mood with every reason listed, small wishes, one big dream, and fears you pick up on the way. Your parents give you two weeks
 - **A body that breaks and heals:** skin, muscle, bones and organs in twelve body parts. Bandage it, stitch it, splint it, or pay the hospital ([how it works](docs/BODY.md))
 - **15 jobs**, each with three hands-on steps that make something: castings, milk, boards, a closed case. What gets made moves prices around town
@@ -32,8 +32,8 @@ The code still uses the working title `CrimeTown` for its files and folders.
 - **The law:** charges, bail, plea offers, jury trials, jail, prison and supervision, modeled on Wisconsin ([how it works](docs/LAW.md))
 - **A town that has had enough:** months in, another war and a war tax bring marches, talk of revolution, and federal troops. Defend the town, work for the troops, talk both sides into a truce, or keep your head down ([how it works](docs/DESIGN.md#the-unrest))
 - News that spreads only when someone who knows it meets someone else
-- **Things to find:** trash cans, dumpsters, mailboxes, parked cars, lost wallets and pockets, all where they stand in town. What you find goes in a bag with limited room. Eat it, use it, or sell it to somebody who buys that sort of thing
-- **Mini-games** for 78 tasks, from picking a lock to milking a cow. Skills make them easier, and you can always let your character's skill decide instead
+- **Things to find:** trash cans, dumpsters, mailboxes, parked cars, lost wallets and pockets, all where they stand in town. What you find goes in a bag with limited room. Eat it, use it, or sell it to somebody who buys that sort of thing. Everything has a picture and is common, uncommon, rare or very rare, and the best things turn up in safes and nice houses
+- **Mini-games** for 78 tasks, from picking a lock to milking a cow, played on 3D close-ups of the thing in front of you. Skills make them easier, and you can always let your character's skill decide instead
 - One store to rob, cops, arrests, and a way out that makes the loot yours
 - Conversations: type anything or pick a suggested line. People answer from what they saw, heard and feel, won't tell a stranger everything, and remember your name and what you told them. An AI can put it in better words, but none is needed
 - A simple rule-based game master: revenge, police crackdowns, job offers
@@ -59,8 +59,10 @@ Not built yet: interiors for public buildings, bending ground (holes and mounds 
 | F | Grab the cash |
 | Left click | Punch whatever part you aim at |
 | Shift | Run |
-| Tab or Esc | Pause menu: how you feel and why, what you want, and your skills |
-| B, K, M, J | Your body and injuries, skill tree, map (with rides), journal |
+| Tab or Esc | Pause menu: how you feel and why, what you want, and what you carry |
+| T | While talking: say something in your own words |
+| 1 to 9 | In a mini-game: pick an answer |
+| B, K, M, J | Your body and injuries, skills, map (with rides), journal |
 
 In the editor, Esc stops the game, so use Tab there.
 

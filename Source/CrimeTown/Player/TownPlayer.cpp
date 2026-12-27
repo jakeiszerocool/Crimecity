@@ -456,6 +456,17 @@ void ATownPlayer::RefreshSheet()
 		Fresh.Headings.Add(ToUnreal(Next.Heading));
 		Fresh.Entries.Add(ToUnreal(Next.Text));
 	}
+	TArray<int32> Carrying;
+	for (const auto& [Thing, Held] : Me->Bag) { if (Held.Count > 0) { Carrying.Add(Thing); } }
+	Carrying.StableSort([](int32 A, int32 B) { return Town::Things()[static_cast<size_t>(A)].Tier > Town::Things()[static_cast<size_t>(B)].Tier; });
+	for (const int32 Thing : Carrying)
+	{
+		const Town::HeldThings& Held = Me->Bag.at(Thing);
+		Fresh.BagThings.Add(Thing);
+		Fresh.BagCounts.Add(Held.Count);
+		Fresh.BagWorth.Add(Held.Value);
+	}
+	Fresh.BagRoom = Sim.BagRoom(PersonId);
 	Fresh.bIndoors = Me->Inside != -1 || bLockedUp;
 	if (Fresh.bIndoors) { Fresh.MapSpot = bLockedUp ? FVector(-9830.0, -38920.0, 0.0) : !CameFrom.IsZero() ? CameFrom : Me->Inside >= 0 ? FrontOf(Me->Inside) : ATownGameMode::PlayerSpawn().GetLocation(); }
 	if (Sheet.Version > 0 && FTownSheet::StaticStruct()->CompareScriptStruct(&Fresh, &Sheet, PPF_None)) { return; }

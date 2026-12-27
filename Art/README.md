@@ -60,7 +60,7 @@ The brick lodge at 737 5th Avenue is included even though the real one came down
 - The map data is **(c) OpenStreetMap contributors**, under the [Open Database License](https://www.openstreetmap.org/copyright). That covers `Source/antigo_map.json`, the map pictures in `Content/UI` and the positions taken from it in `CityKitLayout.inl`, `CityKitHouses.inl` and `CityKitSolid.inl`. Keep the credit in the game, and share changes to the map data under the same license.
 - `Source/antigo_survey.json` was measured by `survey.py`. Heights, roofs and trees come from the **USGS 3D Elevation Program** laser survey of 2017, and colors from **USDA NAIP** aerial photos. Both are public domain. The building outlines are from **Overture Maps**: (c) OpenStreetMap contributors and Microsoft, under the same Open Database License.
 - `Source/antigo_shops.json` holds kinds and positions of businesses from Overture Maps places (CDLA Permissive 2.0 and Apache 2.0), without their names.
-- The menu font is **Overpass**, under the SIL Open Font License in `Content/UI/Fonts/LICENSE.txt`.
+- The fonts are **Big Shoulders** and **Libre Franklin**, both under the SIL Open Font License, and the icons are **Phosphor**, under the MIT License. The texts are in `Content/UI/Fonts/LICENSE.txt`.
 - Street View was only looked at, to see which materials and roadside things the real town has. No picture, texture or measurement comes from it. Please keep it that way: Google's terms don't allow copying from it.
 
 ## Put it in the game
@@ -112,6 +112,8 @@ python Art/Source/build_kit.py main_street
 | `antigo_homes.py` | Houses, garages, sheds and small shops, from the survey |
 | `antigo_town.py` | Ground, flat-roofed buildings, trees, poles, signs and the rest of town |
 | `make_map.py` | The in-game town map in `Content/UI`. Run it after changing the map or survey data |
+| `bench.py`, `bench_sets.py` | The close-up scenes the mini-games are played in: 41 sets of props. Writes `CityKitBench.glb` and `BenchStages.inl`, which says where each piece goes, how it moves and where the camera stands. Name a scene after it to render only that one |
+| `things.py` | The pictures of everything you can carry, in `Content/UI/Things`, numbered like `Things()` in `TownLoot.cpp`. Run it after adding a thing |
 | `antigo_shops.py` | The rooms and furniture inside the shops on 5th Avenue. `ROOMS` lists which are open |
 | `walk_paths.py` | Where people can walk: from the sidewalk to every counter, seat and nearby front door. Run it last, without Blender |
 | `antigo_jail.py` | The county jail and the state prison |

@@ -1,7 +1,7 @@
 #pragma once
 #include "UI/TownStyle.h"
 
-// Small squares, filled up to a number. For values you can count, like strength 3 of 6.
+// Small pills, filled up to a number. For values you can count, like strength 3 of 6.
 class STownPips : public SLeafWidget
 {
 public:
@@ -11,12 +11,12 @@ public:
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs) { Value = InArgs._Value; Most = InArgs._Most; }
-	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(Most * 26.0, 12.0); }
+	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(Most * 26.0, 8.0); }
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override
 	{
 		for (int32 Index = 0; Index < Most; ++Index)
 		{
-			TownUi::PaintBox(OutDrawElements, LayerId, AllottedGeometry, FVector2f(static_cast<float>(Index) * 26.f, 0.f), FVector2f(22.f, 12.f), Index < Value ? TownUi::Bright() : TownUi::Edge());
+			TownUi::PaintBox(OutDrawElements, LayerId, AllottedGeometry, FVector2f(static_cast<float>(Index) * 26.f, 0.f), FVector2f(22.f, 8.f), FLinearColor::White, Index < Value ? TownUi::Plate(TownUi::White(), TownUi::White(), 4.f) : TownUi::Plate(TownUi::Edge(), TownUi::Edge(), 4.f));
 		}
 		return LayerId;
 	}

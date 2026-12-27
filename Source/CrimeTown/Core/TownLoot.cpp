@@ -27,8 +27,8 @@ template <size_t Count> int Draw(const Odds (&Table)[Count], unsigned Number)
 
 enum : int { Tv, Console, Silver, Laptop, Jewels, Watch, Painting, Phone, Stereo, Drill, Copper, Jacket, Shades, Rod, Card, Ring, Sandwich, Soda, Picks };
 constexpr Odds InTrash[] = {{Copper, 30}, {Sandwich, 22}, {Shades, 14}, {Picks, 8}, {Drill, 6}, {Jacket, 5}, {Card, 1}};
-constexpr Odds InCar[] = {{Shades, 26}, {Soda, 18}, {Stereo, 16}, {Phone, 12}, {Drill, 10}, {Jacket, 9}, {Rod, 8}, {Picks, 6}, {Laptop, 4}, {Watch, 1}};
-constexpr Odds InMail[] = {{Phone, 10}, {Shades, 14}, {Card, 5}, {Console, 3}, {Watch, 1}};
+constexpr Odds InCar[] = {{Shades, 26}, {Soda, 18}, {Stereo, 16}, {Phone, 12}, {Drill, 10}, {Jacket, 9}, {Rod, 8}, {Picks, 6}, {Laptop, 5}, {Watch, 1}};
+constexpr Odds InMail[] = {{Phone, 10}, {Shades, 14}, {Console, 5}, {Card, 2}, {Watch, 1}};
 constexpr Odds OnPerson[] = {{Phone, 20}, {Shades, 10}, {Watch, 2}, {Ring, 1}};
 
 int HoursToRefill(StashKind What)
@@ -49,14 +49,20 @@ const std::vector<ThingFacts>& Things()
 {
 	// Saved by position, so add new ones at the end.
 	static const std::vector<ThingFacts> List = {
-		{"a television", 90, 5, ThingUse::Sell}, {"a game console", 120, 2, ThingUse::Sell}, {"a silverware set", 150, 2, ThingUse::Sell}, {"a laptop", 180, 1, ThingUse::Sell},
-		{"a jewelry box", 260, 1, ThingUse::Sell}, {"a gold watch", 380, 1, ThingUse::Sell}, {"a painting", 600, 4, ThingUse::Sell}, {"a phone", 110, 1, ThingUse::Sell},
-		{"a car stereo", 60, 1, ThingUse::Sell}, {"a power drill", 70, 2, ThingUse::Sell}, {"a coil of copper wire", 24, 1, ThingUse::Sell}, {"a leather jacket", 85, 2, ThingUse::Sell},
-		{"sunglasses", 18, 1, ThingUse::Sell}, {"a fishing rod", 55, 2, ThingUse::Sell}, {"a rare baseball card", 240, 1, ThingUse::Sell}, {"a wedding ring", 320, 1, ThingUse::Sell},
-		{"a wrapped sandwich", 0, 1, ThingUse::Eat}, {"an energy drink", 0, 1, ThingUse::Wake}, {"a set of lockpicks", 0, 1, ThingUse::Pick},
-		{"an axe", 0, 2, ThingUse::Keep}, {"a chainsaw", 0, 3, ThingUse::Keep}, {"a shovel", 0, 2, ThingUse::Keep}, {"a sapling", 0, 1, ThingUse::Keep}, {"a rebuilt radio", 95, 2, ThingUse::Sell}, {"an old coin", 45, 1, ThingUse::Sell},
-		{"a bandage", 0, 0, ThingUse::Treat}, {"a bottle of disinfectant", 0, 1, ThingUse::Treat}, {"a suture kit", 0, 1, ThingUse::Treat}, {"a splint", 0, 1, ThingUse::Treat}, {"a painkiller", 0, 0, ThingUse::Treat}};
+		{"a television", 90, 5, ThingUse::Sell, Rarity::Uncommon}, {"a game console", 120, 2, ThingUse::Sell, Rarity::Rare}, {"a silverware set", 150, 2, ThingUse::Sell, Rarity::Rare}, {"a laptop", 180, 1, ThingUse::Sell, Rarity::Rare},
+		{"a jewelry box", 260, 1, ThingUse::Sell, Rarity::Rare}, {"a gold watch", 380, 1, ThingUse::Sell, Rarity::VeryRare}, {"a painting", 600, 4, ThingUse::Sell, Rarity::VeryRare}, {"a phone", 110, 1, ThingUse::Sell, Rarity::Uncommon},
+		{"a car stereo", 60, 1, ThingUse::Sell, Rarity::Uncommon}, {"a power drill", 70, 2, ThingUse::Sell, Rarity::Uncommon}, {"a coil of copper wire", 24, 1, ThingUse::Sell, Rarity::Common}, {"a leather jacket", 85, 2, ThingUse::Sell, Rarity::Uncommon},
+		{"sunglasses", 18, 1, ThingUse::Sell, Rarity::Common}, {"a fishing rod", 55, 2, ThingUse::Sell, Rarity::Uncommon}, {"a rare baseball card", 240, 1, ThingUse::Sell, Rarity::VeryRare}, {"a wedding ring", 320, 1, ThingUse::Sell, Rarity::VeryRare},
+		{"a wrapped sandwich", 0, 1, ThingUse::Eat, Rarity::Common}, {"an energy drink", 0, 1, ThingUse::Wake, Rarity::Common}, {"a set of lockpicks", 0, 1, ThingUse::Pick, Rarity::Uncommon},
+		{"an axe", 0, 2, ThingUse::Keep, Rarity::Uncommon}, {"a chainsaw", 0, 3, ThingUse::Keep, Rarity::Rare}, {"a shovel", 0, 2, ThingUse::Keep, Rarity::Common}, {"a sapling", 0, 1, ThingUse::Keep, Rarity::Common}, {"a rebuilt radio", 95, 2, ThingUse::Sell, Rarity::Uncommon}, {"an old coin", 45, 1, ThingUse::Sell, Rarity::Uncommon},
+		{"a bandage", 0, 0, ThingUse::Treat, Rarity::Common}, {"a bottle of disinfectant", 0, 1, ThingUse::Treat, Rarity::Common}, {"a suture kit", 0, 1, ThingUse::Treat, Rarity::Uncommon}, {"a splint", 0, 1, ThingUse::Treat, Rarity::Common}, {"a painkiller", 0, 0, ThingUse::Treat, Rarity::Common}};
 	return List;
+}
+
+const char* ToText(Rarity Tier)
+{
+	static const char* const Names[] = {"Common", "Uncommon", "Rare", "Very rare"};
+	return Names[static_cast<int>(Tier)];
 }
 
 int ThingCalled(const char* Name)

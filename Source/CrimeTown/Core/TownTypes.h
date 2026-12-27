@@ -344,14 +344,17 @@ enum class StashKind { Trash, Dumpster, Mailbox, Car, Wallet, Door, Safe, Pocket
 
 // Everything you can carry in your bag. See TownLoot.cpp.
 enum class ThingUse { Sell, Eat, Wake, Pick, Keep, Treat };
+enum class Rarity { Common, Uncommon, Rare, VeryRare, Count }; // how hard it is to come by
 struct ThingFacts
 {
 	const char* Name;
 	int Value; // new, in a store
 	int Size;  // room it takes in the bag
 	ThingUse Use;
+	Rarity Tier;
 };
 const std::vector<ThingFacts>& Things();
+const char* ToText(Rarity Tier);
 int ThingCalled(const char* Name); // -1 if there is no such thing
 struct HeldThings
 {

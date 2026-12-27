@@ -13,8 +13,8 @@ OUT = HERE.parents[1] / "Content" / "UI"
 EDGES = (-2099.0, -1829.0, 1872.0, 3263.0)  # meters: west, south, east, north
 STEP = 1.6  # meters in one pixel
 FINE = 2  # drawn this much bigger, then shrunk, for smooth lines
-GROUND, TREES, WATER, FIELD, PARK = "#1b2922", "#22342b", "#2a5263", "#202f27", "#2b4a38"
-LOT, HOUSE, SHOP, ROAD, MAIN = "#26352e", "#3f5349", "#5b7267", "#8fa399", "#e4e8dc"
+GROUND, TREES, WATER, FIELD, PARK = "#24272b", "#2a312e", "#2f5872", "#292d30", "#34473b"
+LOT, HOUSE, SHOP, ROAD, MAIN = "#2f3338", "#454b52", "#6a727b", "#99a0a8", "#f5f3ee"
 LAND = {"farm": FIELD, "forest": TREES, "water": WATER, "pitch": PARK, "yard": LOT, "lot": LOT, "shop": LOT, "works": LOT}
 
 
@@ -52,7 +52,7 @@ def main():
         big = road["k"] != "road"
         wide = max(road["w"] * (1.25 if big else 1.0), 5.0) * scale
         line = [spot(p) for p in road["p"]]
-        color = MAIN if big else ROAD if road["w"] >= 7 else "#5f7268"
+        color = MAIN if big else ROAD if road["w"] >= 7 else "#656c74"
         draw.line(line, fill=color, width=round(wide), joint="curve")
         for u, v in line:
             draw.ellipse((u - wide / 2, v - wide / 2, u + wide / 2, v + wide / 2), fill=color)

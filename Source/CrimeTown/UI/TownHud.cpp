@@ -16,6 +16,8 @@
 #include "UI/STownPlay.h"
 #include "UI/STownSetup.h"
 #include "UI/TownShots.h"
+#include "UI/TownStyle.h"
+#include "World/TownBench.h"
 
 void ATownHud::BeginPlay()
 {
@@ -53,7 +55,12 @@ void ATownHud::OpenPerson(ATownNpc* Who)
 	Show(SNew(STownFocus).Hud(this).Person(Who), false);
 }
 
-void ATownHud::OpenPlace() { if (!HasScreen()) { Show(SNew(STownFocus).Hud(this), false); } }
+void ATownHud::OpenPlace()
+{
+	if (HasScreen()) { return; }
+	Show(SNew(STownFocus).Hud(this), false);
+}
+
 void ATownHud::OpenPlay() { CloseScreen(); Show(SNew(STownPlay).Hud(this), false); }
 void ATownHud::OpenMenu(int32 Page) { if (!HasScreen()) { Show(SNew(STownMenu).Hud(this).Page(Page), true); } }
 
@@ -79,6 +86,7 @@ void ATownHud::CloseScreen()
 	if (!Screen.IsValid()) { return; }
 	const TSharedRef<STownScreen> Closing = Screen.ToSharedRef(); // keep it alive while it finishes its own event
 	Screen.Reset();
+	ShowPortrait(false);
 	if (UGameViewportClient* View = GetWorld()->GetGameViewport()) { View->RemoveViewportWidgetContent(Closing); }
 	if (ATownPlayer* Me = GetTownPlayer()) { if (Me->GetFocus()) { Me->FocusOn(nullptr); } }
 	if (!PlayerOwner) { return; }
@@ -86,6 +94,13 @@ void ATownHud::CloseScreen()
 	bPausedGame = false;
 	PlayerOwner->SetInputMode(FInputModeGameOnly());
 	PlayerOwner->SetShowMouseCursor(false);
+}
+
+void ATownHud::ShowPortrait(bool bShow)
+{
+	if (bShow == Portrait.IsValid()) { return; }
+	if (bShow) { Portrait = ATownBench::OpenPortrait(GetTownPlayer()); }
+	else { Portrait->Shut(0.f); Portrait.Reset(); }
 }
 
 TArray<FTownPlace> ATownHud::Places() const
@@ -99,6 +114,17 @@ TArray<FTownPlace> ATownHud::Places() const
 		Next.Name = FString(UTF8_TO_TCHAR(Name));
 		Next.Name[0] = FChar::ToUpper(Next.Name[0]);
 		Next.Letter = Letter;
+		switch (Letter[0])
+		{
+		case TEXT('H'): Next.Icon = TownUi::Icon::House; break;
+		case TEXT('B'): Next.Icon = TownUi::Icon::Bed; break;
+		case TEXT('C'): Next.Icon = TownUi::Icon::Cap; break;
+		case TEXT('F'): Next.Icon = TownUi::Icon::Smile; break;
+		case TEXT('L'): Next.Icon = TownUi::Icon::Plant; break;
+		case TEXT('S'): Next.Icon = TownUi::Icon::Store; break;
+		case TEXT('X'): Next.Icon = TownUi::Icon::SignOut; break;
+		default: Next.Icon = TownUi::Icon::Briefcase; break;
+		}
 		Next.At = FVector2D(X, Y);
 		Next.bYours = bYours;
 		Out.Add(Next);
@@ -154,8 +180,25 @@ FVector ATownHud::MapSpotOf(const ATownPlayer* Who)
 UTexture2D* ATownHud::GetMap(bool bSmall)
 {
 	TObjectPtr<UTexture2D>& Map = bSmall ? SmallMap : BigMap;
-	if (!Map) { Map = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir() / (bSmall ? TEXT("UI/TownMapSmall.png") : TEXT("UI/TownMap.png"))); }
+	if (!Map)
+	{
+		Map = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir() / (bSmall ? TEXT("UI/TownMapSmall.png") : TEXT("UI/TownMap.png")));
+		if (Map) { Map->AddressX = Map->AddressY = TA_Clamp; Map->UpdateResource(); } // or the far side of town shows past the edge
+	}
 	return Map;
+}
+
+const FSlateBrush* ATownHud::GetThing(int32 Thing)
+{
+	if (const TSharedPtr<FSlateBrush>* Known = ThingBrushes.Find(Thing)) { return Known->Get(); }
+	UTexture2D* Picture = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir() / FString::Printf(TEXT("UI/Things/%d.png"), Thing));
+	const TSharedPtr<FSlateBrush> Fresh = MakeShared<FSlateBrush>();
+	Fresh->DrawAs = Picture ? ESlateBrushDrawType::Image : ESlateBrushDrawType::NoDrawType;
+	Fresh->ImageSize = FVector2f(256.f, 256.f);
+	if (Picture) { Fresh->SetResourceObject(Picture); }
+	ThingPictures.Add(Thing, Picture);
+	ThingBrushes.Add(Thing, Fresh);
+	return Fresh.Get();
 }
 
 // Shared by every screen

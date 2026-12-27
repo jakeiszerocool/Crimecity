@@ -95,6 +95,8 @@ for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path
         if name in glassy:
             set_nanite(mesh, enabled=False)
             plainer += 1
+        elif name.startswith("SM_Bench"):  # seen from up close, so the stand-in is the whole mesh
+            set_nanite(mesh, now=False, fallback_target=unreal.NaniteFallbackTarget.PERCENT_TRIANGLES, fallback_percent_triangles=1.0)
         elif name.startswith(("SM_Tree", "SM_Shrub")) or name.endswith("Pine"):
             set_nanite(mesh, enabled=True, shape_preservation=unreal.NaniteShapePreservation.PRESERVE_AREA)
             leafy += 1

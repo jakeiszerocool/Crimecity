@@ -942,6 +942,8 @@ int main()
 	}
 	{ // Loot: each place pays about what it should, never the same thing twice in a day, and never empty forever.
 		const char* const Names[] = {"trash", "dumpster", "mailbox", "car", "wallet"};
+		int Seen[static_cast<int>(Rarity::Count)] = {}, Kinds[static_cast<int>(Rarity::Count)] = {};
+		for (const ThingFacts& Next : Things()) { ++Kinds[static_cast<int>(Next.Tier)]; }
 		for (int Kind = 0; Kind < 5; ++Kind)
 		{
 			int Worth = 0, Empty = 0, Kits = 0;
@@ -953,12 +955,14 @@ int main()
 				Worth += Found.Cash;
 				Empty += Found.Cash == 0 && Found.Things.empty();
 				Kits += std::count(Found.Things.begin(), Found.Things.end(), ThingCalled("a bandage")) > 0;
-				for (int Thing : Found.Things) { Worth += Things()[static_cast<size_t>(Thing)].Value; }
+				for (int Thing : Found.Things) { Worth += Things()[static_cast<size_t>(Thing)].Value; ++Seen[static_cast<int>(Things()[static_cast<size_t>(Thing)].Tier)]; }
 			}
 			std::printf("%s: worth $%d on average, empty %d%% of the time\n", Names[Kind], Worth / 4000, Empty / 40);
 			CHECK(Worth / 4000 < 100 && Empty < 3400);
 			CHECK(static_cast<StashKind>(Kind) == StashKind::Car ? Kits > 380 && Kits < 580 : Kits == 0); // some cars have a first-aid kit
 		}
+		std::printf("street finds: %d common, %d uncommon, %d rare, %d very rare\n", Seen[0], Seen[1], Seen[2], Seen[3]);
+		for (int Tier = 1; Tier < static_cast<int>(Rarity::Count); ++Tier) { CHECK(Seen[Tier] > 0 && Seen[Tier] * Kinds[Tier - 1] < Seen[Tier - 1] * Kinds[Tier]); } // the rarer a kind is, the less of it turns up
 		Setup T;
 		T.Begin();
 		int Dry = 0, Longest = 0;
