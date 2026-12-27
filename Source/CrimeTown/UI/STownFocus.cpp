@@ -8,7 +8,6 @@
 #include "UI/TownHud.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
-#include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -25,58 +24,39 @@ void STownFocus::Construct(const FArguments& InArgs)
 	SetCanTick(true);
 	if (const ATownPlayer* Mine = Me()) { SeenFeed = Mine->GetFeed().Num(); }
 
-	const TSharedRef<SHorizontalBox> Columns = SNew(SHorizontalBox);
-	if (bPerson)
-	{
-		Columns->AddSlot().AutoWidth().Padding(0.f, 0.f, 44.f, 0.f) [ PersonSide() ];
-		Columns->AddSlot().FillWidth(1.f).Padding(0.f, 0.f, 44.f, 0.f) [ TalkSide() ];
-	}
-	else
-	{
-		Columns->AddSlot().FillWidth(1.f).VAlign(VAlign_Top).Padding(0.f, 0.f, 44.f, 0.f)
+	const TSharedRef<SOverlay> Parts = SNew(SOverlay)
+		+ SOverlay::Slot() [ SNew(STownScrim).Right(0.5f).Left(bPerson ? 0.4f : 0.f).Bottom(0.45f).Dark(0.72f) ]
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(56.f, 48.f) [ bPerson ? PersonSide() : PlaceSide() ]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(56.f, 48.f)
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(STextBlock).Font(Font(EFace::Black, 32)).ColorAndOpacity(FSlateColor(White())).AutoWrapText(true)
-				.Text_Lambda([this]() { return FText::FromString(Options().Place); })
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
-			[
-				SNew(STextBlock).Font(Font(EFace::Regular, 17)).ColorAndOpacity(FSlateColor(Bright())).AutoWrapText(true)
-				.Text_Lambda([this]() { return Me() ? FText::FromString(Me()->GetNotice()) : FText::GetEmpty(); })
-			]
-		];
-	}
-	Columns->AddSlot().AutoWidth()
-	[
-		SNew(SBox).WidthOverride(470.f).MaxDesiredHeight(430.f)
-		[
-			SNew(SScrollBox)
-			+ SScrollBox::Slot() [ SAssignNew(Choices, SVerticalBox) ]
-		]
-	];
-
-	ChildSlot
-	[
-		SNew(SOverlay)
-		+ SOverlay::Slot().VAlign(VAlign_Bottom)
-		[
-			SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Ink(0.86f)).Padding(FMargin(64.f, 30.f, 64.f, 26.f))
-			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight() [ SNew(SBox).MinDesiredHeight(bPerson ? 380.f : 200.f) [ Columns ] ]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 14.f, 0.f, 0.f)
+				SNew(SBox).WidthOverride(500.f).MaxDesiredHeight(620.f).Visibility_Lambda([this]() { return bTyping ? EVisibility::Hidden : EVisibility::Visible; })
 				[
-					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth() [ SNew(SBox).Visibility(bPerson ? EVisibility::HitTestInvisible : EVisibility::Collapsed) [ Key(TEXT("T")) ] ]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 4.f, 20.f, 0.f) [ Label(bPerson ? TEXT("Type your own words") : TEXT(""), 13, Dim()) ]
-					+ SHorizontalBox::Slot().AutoWidth() [ Key(TEXT("Esc")) ]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.f, 4.f, 0.f, 0.f) [ Label(TEXT("Walk away"), 13, Dim()) ]
+					SNew(SScrollBox).ScrollBarThickness(FVector2D(4.0, 4.0))
+					+ SScrollBox::Slot() [ SAssignNew(Choices, SVerticalBox) ]
 				]
 			]
-		]
-	];
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 22.f, 0.f, 0.f)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 28.f, 0.f)
+				[
+					SNew(SBox).Visibility_Lambda([this]() { return bPerson && !bTyping ? EVisibility::HitTestInvisible : EVisibility::Collapsed; }) [ Hint(TEXT("Say something else"), TEXT("T")) ]
+				]
+				+ SHorizontalBox::Slot().AutoWidth()
+				[
+					SNew(SBox).Visibility_Lambda([this]() { return bTyping ? EVisibility::Collapsed : EVisibility::HitTestInvisible; }) [ Hint(bPerson ? TEXT("Walk away") : TEXT("Leave it"), TEXT("Esc")) ]
+				]
+				+ SHorizontalBox::Slot().AutoWidth()
+				[
+					SNew(SBox).Visibility_Lambda([this]() { return bTyping ? EVisibility::HitTestInvisible : EVisibility::Collapsed; }) [ Hint(TEXT("Back"), TEXT("Esc")) ]
+				]
+			]
+		];
+	if (bPerson) { Parts->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 48.f) [ TalkSide() ]; }
+	ChildSlot [ Parts ];
 
 	if (UTownTalkComponent* Speech = bPerson ? Talk() : nullptr)
 	{
@@ -103,81 +83,104 @@ const FTownOptions& STownFocus::Options() const
 	return Me() ? Me()->GetOptions() : None;
 }
 
-TSharedRef<SWidget> STownFocus::PersonSide()
+TSharedRef<SWidget> STownFocus::PlaceSide()
 {
-	return SNew(SBox).WidthOverride(330.f)
+	const TSharedRef<STextBlock> Name = Label(TAttribute<FText>::CreateLambda([this]() { return FText::FromString(Options().Place); }), 40, FSlateColor(White()), EFace::Black);
+	Name->SetAutoWrapText(true);
+	const TSharedRef<STextBlock> Note = Label(TAttribute<FText>::CreateLambda([this]() { return Me() ? FText::FromString(Me()->GetNotice()) : FText::GetEmpty(); }), 16, FSlateColor(White(0.85f)));
+	Note->SetAutoWrapText(true);
+	return SNew(SBox).WidthOverride(640.f)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				SNew(STextBlock).Text(FText::FromString(Person->GetPersonName())).Font(Font(EFace::Black, 32)).ColorAndOpacity(FSlateColor(White())).AutoWrapText(true)
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 2.f, 0.f, 0.f)
-			[
-				SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(Options().About); }).Font(Font(EFace::Regular, 14)).ColorAndOpacity(FSlateColor(Dim())).AutoWrapText(true)
-			]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 8.f)
-			[
-				SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(Mood); }).Font(Font(EFace::Regular, 14)).ColorAndOpacity(FSlateColor(Yellow())).AutoWrapText(true)
-			]
-			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Looks, Dim(), 8.f) ]
-			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Traits, White(), 4.f) ]
-			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Dream, Bright(), 4.f) ]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f) [ Fact(&FTownOptions::Wants, Yellow(), 0.f) ]
-			+ SVerticalBox::Slot().AutoHeight() [ Feeling(TEXT("Trust"), &FTownOptions::Trust, Bright(), true) ]
-			+ SVerticalBox::Slot().AutoHeight() [ Feeling(TEXT("Respect"), &FTownOptions::Respect, Bright(), true) ]
-			+ SVerticalBox::Slot().AutoHeight() [ Feeling(TEXT("Fear"), &FTownOptions::Fear, Red(), false) ]
-			+ SVerticalBox::Slot().AutoHeight() [ Feeling(TEXT("Love"), &FTownOptions::Love, Rose(), false) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Name ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f) [ Note ]
+		];
+}
+
+TSharedRef<SWidget> STownFocus::PersonSide()
+{
+	return SNew(SBox).WidthOverride(400.f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight() [ Words(Person->GetPersonName(), 40, White(), EFace::Black) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::About, White(0.85f), 4.f) ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 14.f) [ Label(TAttribute<FText>::CreateLambda([this]() { return FText::FromString(Mood); }), 15, FSlateColor(Accent()), EFace::Bold) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Looks, Dim(), 6.f) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Traits, White(), 6.f) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Dream, White(), 6.f) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Wants, Warn(), 6.f) ]
+			+ SVerticalBox::Slot().AutoHeight() [ SNew(SBox).HeightOverride(12.f) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Feeling(Icon::Handshake, TEXT("Trust"), &FTownOptions::Trust, White(), true) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Feeling(Icon::Star, TEXT("Respect"), &FTownOptions::Respect, White(), true) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Feeling(Icon::Skull, TEXT("Fear"), &FTownOptions::Fear, Bad(), false) ]
+			+ SVerticalBox::Slot().AutoHeight() [ Feeling(Icon::Heart, TEXT("Love"), &FTownOptions::Love, Rose(), false) ]
 		];
 }
 
 TSharedRef<SWidget> STownFocus::Fact(FString FTownOptions::* Value, const FLinearColor& Color, float Below)
 {
+	const TSharedRef<STextBlock> Line = Label(TAttribute<FText>::CreateLambda([this, Value]() { return FText::FromString(Options().*Value); }), 14, FSlateColor(Color));
+	Line->SetAutoWrapText(true);
 	return SNew(SBox).Padding(FMargin(0.f, 0.f, 0.f, Below))
 		.Visibility_Lambda([this, Value]() { return (Options().*Value).IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
-		[
-			SNew(STextBlock).Text_Lambda([this, Value]() { return FText::FromString(Options().*Value); }).Font(Font(EFace::Regular, 13)).ColorAndOpacity(FSlateColor(Color)).AutoWrapText(true)
-		];
+		[ Line ];
 }
 
 // Fear and love stay hidden until there is some.
-TSharedRef<SWidget> STownFocus::Feeling(const TCHAR* Name, int32 FTownOptions::* Value, const FLinearColor& Color, bool bFromMiddle)
+TSharedRef<SWidget> STownFocus::Feeling(TCHAR Mark, const TCHAR* Name, int32 FTownOptions::* Value, const FLinearColor& Color, bool bFromMiddle)
 {
-	return SNew(SVerticalBox)
+	return SNew(SHorizontalBox)
 		.Visibility_Lambda([this, Value, bFromMiddle]() { return bFromMiddle || Options().*Value > 0 ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
-		+ SVerticalBox::Slot().AutoHeight() [ Label(FString(Name), 13, White(), EFace::Bold) ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 3.f, 0.f, 13.f)
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 6.f, 12.f, 6.f) [ Glyph(Mark, 17, FSlateColor(Color)) ]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center) [ SNew(SBox).WidthOverride(84.f) [ Label(FString(Name), 14, White(), EFace::Bold) ] ]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 		[
-			SNew(STownBar).Width(330.f).Height(8.f).FromMiddle(bFromMiddle)
+			SNew(STownBar).Width(250.f).Height(5.f).FromMiddle(bFromMiddle)
 			.Value_Lambda([this, Value]() { return static_cast<float>(Options().*Value) / 100.f; })
-			.Color_Lambda([this, Value, Color, bFromMiddle]() { return bFromMiddle && Options().*Value < 0 ? Red() : Color; })
+			.Color_Lambda([this, Value, Color, bFromMiddle]() { return bFromMiddle && Options().*Value < 0 ? Bad() : Color; })
 		];
 }
 
+// The last few lines, and the box for your own words once you ask for it.
 TSharedRef<SWidget> STownFocus::TalkSide()
 {
 	static const FEditableTextBoxStyle Box = FEditableTextBoxStyle(FCoreStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("NormalEditableTextBox"))
-		.SetBackgroundImageNormal(*Plate(Panel(), Edge(), 5.f, 1.f))
-		.SetBackgroundImageHovered(*Plate(Panel(), Dim(), 5.f, 1.f))
-		.SetBackgroundImageFocused(*Plate(Panel(), White(), 5.f, 1.5f))
+		.SetBackgroundImageNormal(*Plate(White(), White(), 7.f))
+		.SetBackgroundImageHovered(*Plate(White(), White(), 7.f))
+		.SetBackgroundImageFocused(*Plate(White(), White(), 7.f))
 		.SetBackgroundColor(FSlateColor(FLinearColor::White))
-		.SetForegroundColor(FSlateColor(White()))
-		.SetFocusedForegroundColor(FSlateColor(White()))
-		.SetPadding(FMargin(14.f, 11.f, 14.f, 8.f));
-	return SNew(SVerticalBox)
-		+ SVerticalBox::Slot().AutoHeight() [ SNew(SBox).HeightOverride(310.f).VAlign(VAlign_Bottom) [ SAssignNew(Log, SScrollBox).ScrollBarVisibility(EVisibility::Collapsed) ] ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 16.f, 0.f, 0.f)
+		.SetForegroundColor(FSlateColor(Ink()))
+		.SetFocusedForegroundColor(FSlateColor(Ink()))
+		.SetPadding(FMargin(18.f, 13.f, 18.f, 13.f));
+	return SNew(SBox).WidthOverride(720.f)
 		[
-			SAssignNew(Typing, SEditableTextBox).Style(&Box).Font(Font(EFace::Regular, 15)).ClearKeyboardFocusOnCommit(false)
-			.HintText_Lambda([this]() { return FText::FromString(Talk() && Talk()->IsThinking() ? TEXT("Let them answer...") : TEXT("Say anything...")); })
-			.OnTextCommitted(this, &STownFocus::SayTyped)
-			.OnKeyDownHandler_Lambda([this](const FGeometry&, const FKeyEvent& Pressed)
-			{
-				if (Pressed.GetKey() != EKeys::Escape) { return FReply::Unhandled(); }
-				Close();
-				return FReply::Handled();
-			})
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()
+			[
+				SNew(SBox).MaxDesiredHeight(230.f).VAlign(VAlign_Bottom) [ SAssignNew(Log, SScrollBox).ScrollBarVisibility(EVisibility::Collapsed) ]
+			]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 14.f, 0.f, 0.f)
+			[
+				SNew(SBox).Visibility_Lambda([this]() { return bTyping ? EVisibility::Visible : EVisibility::Collapsed; })
+				[
+					SAssignNew(Typing, SEditableTextBox).Style(&Box).Font(Font(EFace::Regular, 17)).ClearKeyboardFocusOnCommit(false)
+					.HintText_Lambda([this]() { return FText::FromString(Talk() && Talk()->IsThinking() ? TEXT("Let them answer...") : TEXT("Say anything...")); })
+					.OnTextCommitted(this, &STownFocus::SayTyped)
+					.OnKeyDownHandler_Lambda([this](const FGeometry&, const FKeyEvent& Pressed)
+					{
+						if (Pressed.GetKey() != EKeys::Escape) { return FReply::Unhandled(); }
+						OpenTyping(false);
+						return FReply::Handled();
+					})
+				]
+			]
 		];
+}
+
+void STownFocus::OpenTyping(bool bOpen)
+{
+	bTyping = bOpen;
+	FSlateApplication::Get().SetKeyboardFocus(bOpen ? StaticCastSharedRef<SWidget>(Typing.ToSharedRef()) : FirstFocus());
 }
 
 void STownFocus::SayTyped(const FText& Text, ETextCommit::Type How)
@@ -194,8 +197,10 @@ void STownFocus::ReadTalk() { bTalkChanged = true; }
 void STownFocus::AddLine(const FString& Speaker, const FString& Text, const FLinearColor& Color)
 {
 	const TSharedRef<SVerticalBox> Lines = SNew(SVerticalBox);
-	if (!Speaker.IsEmpty()) { Lines->AddSlot().AutoHeight() [ Label(Speaker, 12, Dim(), EFace::Bold) ]; }
-	Lines->AddSlot().AutoHeight() [ SNew(STextBlock).Text(FText::FromString(Text)).Font(Font(EFace::Regular, 17)).ColorAndOpacity(FSlateColor(Color)).AutoWrapText(true) ];
+	if (!Speaker.IsEmpty()) { Lines->AddSlot().AutoHeight().HAlign(HAlign_Center) [ Label(Speaker, 13, White(0.7f), EFace::Bold) ]; }
+	const TSharedRef<STextBlock> Line = Words(Text, 18, Color);
+	Line->SetJustification(ETextJustify::Center);
+	Lines->AddSlot().AutoHeight() [ Line ];
 	Log->AddSlot().Padding(0.f, 0.f, 0.f, 12.f) [ Lines ];
 	Log->ScrollToEnd();
 }
@@ -208,11 +213,11 @@ void STownFocus::FillChoices()
 	SeenVersion = Options().Version;
 	Choices->ClearChildren();
 	FirstChoice.Reset();
-	const auto Heading = [this](const TCHAR* Text) { Choices->AddSlot().AutoHeight().Padding(0.f, Choices->GetChildren()->Num() > 0 ? 12.f : 0.f, 0.f, 6.f) [ Label(FString(Text), 13, Dim(), EFace::Bold) ]; };
+	const auto Heading = [this](const TCHAR* Text) { Choices->AddSlot().AutoHeight().Padding(0.f, Choices->GetChildren()->Num() > 0 ? 16.f : 0.f, 0.f, 4.f) [ Label(FString(Text), 22, White(), EFace::Black) ]; };
 	const auto Add = [this](const TSharedRef<STownOption>& Fresh)
 	{
 		if (!FirstChoice.IsValid()) { FirstChoice = Fresh->GetButton(); }
-		Choices->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f) [ Fresh ];
+		Choices->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 2.f) [ Fresh ];
 	};
 
 	if (const UTownTalkComponent* Speech = bPerson ? Talk() : nullptr)
@@ -221,7 +226,7 @@ void STownFocus::FillChoices()
 		if (Ideas.Num() > 0) { Heading(TEXT("Say")); }
 		for (const FString& Idea : Ideas)
 		{
-			Add(SNew(STownOption).Label(Idea).Size(14).OnPick_Lambda([this, Idea]() { if (UTownTalkComponent* Now = Talk()) { if (!Now->IsThinking()) { Now->SayLine(Idea); } } }));
+			Add(SNew(STownOption).Label(Idea).Size(15).OnPick_Lambda([this, Idea]() { if (UTownTalkComponent* Now = Talk()) { if (!Now->IsThinking()) { Now->SayLine(Idea); } } }));
 		}
 	}
 
@@ -243,10 +248,10 @@ void STownFocus::FillChoices()
 			for (int32 Spot = 0; Spot < Latest.Acts.Num(); ++Spot) { if (Latest.Acts[Spot] == Act && Latest.Extras[Spot] == Extra) { Player->Choose(Spot); return; } }
 		}));
 	}
-	if (bHadFocus) { FSlateApplication::Get().SetKeyboardFocus(FirstFocus()); }
+	if (bHadFocus && !bTyping) { FSlateApplication::Get().SetKeyboardFocus(FirstFocus()); }
 }
 
-TSharedRef<SWidget> STownFocus::FirstFocus() { return FirstChoice.IsValid() ? FirstChoice.ToSharedRef() : AsShared(); }
+TSharedRef<SWidget> STownFocus::FirstFocus() { return bTyping ? StaticCastSharedRef<SWidget>(Typing.ToSharedRef()) : FirstChoice.IsValid() ? FirstChoice.ToSharedRef() : AsShared(); }
 
 void STownFocus::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
 {
@@ -285,7 +290,7 @@ void STownFocus::Tick(const FGeometry& AllottedGeometry, const double InCurrentT
 			for (int32 Index = Shown.Num() - Gone; Index < Lines.Num(); ++Index)
 			{
 				const bool bMine = Lines[Index].bFromPlayer;
-				AddLine(bMine ? TEXT("You") : Who->GetPersonName(), Lines[Index].Text, bMine ? Dim() : White());
+				AddLine(bMine ? TEXT("You") : Who->GetPersonName(), Lines[Index].Text, bMine ? White(0.72f) : White());
 			}
 			Shown.Reset();
 			for (const FTownTalkLine& Line : Lines) { Shown.Add(Line.Text); }
@@ -296,13 +301,13 @@ void STownFocus::Tick(const FGeometry& AllottedGeometry, const double InCurrentT
 	}
 	// What came of the things you did, in with the talk.
 	const TArray<FString>& Feed = Mine->GetFeed();
-	for (; SeenFeed < Feed.Num(); ++SeenFeed) { if (Log.IsValid()) { AddLine(FString(), Feed[SeenFeed], Bright()); } }
+	for (; SeenFeed < Feed.Num(); ++SeenFeed) { if (Log.IsValid()) { AddLine(FString(), Feed[SeenFeed], Warn()); } }
 	if (bRefill) { FillChoices(); }
 }
 
 // The key is read as it comes up, so the letter itself doesn't end up in the box.
 FReply STownFocus::OnKeyUp(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)
 {
-	if (bPerson && InKeyEvent.GetKey() == EKeys::T && !Typing->HasFocusedDescendants() && !Typing->HasKeyboardFocus()) { return FReply::Handled().SetUserFocus(Typing.ToSharedRef(), EFocusCause::SetDirectly); }
+	if (bPerson && !bTyping && InKeyEvent.GetKey() == EKeys::T) { OpenTyping(true); return FReply::Handled(); }
 	return STownScreen::OnKeyUp(MyGeometry, InKeyEvent);
 }

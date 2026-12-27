@@ -17,7 +17,7 @@ using namespace TownUi;
 
 namespace
 {
-Town::GameKind KindOf(const Town::MiniGame& Game) { return Town::FactsOf(Game.What).Kind; }
+Town::GameKind PlayKind(const Town::MiniGame& Game) { return Town::FactsOf(Game.What).Kind; }
 
 // The rules are the same for a mold and a milk line, so what tells them apart is the words and the colors.
 struct FTaskLook
@@ -95,7 +95,7 @@ public:
 
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Where, const FSlateRect& MyCullingRect, FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override
 	{
-		const Town::GameKind Kind = KindOf(Now.Game);
+		const Town::GameKind Kind = PlayKind(Now.Game);
 		if (Kind == Town::GameKind::Swing) { MarkTiming(Out, Layer, Where); return Layer + 6; }
 		if (const ATownBench* Scene = Bench.Get())
 		{

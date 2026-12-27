@@ -17,7 +17,7 @@ static_assert(UE_ARRAY_COUNT(PartBoxes) == Town::PartCount, "one box for every b
 
 FLinearColor STownBody::StageColor(int32 Stage)
 {
-	return Stage <= 0 ? Hex(66, 92, 82) : Stage == 1 ? Hex(150, 140, 70) : Stage == 2 ? Yellow() : Stage == 3 ? Hex(232, 132, 48) : Red();
+	return Stage <= 0 ? White(0.2f) : Stage == 1 ? Faded(Warn(), 0.5f) : Stage == 2 ? Faded(Warn(), 0.85f) : Stage == 3 ? Hex(240, 124, 60, 0.9f) : Bad();
 }
 
 void STownBody::Construct(const FArguments& InArgs)
@@ -75,12 +75,12 @@ int32 STownBody::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeomet
 	{
 		const FPartBox& Box = PartBoxes[Part];
 		const bool bLit = Part == Picked || Part == Hovered;
-		DrawAt(0, Box.X, Box.Y, Box.Wide, Box.Tall, FLinearColor::White, Plate(StageColor(Stages[Part]), bLit ? White() : Ink(), Box.Round, Part == Picked ? 3.f : 1.5f));
+		DrawAt(0, Box.X, Box.Y, Box.Wide, Box.Tall, FLinearColor::White, Plate(StageColor(Stages[Part]), bLit ? White() : White(0.35f), Box.Round, Part == Picked ? 3.f : 1.5f));
 
 		// The bone inside, whole or in two pieces that don't line up.
 		const float Middle = Box.X + Box.Wide * 0.5f, Top = Box.Y + Box.Tall * 0.14f, Long = Box.Tall * 0.72f;
 		const bool bBroken = Bones[Part] >= Town::Broken / 100, bCracked = Bones[Part] >= Town::Cracked / 100;
-		const FLinearColor Bone = bCracked ? White() : White() * FLinearColor(1.f, 1.f, 1.f, 0.22f);
+		const FLinearColor Bone = bCracked ? White() : White(0.22f);
 		if (Part >= static_cast<int32>(Town::BodyPart::LeftArm))
 		{
 			const float Slip = bBroken ? 5.f : 0.f, Gap = bCracked ? 3.f : 0.f;
@@ -107,7 +107,7 @@ int32 STownBody::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeomet
 		if (Marks[Part] & FTownSheet::Bleeds) { DrawAt(4, Middle - 7.f, Box.Y + Box.Tall * 0.56f, 14.f, 14.f, FLinearColor::White, Plate(Hex(176, 24, 24), White(), 7.f, 1.5f)); }
 		if (Marks[Part] & FTownSheet::Lodged) { DrawAt(4, Middle + 9.f, Box.Y + Box.Tall * 0.3f, 10.f, 10.f, FLinearColor::White, Plate(Ink(), White(), 5.f, 1.5f)); }
 	}
-	const FSlateFontInfo Small = Font(EFace::Bold, 12);
+	const FSlateFontInfo Small = Font(EFace::Bold, 13);
 	PaintText(OutDrawElements, LayerId + 1, AllottedGeometry, FVector2f(4.f, 200.f), TEXT("Left"), Small, Dim());
 	PaintText(OutDrawElements, LayerId + 1, AllottedGeometry, FVector2f(260.f, 200.f), TEXT("Right"), Small, Dim());
 	return LayerId + 5;

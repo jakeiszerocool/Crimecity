@@ -183,7 +183,11 @@ FVector ATownHud::MapSpotOf(const ATownPlayer* Who)
 UTexture2D* ATownHud::GetMap(bool bSmall)
 {
 	TObjectPtr<UTexture2D>& Map = bSmall ? SmallMap : BigMap;
-	if (!Map) { Map = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir() / (bSmall ? TEXT("UI/TownMapSmall.png") : TEXT("UI/TownMap.png"))); }
+	if (!Map)
+	{
+		Map = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectContentDir() / (bSmall ? TEXT("UI/TownMapSmall.png") : TEXT("UI/TownMap.png")));
+		if (Map) { Map->AddressX = Map->AddressY = TA_Clamp; Map->UpdateResource(); } // or the far side of town shows past the edge
+	}
 	return Map;
 }
 

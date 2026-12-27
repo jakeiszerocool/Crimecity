@@ -67,6 +67,14 @@ void StartTownShots(ATownHud* Hud)
 		Who.Flesh.At(Town::BodyPart::Chest).Muscle = 2600;
 		Who.Flesh.Blood = 4300;
 		for (const char* Thing : {"a bandage", "a suture kit", "a bottle of disinfectant"}) { Who.Bag[Town::ThingCalled(Thing)].Count = 1; }
+		// A bag with something of every rarity in it.
+		for (const char* Thing : {"a gold watch", "a rare baseball card", "a jewelry box", "a laptop", "a power drill", "a wrapped sandwich", "a coil of copper wire"})
+		{
+			const int Which = Town::ThingCalled(Thing);
+			const int Count = Town::Things()[static_cast<size_t>(Which)].Tier == Town::Rarity::Common ? 2 : 1;
+			Who.Bag[Which].Count = Count;
+			Who.Bag[Which].Value = Count * Town::Things()[static_cast<size_t>(Which)].Value;
+		}
 		Sim.LearnPerk(Who.Id, Town::Perk::HeavyHands);
 		Sim.LearnPerk(Who.Id, Town::Perk::Haggler);
 		Sim.LearnPerk(Who.Id, Town::Perk::LocksAndWires);
@@ -239,7 +247,8 @@ void StartTownShots(ATownHud* Hud)
 	const struct { Town::Task What; const TCHAR* Name; } Games[] = {{Town::Task::PickLock, TEXT("20_lock")}, {Town::Task::CrackSafe, TEXT("21_safe")}, {Town::Task::CutAlarm, TEXT("22_wires")}, {Town::Task::LiftWallet, TEXT("23_pocket")},
 		{Town::Task::StockShelves, TEXT("24_shelves")}, {Town::Task::ShelveBooks, TEXT("25_books")}, {Town::Task::MopHall, TEXT("26_mop")}, {Town::Task::DeliverTrays, TEXT("27_trays")}, {Town::Task::PourMetal, TEXT("28_pour")},
 		{Town::Task::RingUp, TEXT("29_change")}, {Town::Task::BagUp, TEXT("30_bags")}, {Town::Task::MilkCows, TEXT("31_milk")}, {Town::Task::MendFence, TEXT("32_fence")}, {Town::Task::FellTree, TEXT("33_tree")},
-		{Town::Task::SearchRooms, TEXT("34_rooms")}, {Town::Task::Exam, TEXT("35_exam")}, {Town::Task::SetSaw, TEXT("36_saw")}, {Town::Task::ShakeDown, TEXT("37_shakedown")}, {Town::Task::StitchUp, TEXT("39_stitches")}, {Town::Task::SetBone, TEXT("40_bone")}};
+		{Town::Task::SearchRooms, TEXT("34_rooms")}, {Town::Task::Exam, TEXT("35_exam")}, {Town::Task::SetSaw, TEXT("36_saw")}, {Town::Task::ShakeDown, TEXT("37_shakedown")}, {Town::Task::StitchUp, TEXT("39_stitches")}, {Town::Task::SetBone, TEXT("40_bone")},
+		{Town::Task::SetFurnace, TEXT("62_furnace")}, {Town::Task::HoldHose, TEXT("63_hose")}, {Town::Task::Cook, TEXT("64_cook")}, {Town::Task::LayFloor, TEXT("65_floor")}, {Town::Task::WireRoom, TEXT("66_wire_room")}, {Town::Task::Exercise, TEXT("67_exercise")}, {Town::Task::PlantRows, TEXT("68_rows")}};
 	for (const auto& Known : Games)
 	{
 		const Town::Task What = Known.What;

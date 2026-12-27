@@ -388,7 +388,7 @@ int32 STownMinimap::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	PaintBox(OutDrawElements, LayerId, AllottedGeometry, FVector2f(0.f, 0.f), Size, FLinearColor::White, Plate(Hex(30, 34, 38), Ink(), Round));
 	if (Picture.GetResourceObject())
 	{
-		const FSlateRenderTransform& Placed = AllottedGeometry.ToPaintGeometry().GetAccumulatedRenderTransform();
+		const FSlateRenderTransform Placed = AllottedGeometry.ToPaintGeometry().GetAccumulatedRenderTransform();
 		TArray<FSlateVertex> Spots;
 		TArray<SlateIndex> Order;
 		const auto Add = [&](const FVector2f& At)

@@ -27,7 +27,10 @@ private:
 	TSharedRef<SWidget> GamePage();
 	TSharedPtr<SBox> Holder;
 	int32 Page = 0;
-	int32 PickedPart = INDEX_NONE; // on the body page
+	TSharedRef<SWidget> Bag();
+	bool IsOpenAir() const; // the town, or the map, shows behind this page
+	int32 PickedPart = INDEX_NONE;  // on the body page
+	int32 PickedThing = INDEX_NONE; // in the bag
 	int32 SeenSheet = -1;
 	int32 SeenOptions = -1;
 };

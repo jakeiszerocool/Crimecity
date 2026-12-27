@@ -9,7 +9,7 @@ class SVerticalBox;
 class UTownTalkComponent;
 
 // Facing one person, or one place. The town keeps moving behind it.
-// With a person: who they are on the left, the conversation in the middle, and what you can say and do on the right.
+// With a person: who they are at the lower left, what is said along the bottom like subtitles, and what you can say and do on the right.
 class STownFocus : public STownScreen
 {
 public:
@@ -26,9 +26,11 @@ public:
 
 private:
 	TSharedRef<SWidget> PersonSide();
+	TSharedRef<SWidget> PlaceSide();
 	TSharedRef<SWidget> Fact(FString FTownOptions::* Value, const FLinearColor& Color, float Below); // one line about them, hidden while there's nothing to say
 	TSharedRef<SWidget> TalkSide();
-	TSharedRef<SWidget> Feeling(const TCHAR* Name, int32 FTownOptions::* Value, const FLinearColor& Color, bool bFromMiddle);
+	TSharedRef<SWidget> Feeling(TCHAR Mark, const TCHAR* Name, int32 FTownOptions::* Value, const FLinearColor& Color, bool bFromMiddle);
+	void OpenTyping(bool bOpen);
 	void FillChoices();
 	void AddLine(const FString& Speaker, const FString& Text, const FLinearColor& Color);
 	void ReadTalk();
@@ -46,6 +48,7 @@ private:
 	TArray<FString> Shown;   // the lines already in the log
 	int32 SeenFeed = 0;
 	FString Mood;
+	bool bTyping = false;    // the box for your own words is open
 	FDelegateHandle Listening;
 	TSharedPtr<SVerticalBox> Choices;
 	TSharedPtr<SScrollBox> Log;

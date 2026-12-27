@@ -2,6 +2,7 @@
 #include "Player/TownPlayer.h"
 #include "UI/TownHud.h"
 #include "UI/TownPips.h"
+#include "Widgets/Layout/SBackgroundBlur.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/SBoxPanel.h"
@@ -15,9 +16,12 @@ void STownSetup::Construct(const FArguments& InArgs)
 	SetCanTick(true);
 	ChildSlot
 	[
-		SNew(SBorder).BorderImage(TownUi::Fill()).BorderBackgroundColor(Ink(0.94f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+		SNew(SBackgroundBlur).BlurStrength(20.f).Padding(FMargin(0.f))
 		[
-			SNew(SBox).WidthOverride(860.f) [ SAssignNew(Rows, SVerticalBox) ]
+			SNew(SBorder).BorderImage(TownUi::Fill()).BorderBackgroundColor(Ink(0.72f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(900.f) [ SAssignNew(Rows, SVerticalBox) ]
+			]
 		]
 	];
 	Fill();
@@ -30,10 +34,10 @@ void STownSetup::Fill()
 	const FTownSheet& Sheet = Mine->GetSheet();
 	SeenVersion = Sheet.Version;
 	Rows->ClearChildren();
-	Rows->AddSlot().AutoHeight() [ Label(TEXT("You're 18 and just out of high school"), 32, White(), EFace::Black) ];
+	Rows->AddSlot().AutoHeight() [ Label(TEXT("You're 18 and just out of high school"), 54, White(), EFace::Black) ];
 	Rows->AddSlot().AutoHeight().Padding(0.f, 4.f, 0.f, 26.f)
 	[
-		Label(TEXT("Hand out ten points. These never change. Everything else you get better at by doing it."), 15, Dim())
+		Label(TEXT("Hand out ten points. These never change. Everything else you get better at by doing it."), 17, White(0.8f))
 	];
 	Rows->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 24.f)
 	[
@@ -58,8 +62,8 @@ void STownSetup::Fill()
 			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight() [ Label(FString(Names[Index]), 18, White(), EFace::Bold) ]
-				+ SVerticalBox::Slot().AutoHeight() [ Label(FString(Means[Index]), 13, Dim()) ]
+				+ SVerticalBox::Slot().AutoHeight() [ Label(FString(Names[Index]), 20, White(), EFace::Bold) ]
+				+ SVerticalBox::Slot().AutoHeight() [ Label(FString(Means[Index]), 15, White(0.75f)) ]
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 20.f, 0.f) [ SNew(STownPips).Value(Sheet.Traits[Index]) ]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
@@ -76,15 +80,15 @@ void STownSetup::Fill()
 		SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
 		[
-			Sheet.Points > 0 ? Label(FString::Printf(TEXT("%d %s left"), Sheet.Points, Sheet.Points == 1 ? TEXT("point") : TEXT("points")), 20, Yellow(), EFace::Bold) : Label(TEXT("All points handed out"), 20, White(), EFace::Bold)
+			Sheet.Points > 0 ? Label(FString::Printf(TEXT("%d %s left"), Sheet.Points, Sheet.Points == 1 ? TEXT("point") : TEXT("points")), 28, Accent(), EFace::Black) : Label(TEXT("All points handed out"), 28, White(), EFace::Black)
 		]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(0.f, 0.f, 10.f, 0.f)
 		[
-			SNew(SBox).Visibility(Sheet.Points < 10 ? EVisibility::Visible : EVisibility::Hidden) [ SNew(STownOption).Label(TEXT("Take them back")).OnPick_Lambda([this]() { Do(Town::Act::StartOver); }) ]
+			SNew(SBox).Visibility(Sheet.Points < 10 ? EVisibility::Visible : EVisibility::Hidden) [ SNew(STownOption).Label(TEXT("Take them back")).Size(20).OnPick_Lambda([this]() { Do(Town::Act::StartOver); }) ]
 		]
 		+ SHorizontalBox::Slot().AutoWidth()
 		[
-			SNew(SBox).Visibility(Sheet.Points == 0 ? EVisibility::Visible : EVisibility::Hidden) [ SNew(STownOption).Label(TEXT("Start your life")).Lit(true).OnPick_Lambda([this]() { Do(Town::Act::FinishSetup); }) ]
+			SNew(SBox).Visibility(Sheet.Points == 0 ? EVisibility::Visible : EVisibility::Hidden) [ SNew(STownOption).Label(TEXT("Start your life")).Size(20).Lit(true).OnPick_Lambda([this]() { Do(Town::Act::FinishSetup); }) ]
 		]
 	];
 }
