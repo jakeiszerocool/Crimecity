@@ -7,6 +7,6 @@ public class CrimeTown : ModuleRules
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicIncludePaths.Add(ModuleDirectory);
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "DeveloperSettings", "AIModule" });
-		PrivateDependencyModuleNames.AddRange(new[] { "AssetRegistry", "HTTP", "Json", "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new[] { "AssetRegistry", "HTTP", "Json", "ProceduralMeshComponent", "Slate", "SlateCore" });
 	}
 }

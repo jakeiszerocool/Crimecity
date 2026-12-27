@@ -223,6 +223,8 @@ void ATownSky::MoveSky(double Hour)
 	Sun->SetWorldRotation((-ToSun).Rotation());
 	Moon->SetWorldRotation((-ToMoon).Rotation());
 	Moon->SetIntensity(static_cast<float>(0.15 * FMath::SmoothStep(0.105, 0.2, -ToSun.Z)));
+	// Between sunset and moonlight the sky alone lights the town, and Unreal's gives too little: dusk came out darker than midnight.
+	Fill->SetIntensity(static_cast<float>(1.0 + 4.0 * FMath::SmoothStep(0.0, 0.06, -ToSun.Z) * (1.0 - FMath::SmoothStep(0.105, 0.2, -ToSun.Z))));
 	if (Sun->IsVisible() == bNight) { Sun->SetVisibility(!bNight); }     // one of the two at a time, because each draws every shadow in town
 	if (Moon->IsVisible() != bNight) { Moon->SetVisibility(bNight); }
 	if (Stars->IsVisible() != bNight) { Stars->SetVisibility(bNight); }
