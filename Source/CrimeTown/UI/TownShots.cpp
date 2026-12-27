@@ -350,6 +350,7 @@ void StartTownShots(ATownHud* Hud)
 		{
 			ATownGameMode* Mode = Me.GetWorld()->GetAuthGameMode<ATownGameMode>();
 			if (!Mode) { return; }
+			if (IConsoleVariable* Sky = IConsoleManager::Get().FindConsoleVariable(TEXT("town.Hour"))) { Sky->Set(13.f); } // in daylight, whatever hour the pictures before it needed
 			Mode->StartUnrest(static_cast<int32>(bTroops ? Town::UnrestStage::Lost : Town::UnrestStage::RevoltTalk));
 			const FRotator Facing(-4.0, 0.0, 0.0);
 			Me.TeleportTo(FVector(2050.0, -650.0, 110.0), FRotator(0.0, 0.0, 0.0), false, true);
@@ -364,7 +365,7 @@ void StartTownShots(ATownHud* Hud)
 			Check((Soldiers > 0) == bTroops, TEXT("soldiers in town exactly when they should be"));
 			Check(Me.LookAround().Post == 0, TEXT("the barricade on 5th Avenue in reach"));
 		});
-		Steps.Add([Shoot, bTroops](ATownHud&, ATownPlayer&) { Shoot(bTroops ? TEXT("51_checkpoint") : TEXT("50_barricade")); });
+		Steps.Add([Shoot, bTroops](ATownHud&, ATownPlayer&) { Shoot(bTroops ? TEXT("61_checkpoint") : TEXT("60_barricade")); });
 	}
 
 	// With -TownMonkey, somebody who picks anything they can, all over town, at twenty times the speed. It finds crashes, not fun.

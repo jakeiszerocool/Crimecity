@@ -139,7 +139,7 @@ A late-game story that moves by itself, whether or not you take part. The govern
 
 **Who the anger is aimed at:** what a government decides, and the made-up officials who took money for it. Nobody in the story blames a people or a religion for the war, and people in town cut you off if you do. No real official is named.
 
-The barricades and checkpoints stand in real streets, and the higher the barricade, the more there is to see. In a script that played it eight times over for each case, a town left alone lost every time, a good defense won every time, and a clumsy one won once, signed a truce four times and lost three times.
+The barricades and checkpoints stand in real streets, and the higher the barricade, the more there is to see. In a script that played it over and over, a town left alone lost all 8 times and a good defense won all 8. A clumsy one lost 14 times out of 32, won 9 and signed a truce 9 times.
 
 To see it without waiting, open the console and type `StartUnrest 4`. The number is the row in the table.
 
