@@ -310,6 +310,8 @@ int main()
 		CHECK(Reword("Yes, Walt, Nix robbed Marcus 2 days ago.", "neutral", "Did Walt tell you?").Say != Answer.Say);
 		CHECK(Reword("  ", "neutral").Say == Answer.Say);
 		CHECK(Reword("*sighs* Nix robbed Marcus 2 days ago.", "neutral").Say == Answer.Say);
+		CHECK(Reword("As an AI, I heard Nix robbed Marcus 2 days ago.", "neutral").Say == Answer.Say);
+		CHECK(Reword("As a Language Model, I heard Nix robbed Marcus 2 days ago.", "neutral").Say == Answer.Say);
 		{ // How they feel about you is put in words, and nobody thinks they're in a game.
 			const std::string Stranger = BuildNpcPrompt(T.World, T.Joy, T.Jake);
 			CHECK(Has(Stranger, "any stranger") && !Has(Stranger, "crime game") && Has(Stranger, "bartender"));
