@@ -31,8 +31,8 @@ if ! compgen -G "Saved/TownShots/*.png" > /dev/null; then
   exit 1
 fi
 
-# Small copies go in the log too, for anyone who can read the log but not download files.
+# Copies go in the log too, big enough to read the words on a screen, for anyone who can read the log but not download files.
 command -v convert > /dev/null || sudo apt-get install -yq imagemagick > /dev/null
 for f in Saved/TownShots/*.png; do
-  convert "$f" -resize 960x -quality 62 small.jpg && base64 -w 6000 small.jpg | sed "s/^/PHOTO $(basename "$f" .png) /"
+  convert "$f" -quality 74 small.jpg && base64 -w 6000 small.jpg | sed "s/^/PHOTO $(basename "$f" .png) /"
 done
