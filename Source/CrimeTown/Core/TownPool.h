@@ -99,5 +99,7 @@ int InterestCalled(const char* Name);           // its place in the list, or -1
 int MarkCalled(const char* Text);               // the same for something you'd know them by
 int TradeCalled(const char* Title);            // its place in the list, or -1
 bool IsAround(const Npc& Person);              // alive, and still living in town
+bool HasTitle(const std::string& Name);        // "Officer Ruiz" goes by both words
+bool IsLaw(const Npc& Person);                 // the police, and the federal troops while they're here
 float PaceOf(const Npc& Person);               // how fast they get around, 1 for most people
 }

@@ -348,6 +348,7 @@ Npc RollPerson(const Mold& From)
 	const std::string First = From.First.empty() ? RolledFirst : From.First, Family = From.Family.empty() ? RolledFamily : From.Family;
 	Out.Name = From.Job == Role::Cop ? "Officer " + Family : First + " " + Family;
 	const std::string Called = From.Job == Role::Cop ? Family : First; // in stories about them
+	const bool bUniform = From.Job == Role::Cop || From.Job == Role::Soldier;
 
 	// What they do comes first, because the rest has to fit it: when they're home, what they can afford, how strong they are.
 	if (From.Job == Role::Civilian)
@@ -367,8 +368,8 @@ Npc RollPerson(const Mold& From)
 			const Quirk Next = static_cast<Quirk>(Index);
 			int Weight = FactsOf(Next).Common;
 			for (int Has : Out.Quirks) { if (Clash(Next, static_cast<Quirk>(Has))) { Weight = 0; } }
-			if (From.Job == Role::Cop && (Next == Quirk::HatesPolice || Next == Quirk::Timid)) { Weight = 0; }
-			if (From.Job == Role::Cop && Next == Quirk::ByTheBook) { Weight *= 4; }
+			if (bUniform && (Next == Quirk::HatesPolice || Next == Quirk::Timid)) { Weight = 0; }
+			if (bUniform && Next == Quirk::ByTheBook) { Weight *= 4; }
 			if (From.Job == Role::Gangster && (Next == Quirk::ByTheBook || Next == Quirk::Honest || Next == Quirk::Timid)) { Weight = 0; }
 			if (From.Job == Role::Gangster && (Next == Quirk::HatesPolice || Next == Quirk::ThrillSeeker || Next == Quirk::Liar)) { Weight *= 3; }
 			Weights.push_back(Weight);
@@ -377,7 +378,7 @@ Npc RollPerson(const Mold& From)
 	}
 	std::sort(Out.Quirks.begin(), Out.Quirks.end());
 	Out.Personality = {0.2f + 0.6f * Dice.Part(), 0.15f + 0.6f * Dice.Part(), 0.4f + 0.45f * Dice.Part(), 0.3f + 0.55f * Dice.Part()};
-	if (From.Job == Role::Cop) { Out.Personality.Bravery += 0.2f; Out.Personality.Honesty += 0.15f; }
+	if (bUniform) { Out.Personality.Bravery += 0.2f; Out.Personality.Honesty += 0.15f; }
 	if (From.Job == Role::Gangster) { Out.Personality.Bravery += 0.25f; Out.Personality.Honesty -= 0.35f; }
 	for (int Has : Out.Quirks)
 	{
@@ -417,7 +418,7 @@ Npc RollPerson(const Mold& From)
 	}
 
 	// What they take, before what they hope for: some of them hope to stop.
-	const int Habit = From.Job == Role::Cop ? 0 : HasQuirk(Out, Quirk::ByTheBook) ? 6 : HasQuirk(Out, Quirk::ThrillSeeker) ? 38 : 22;
+	const int Habit = bUniform ? 0 : HasQuirk(Out, Quirk::ByTheBook) ? 6 : HasQuirk(Out, Quirk::ThrillSeeker) ? 38 : 22;
 	if (Dice.Chance(Habit)) { Out.Uses = Dice.Below(static_cast<int>(Drug::Count)); }
 	if (From.Job == Role::Gangster || (From.Job == Role::Civilian && Out.Age < 55 && !HasQuirk(Out, Quirk::ByTheBook) && Dice.Chance(3))) { Out.Sells = Dice.Below(static_cast<int>(Drug::Count)); }
 
@@ -552,4 +553,10 @@ std::string WishText(const Npc& Person)
 }
 
 bool IsAround(const Npc& Person) { return Person.Alive && Person.Where != Place::Away; }
+bool HasTitle(const std::string& Name)
+{
+	for (const char* Title : {"Officer ", "Deputy ", "Captain ", "Sergeant ", "Specialist "}) { if (Name.rfind(Title, 0) == 0) { return true; } }
+	return false;
+}
+bool IsLaw(const Npc& Person) { return Person.Job == Role::Cop || Person.Job == Role::Soldier; }
 }

@@ -323,10 +323,17 @@ Site WorkplaceOf(int Trade)
 	if (Trade < 0) { return Site::Home; }
 	return static_cast<size_t>(Trade) < sizeof(List) / sizeof(List[0]) ? List[Trade] : Site::Elsewhere; // a new trade works out of sight until it gets a place here
 }
-bool IsWritten(const Npc& Person) { return Person.Trade < 0 && Person.Aim < 0 && !Person.Lines.empty(); }
+bool IsWritten(const Npc& Person) { return Person.Trade < 0 && Person.Aim < 0 && !Person.Lines.empty() && Person.Job != Role::Soldier; }
 bool WalksDowntown(const Npc& Person) { return Person.Lodger || Person.Duty >= 0 || IsWritten(Person) || WayHome(Person.House) != nullptr; }
 
 Plan Sim::UsualPlan(const Npc& Person, int Hour) const
+{
+	Plan Out = OrdinaryPlan(Person, Hour);
+	UnrestPlan(Person, Hour, Out);
+	return Out;
+}
+
+Plan Sim::OrdinaryPlan(const Npc& Person, int Hour) const
 {
 	Plan Out;
 	const bool bAway = Person.Where == Place::Jail || Person.Where == Place::Prison || Person.HeldBy != Nobody || !IsAround(Person);
@@ -460,10 +467,12 @@ std::string Sim::JobText(PersonId NpcId) const
 }
 std::string Sim::PlanText(PersonId NpcId) const
 {
-	static const char* const Verbs[] = {"asleep", "at home", "keeping out of sight at", "working at", "eating at", "shopping at", "having a drink at", "having some fun at", "reading at", "running an errand at", "at", "in class at", "out for a walk on", "sitting on", "locked up", "on the way to or from work"};
+	static const char* const Verbs[] = {"asleep", "at home", "keeping out of sight at", "working at", "eating at", "shopping at", "having a drink at", "having some fun at", "reading at", "running an errand at", "at", "in class at", "out for a walk on", "sitting on", "locked up", "on the way to or from work", "on guard at", "marching on"};
+	static_assert(sizeof(Verbs) / sizeof(Verbs[0]) == static_cast<size_t>(Doing::Count), "one for everything people do");
 	const Plan Now = PlanOf(NpcId);
 	const std::string Verb = Verbs[static_cast<int>(Now.What)];
 	if (Now.What == Doing::Sleeping || Now.What == Doing::AtHome || Now.What == Doing::Held || Now.What == Doing::Commuting) { return Verb; }
+	if (Now.What == Doing::Guarding) { const int Post = GuardPost(NpcId); return Verb + " " + (Post < 0 ? "the police station" : PostPlaces()[static_cast<size_t>(Post)].Name); }
 	if (Now.What == Doing::Working && Now.At == Site::Street) { return "working, out on 5th Avenue"; }
 	if (Now.At == Site::Elsewhere) { return "at work"; }
 	if (Now.What == Doing::Working && Now.At == Site::Block) { return "working, a few doors from home"; }
@@ -514,6 +523,7 @@ void Sim::LiveAnHour(Npc& Person)
 	case Doing::Eating: Change(Need::Food, -1.f); Change(Need::Money, 0.03f); Change(Need::Company, -0.1f); break;
 	case Doing::Shopping: case Doing::Errand: Change(Need::Money, 0.04f); break;
 	case Doing::Drinking: case Doing::HavingFun: Change(Need::Company, -0.3f); Change(Need::Money, 0.03f); break;
+	case Doing::Marching: Change(Need::Company, -0.3f); break;
 	case Doing::Praying: Change(Need::Company, -0.4f); Change(Need::Safety, -0.05f); break;
 	default: break;
 	}
@@ -536,7 +546,7 @@ void Sim::LiveAnHour(Npc& Person)
 	Tidy(Person.GoalProgress);
 
 	// Scared people stay behind a locked door in the evening. The most frightened get out of town for the night.
-	const bool bFree = Now.What != Doing::Held && Person.Job != Role::Cop && Now.What != Doing::Working;
+	const bool bFree = Now.What != Doing::Held && !IsLaw(Person) && Now.What != Doing::Working;
 	const int Morning = (DayOf(Clock) + (Clock % 24 >= 7 ? 1 : 0)) * 24 + 7;
 	if (bFree && Clock >= Person.StayIn && Level(Need::Safety) > 0.7f && Roll() < 0.3f)
 	{

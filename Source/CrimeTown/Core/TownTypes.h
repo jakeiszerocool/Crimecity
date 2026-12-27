@@ -17,13 +17,13 @@ constexpr int HoursPerPrisonMonth = 4; // prison terms are long, so each month i
 enum class Place { Home, Motel, City, SalesCenter, Jail, Prison, Away, Count }; // Away is moved out of town for good
 enum class Deed { Kindness, Insult, Threat, Dealing, Extortion, Burglary, Robbery, Hurt, Kidnap, Kill, Count }; // mildest first. From Dealing on, cops care
 enum class Source { DoneToMe, Saw, Heard };
-enum class Role { Civilian, Clerk, Cop, Gangster, Inmate, Guard, Count };
+enum class Role { Civilian, Clerk, Cop, Gangster, Inmate, Guard, Soldier, Count };
 enum class Need { Money, Safety, Food, Company, Count };
 enum class Reaction { Normal, Friendly, Refuse, Flee, Fight, Arrest, Count };
 enum class Base { Strength, Toughness, Quickness, Smarts, Looks, Count };                      // chosen at the start, never change
 enum class Skill { Fighting, Sneaking, Charisma, Endurance, Work, Streetwise, Count };          // get better by doing
 enum class Crime { Theft, TheftFromPerson, Robbery, Battery, BatteryToOfficer, ReducedHomicide, Homicide, BailJumping, FelonyBailJumping,
-	Burglary, HomeBurglary, FalseImprisonment, Kidnapping, RansomKidnapping, Possession, DrugsI, DrugsH, DrugsG, DrugsF, DrugsE, DrugsD, DrugsC, Extortion, Count };
+	Burglary, HomeBurglary, FalseImprisonment, Kidnapping, RansomKidnapping, Possession, DrugsI, DrugsH, DrugsG, DrugsF, DrugsE, DrugsD, DrugsC, Extortion, CivilDisorder, Count };
 enum class Drug { Weed, Cocaine, Pills, Count };
 enum class Home { Street, Parents, Motel, Apartment, House, Count };
 enum class CourtStage { None, Report, Bond, Hearing, Offer, Trial, Count };
@@ -40,7 +40,7 @@ enum class MoodBand { Miserable, Low, Fine, Good, Great, Count };
 enum class Moment
 {
 	GoodMeal, BadMeal, SleptWell, SleptBadly, GoodWork, SloppyWork, Promoted, Fired, WeekDone, Date, Rejected, BrokenUp, Married, NewBaby, Grief,
-	OwnPlace, Evicted, PowerOut, HomeRobbed, Sick, Fresh, WorkedOut, HadFun, WantDone, DreamDone, FacedFear, BadNews, Passed, Failed, Sold, Bargain, Harvest, LostHerd, CloseCall, Mended, HelpedSomebody, Count
+	OwnPlace, Evicted, PowerOut, HomeRobbed, Sick, Fresh, WorkedOut, HadFun, WantDone, DreamDone, FacedFear, BadNews, Passed, Failed, Sold, Bargain, Harvest, LostHerd, CloseCall, Mended, HelpedSomebody, Marched, TownStood, TownFell, Count
 };
 enum class Dread { Hunger, Street, Loss, Violence, Lockup, Count }; // fears you can pick up, and get over
 // What you feel like doing. The dreams come last. Saved by number.
@@ -152,7 +152,7 @@ enum class Site
 	Records, Bridal, Salon, Candy, Dentist, Library, PostOffice,
 	Courthouse, Hospital, Plant, Lanes, PoliceStation, FireStation, DairyFarm, CattleFarm, PotatoFarm, LumberMill, LoggingCamp, FarmSupply, College, CareHome, Church, School, Motel, Block, Elsewhere, Count
 };
-enum class Doing { Sleeping, AtHome, Hiding, Working, Eating, Shopping, Drinking, HavingFun, Reading, Errand, Praying, Studying, Strolling, Sitting, Held, Commuting, Count };
+enum class Doing { Sleeping, AtHome, Hiding, Working, Eating, Shopping, Drinking, HavingFun, Reading, Errand, Praying, Studying, Strolling, Sitting, Held, Commuting, Guarding, Marching, Count };
 // What somebody is up to this hour, and where.
 struct Plan
 {
@@ -248,6 +248,49 @@ struct Npc
 	PersonId HurtBy = Nobody;              // whoever did it last, in case they die of it
 	int HurtHour = -1;                     // one beating is one memory, not one for every punch
 	int DownSince = 0;                     // the hour they were knocked out, which says where they are lying
+};
+
+// The unrest: the government keeps going to war, the town gets angry, and in the end federal troops come. See TownUnrest.cpp.
+enum class UnrestStage { Quiet, Grumbling, Protests, RevoltTalk, Occupied, Won, Truce, Lost, Count }; // saved by number
+enum class Side { None, Town, Troops, Count };
+constexpr int PostCount = 4; // 5th Avenue, the courthouse, the hospital road and the mill road
+struct PostPlace
+{
+	const char* Name;
+	int Work;        // the workplace it guards, index into Workplaces()
+	float X, Y, Yaw; // in the middle of the road, and which way the road runs
+	float Wide;      // how much of the road the barricade fills. The sidewalks stay open
+};
+const std::vector<PostPlace>& PostPlaces();
+constexpr int HeldPost = 200; // what Sim::PostState says when the troops hold it
+struct Unrest
+{
+	int Stage = 0;             // an UnrestStage
+	int Since = 0;             // the hour it began
+	int Anger = 0;             // 0..100
+	int Leaked = 0;            // 1 the town has read the files, 2 somebody made them disappear
+	int Strength = 0;          // of the federal troops, 0..100
+	int NextPush = 0;          // the hour they try to take a post
+	int PushAt = -1;           // which one
+	int Defense = 0;           // what players added to holding it
+	int Taken = 0;             // one bit for each post the troops hold
+	int Held = 0;              // pushes the town has turned back
+	int Told = 0;              // how much of the news has been in the paper
+	int Works[PostCount] = {}; // the barricade at each post, 0..100
+};
+// A player's part in it.
+struct Cause
+{
+	int Side = 0;         // a Side
+	int LastSide = -24;   // the hour they last changed it
+	int Files = 0;        // 0..3 found at the library
+	int LastFile = -24;   // the hour they found one
+	int LastMarch = -24;
+	int LastAct = -1;     // the hour of the last thing they did for either side
+	int LastTruce = -24;
+	int Marked = 0;       // the troops arrest them on sight until this hour
+	int Stood = 0;        // pushes they were there for
+	int LastStood = -1;   // the hour of the push they last stood at
 };
 
 struct Charge
@@ -347,7 +390,8 @@ enum class Task
 	WireRoom, FixPipes, HangCabinets, LayFloor, PaintWalls,
 	DigFooting, PourSlab, RaiseFrame, ShingleRoof,
 	Lesson, Exam,
-	StitchUp, SetBone, DigOut, FirstAid, Count
+	StitchUp, SetBone, DigOut, FirstAid,
+	DigRecords, WinOver, FillSandbags, HoldLine, CheckPapers, CutPower, Broker, Count
 };
 struct TaskFacts
 {
@@ -429,6 +473,7 @@ float DialFeel(const MiniGame& Game, float Value);
 constexpr int FarmSubject = 100;  // plus the kind of farm times ten, plus the chore
 constexpr int HouseSubject = 200; // plus the part of the house
 constexpr int TreeSubject = 50;
+constexpr int UnrestSubject = 60; // plus which post
 constexpr int FavorSubject = 300; // plus which odd job it is
 GameMove BestMove(const MiniGame& Game); // for tests and pictures
 
@@ -485,7 +530,9 @@ enum class Act
 	Bandage, CleanWound, StitchWound, TakeOutBullet, SplintBone, TakePills, // Extra is a BodyPart
 	HelpHurt, Surgery, HospitalBed, Therapy, PayHospital,
 	// Doing something about what a townsperson wants. See TownWishes.cpp
-	GrantWish, Count
+	GrantWish,
+	// The unrest. See TownUnrest.cpp
+	March, JoinTown, JoinTroops, LeaveSide, DigRecords, PublishFiles, BuryFiles, WinOver, Barricade, HoldLine, Sabotage, ManCheckpoint, Inform, Broker, Count
 };
 struct Choice
 {
@@ -535,6 +582,7 @@ struct Nearby
 	bool Court = false;
 	bool Yard = false;   // the tree or the ground belongs to a house
 	Corner At = Corner::Any;
+	int Post = -1;       // a barricade in reach, index into PostPlaces()
 	int Tree = -1;       // a tree in reach, by Sim::LandNumber
 	int Ground = -1;     // the square you could dig, by Sim::LandNumber
 	std::vector<PersonId> Witnesses;
@@ -867,6 +915,8 @@ struct Player
 	std::map<PersonId, Bond> Bonds;
 	std::vector<Expecting> Babies;
 	std::vector<Child> Children;
+
+	Cause Part; // in the unrest
 
 	std::map<PersonId, bool> Secrets; // whose secret they know -> already used against them
 };

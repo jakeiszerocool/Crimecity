@@ -123,6 +123,33 @@ const Quiz TradeRules[] = {
 	{"What does the bubble in a level tell you?", "If it's straight across or straight up", {"How heavy it is", "The temperature", "How long it is"}},
 	{"Which goes in first?", "Wires and pipes, then drywall", {"Paint, then wires", "Carpet, then pipes", "Drywall, then studs"}}};
 
+// The unrest
+
+const Quiz Ledgers[] = {
+	{"Four bills for the same month of the war. Which one is wrong?", "Shells, paid for twice, never delivered", {"Boots, 4,000 pairs", "Fuel for the trucks", "Blankets and tents"}},
+	{"Who got the money?", "A company set up the week before the vote", {"The army's own paymaster", "The state treasurer", "The post office"}},
+	{"The list of the dead went out late. What does the stamp say?", "HOLD UNTIL AFTER THE VOTE", {"PRINTED TWICE BY MISTAKE", "RETURNED, NO POSTAGE", "FILED ON TIME"}},
+	{"Which paper would hold up in court?", "The signed original", {"A photo of a photo", "Somebody's notes about it", "A page with no date"}},
+	{"What do you write down first?", "The box and the page number", {"What you think it means", "The color of the folder", "Who you'll tell"}},
+	{"Two pages give two different dates. Which do you trust?", "The one with the bank's stamp", {"The one that suits you", "The newer paper", "Neither, so you throw both out"}}};
+const char* const Appeals[] = {"Talk about what it costs them", "Ask about their family", "Let them finish, then answer", "Give them something small to do"};
+const Sorted Doubts[] = {{"\"I can't afford to get involved.\"", 0}, {"\"My hours got cut and I've got bills.\"", 0}, {"\"What's it to me? I just want to get paid.\"", 0}, {"\"My sister's boy is over there.\"", 1}, {"\"I've got people to think of.\"", 1}, {"\"My dad served. I don't know what he'd say.\"", 1},
+	{"\"Everybody shouts at me about this. Nobody listens.\"", 2}, {"\"You don't even know what I think.\"", 2}, {"\"Let me tell you something first.\"", 2}, {"\"I'd like to help, but I'm no fighter.\"", 3}, {"\"What could somebody like me do?\"", 3}, {"\"I'm too old for any of this.\"", 3}};
+const Quiz Papers[] = {
+	{"Four cars at the checkpoint. Which one do you pull over?", "The one that turned around when it saw you", {"A nurse going on shift", "The milk truck, right on time", "An older couple with groceries"}},
+	{"Which pass is no good?", "One that ran out yesterday", {"One that's creased", "One signed this morning", "One with coffee on it"}},
+	{"The driver says the truck is empty. What gives it away?", "It's riding low on its springs", {"The driver yawns", "The radio is on", "It has a cracked mirror"}},
+	{"No pass, and somebody bleeding in the back seat. What do you do?", "Wave them through to the hospital", {"Make them wait", "Search the trunk first", "Send them home"}},
+	{"What do you look at first?", "The name and the date", {"The color of the car", "Their shoes", "The weather"}},
+	{"Somebody you know wants through without a pass. What do you do?", "Ask where they're going and write it down", {"Pretend you never met", "Take their keys", "Charge them $20"}}};
+const Quiz PeaceTerms[] = {
+	{"The captain wants every barricade down first. What do you offer?", "Both sides step back at the same hour", {"Nothing, and you walk out", "All of them, right now", "A fight for them"}},
+	{"The committee wants the tax gone. What could they live with?", "A town vote on it, in writing", {"A speech", "A handshake", "A statue"}},
+	{"What about the people the troops took?", "They come home before anybody signs", {"They can stay where they are", "We'll talk about it next year", "What people?"}},
+	{"Somebody shouts a name across the table. What do you do?", "Call ten minutes and start again", {"Shout back", "Write the name down", "Turn off the lights"}},
+	{"What do you never promise?", "Something you can't deliver", {"Fresh coffee", "To come back tomorrow", "To write it all down"}},
+	{"Where do you hold the talks?", "Somewhere neither side holds", {"In the captain's tent", "On top of the barricade", "Over the radio"}}};
+
 // The other kind of work: read them and answer it.
 const char* const Answers[] = {"Put your hand on the phone", "Step back and let them breathe", "Drop your voice and wait", "Hold their eye and say the number again"};
 const Sorted TellSigns[] = {{"Their eyes go to the phone.", 0}, {"One hand slides toward the phone.", 0}, {"They say they need to make a call.", 0}, {"They're shaking too hard to think.", 1}, {"They can't get a word out.", 1}, {"They look like they might faint.", 1},
@@ -217,6 +244,10 @@ void Deal(GameBoard& Out, const MiniGame& Game)
 	case Task::GradePotatoes: AskSort(Out, Game, PotatoThings, PotatoNames, "On the belt: ", ". Where does it go?"); break;
 	case Task::GradeBoards: AskSort(Out, Game, BoardThings, BoardNames, "Off the saw: ", ". Which pile?"); break;
 	case Task::ShakeDown: AskSort(Out, Game, TellSigns, Answers, "", " What do you do?"); break;
+	case Task::DigRecords: AskQuiz(Out, Game, Ledgers); break;
+	case Task::WinOver: AskSort(Out, Game, Doubts, Appeals, "", " What do you do?"); break;
+	case Task::CheckPapers: AskQuiz(Out, Game, Papers); break;
+	case Task::Broker: AskQuiz(Out, Game, PeaceTerms); break;
 	case Task::HelpReader:
 	{
 		const Sorted& Next = Readers[static_cast<size_t>(Luck::Mixed(Luck::Whole(Game), 40, 12)[static_cast<size_t>(Game.Round % 12)])];
@@ -367,7 +398,14 @@ const TaskFacts& FactsOf(Task What)
 		{"Stitch it up", GameKind::Swing, TaskSort::Home, 5, "Push the needle through between breaths.", "Go while the mark is in the green. Neat stitches leave less of a scar."},
 		{"Set the bone", GameKind::Lock, TaskSort::Home, 2, "Pull, and feel for where the ends meet.", "The more it gives, the straighter it is. Crooked bones heal crooked."},
 		{"Get the bullet out", GameKind::Safe, TaskSort::Home, 2, "Go in slowly and feel for metal.", "Close the tweezers where you feel it click."},
-		{"First aid", GameKind::Cards, TaskSort::Home, 3, "", "A paramedic would know this."}};
+		{"First aid", GameKind::Cards, TaskSort::Home, 3, "", "A paramedic would know this."},
+		{"Search the records", GameKind::Cards, TaskSort::Home, 4, "", ""},
+		{"Talk them round", GameKind::Cards, TaskSort::Home, 3, "", "Listen to what's really bothering them."},
+		{"Fill the sandbags", GameKind::Fill, TaskSort::Home, 3, "Stop when the bag is full.", "Half a bag stops nothing. Too full and nobody can lift it."},
+		{"Hold the line", GameKind::Swing, TaskSort::Home, 5, "Stay down, and move when it goes quiet.", "Go while the mark is in the green. Every slip can get you hurt."},
+		{"Check papers", GameKind::Cards, TaskSort::Work, 4, "", ""},
+		{"Cut the power", GameKind::Wires, TaskSort::Crime, 2, "Which cable runs to their floodlights?", "Follow it with your eyes before you cut."},
+		{"Make peace", GameKind::Cards, TaskSort::Home, 4, "", "Three out of four, or nobody signs."}};
 	static_assert(sizeof(List) / sizeof(List[0]) == static_cast<size_t>(Task::Count), "one row for every task");
 	return List[static_cast<int>(What)];
 }
@@ -391,7 +429,7 @@ GameBoard BoardOf(const MiniGame& Game)
 	if (Facts.Kind == GameKind::Wires)
 	{
 		const int Count = 4 + (Game.Skill < 4 ? 1 : 0);
-		Out.EndName = Game.What == Task::CutAlarm ? "Siren" : Game.What == Task::FixPins ? "Stuck arm" : Game.What == Task::MendFence ? "Broken post" : Game.What == Task::WireRoom ? "Dead outlet" : "Dead part";
+		Out.EndName = Game.What == Task::CutAlarm ? "Siren" : Game.What == Task::FixPins ? "Stuck arm" : Game.What == Task::MendFence ? "Broken post" : Game.What == Task::WireRoom ? "Dead outlet" : Game.What == Task::CutPower ? "Floodlights" : "Dead part";
 		Out.Ends = Luck::Mixed(Game, 20, Count);
 		Out.Goal = Luck::Below(Game, 30, Count);
 		for (int Index = 0; Index < Count; ++Index) { Out.Options.push_back(std::to_string(Index + 1)); if (Out.Ends[static_cast<size_t>(Index)] == Out.Goal) { Out.Answer = Index; } }

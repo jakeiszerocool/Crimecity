@@ -128,7 +128,7 @@ void ATownNpc::Act(float DeltaSeconds)
 	for (TActorIterator<ATownPlayer> It(GetWorld()); It; ++It)
 	{
 		const double Distance = FVector::DistSquared(It->GetActorLocation(), GetActorLocation());
-		if (Distance < Best && !(It->IsJailed() && Is(Town::Role::Cop)) && CanSee(*It)) { Best = Distance; Closest = *It; }
+		if (Distance < Best && !(It->IsJailed() && (Is(Town::Role::Cop) || Is(Town::Role::Soldier))) && CanSee(*It)) { Best = Distance; Closest = *It; }
 	}
 
 	if (Closest && Sim.Spotted(Closest->GetPersonId(), PersonId))
@@ -206,14 +206,15 @@ void ATownNpc::PickWander(const Town::Npc& Me, double Now)
 	NextStuck = Now + 1.0;
 	StuckSpot = FVector::ZeroVector;
 	const bool bHome = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().IsHome(PersonId);
-	if (!bHome && Walks.Num() > 0 && FMath::FRand() < 0.35f * Town::LeanOf(Me, Town::Bent::Roams))
+	const bool bGuard = Is(Town::Role::Soldier); // a post is a post
+	if (!bHome && !bGuard && Walks.Num() > 0 && FMath::FRand() < 0.35f * Town::LeanOf(Me, Town::Bent::Roams))
 	{
 		WanderSpot = Walks[FMath::RandRange(0, Walks.Num() - 1)] + FVector(FMath::FRandRange(-200.0, 200.0), FMath::FRandRange(-200.0, 200.0), 0.0);
 		NextWander = Now + FVector::Dist2D(WanderSpot, GetActorLocation()) / 120.0;
 		return;
 	}
 	const bool bStreet = !bHome && Me.House >= 0 && Me.Where == Town::Place::City && Walks.Num() == 0; // up and down the sidewalk, which runs east
-	const double Range = Is(Town::Role::Clerk) ? 120.0 : bHome ? 150.0 : bStreet ? 1500.0 : 500.0;
+	const double Range = Is(Town::Role::Clerk) || bGuard ? 120.0 : bHome ? 150.0 : bStreet ? 1500.0 : 500.0;
 	WanderSpot = HomeSpot + FVector(FMath::FRandRange(-Range, Range), FMath::FRandRange(-Range, Range) * (bStreet ? 0.06 : 0.5), 0.0);
 	if (bStreet) { NextWander = Now + FVector::Dist2D(WanderSpot, GetActorLocation()) / 120.0; }
 }

@@ -306,12 +306,13 @@ std::vector<Choice> Sim::Choices(PersonId PlayerId, const Nearby& Here) const
 		Add(Out, Act::GetToKnow, "Get to know them");
 		const auto Known = Human->Secrets.find(Here.Who);
 		if (Known != Human->Secrets.end() && !Known->second) { Add(Out, Act::Pressure, "Use their secret against them"); }
-		else if (ReactTo(Here.Who, PlayerId) == Reaction::Arrest) { Add(Out, Act::Pressure, "Offer a bribe"); }
+		else if (Person->Job == Role::Cop && ReactTo(Here.Who, PlayerId) == Reaction::Arrest) { Add(Out, Act::Pressure, "Offer a bribe"); }
 		if (Person->CrewOf == PlayerId) { Add(Out, Act::Recruit, "Let them go from your crew"); }
-		else if (Person->Job != Role::Cop && OpinionOf(Here.Who, PlayerId).Trust >= TrustToJoin(*Person)) { Add(Out, Act::Recruit, "Hire them for your crew"); }
+		else if (!IsLaw(*Person) && OpinionOf(Here.Who, PlayerId).Trust >= TrustToJoin(*Person)) { Add(Out, Act::Recruit, "Hire them for your crew"); }
 		WishChoices(*Human, *Person, Out);
 		if (Human->BreakIn == 0) { RomanceChoices(*Human, *Person, Out); } // nor with somebody who broke in
 	}
+	UnrestChoices(*Human, Here, Out); // while it lasts, it's what everybody is there for
 	LootChoices(*Human, Here, Out);
 	InsideHouseChoices(*Human, Here, Out);
 	StreetChoices(*Human, Here, Out);
@@ -374,6 +375,9 @@ std::string Sim::Do(PersonId PlayerId, const Nearby& Here, Act What, int Extra)
 	case Act::DoTime: case Act::WorkDetail: case Act::WorkOut: case Act::AskGuard: case Act::LetIn: case Act::SendAway: return DoInside(Human, Here, What);
 	case Act::Burgle: case Act::RobHouse: case Act::Knock: case Act::GoIn: case Act::TakeItem: case Act::Leave: case Act::WakeThem: case Act::ShutAlarm: return DoHouse(Human, Here, What);
 	case Act::SearchStash: case Act::StealStash: case Act::ReturnWallet: case Act::PickPocket: case Act::SellThings: case Act::UseThing: return DoLoot(Human, Here, What, Extra);
+	case Act::March: case Act::JoinTown: case Act::JoinTroops: case Act::LeaveSide: case Act::DigRecords: case Act::PublishFiles: case Act::BuryFiles: case Act::WinOver:
+	case Act::Barricade: case Act::HoldLine: case Act::Sabotage: case Act::ManCheckpoint: case Act::Inform: case Act::Broker:
+		return DoUnrest(Human, Here, What);
 	case Act::LetSkillDecide: return SkillDecides(Human, Here);
 	case Act::StopGame: Human.Game.Active = false; Human.Game.Won = false; return std::string();
 	default: return DoCourt(Human, What);

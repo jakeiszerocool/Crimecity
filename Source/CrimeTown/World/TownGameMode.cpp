@@ -7,6 +7,7 @@
 #include "Player/TownPlayer.h"
 #include "TimerManager.h"
 #include "UI/TownHud.h"
+#include "World/TownBarricades.h"
 #include "World/TownGameState.h"
 #include "World/TownInterior.h"
 #include "World/TownLand.h"
@@ -33,6 +34,7 @@ void ATownGameMode::StartPlay()
 	World->SpawnActor<ATownLockup>();
 	Land = World->SpawnActor<ATownLand>();
 	Sites = World->SpawnActor<ATownLots>();
+	Barricades = World->SpawnActor<ATownBarricades>();
 	// The people from the houses around downtown are out and about from the start. Everyone else exists once a player comes close.
 	Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 	for (const int32 House : ClosestHouses(FVector::ZeroVector, 14)) { Sim.MeetHousehold(House); }
@@ -188,10 +190,17 @@ void ATownGameMode::SpawnPeople(int32 Count)
 	}
 }
 
+void ATownGameMode::StartUnrest(int32 Stage)
+{
+	GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().SkipToUnrest(static_cast<Town::UnrestStage>(FMath::Clamp(Stage, 0, static_cast<int32>(Town::UnrestStage::Count))));
+	SyncPeople();
+	for (TActorIterator<ATownPlayer> It(GetWorld()); It; ++It) { It->RefreshFromTown(); }
+}
+
 namespace
 {
 // What kind of place a body was put in. Anything lower is a Town::Place: a cell in the jail or the prison.
-constexpr uint8 InRoom = 100, InBed = 101, OnBlock = 102, Downtown = 200, OutOfTown = 201;
+constexpr uint8 InRoom = 100, InBed = 101, OnBlock = 102, OnGuard = 111, Downtown = 200, OutOfTown = 201; // OnGuard and the four after it are the police station and the posts
 
 FVector CellSpot(const Town::Npc& Person, int32 Number)
 {
@@ -306,6 +315,18 @@ void ATownGameMode::ShowOnBlock(const Town::Npc& Person, int32 Number)
 	DropBody(Person.Id);
 }
 
+// Soldiers stand where the brain posts them, and move when a road changes hands.
+void ATownGameMode::StandGuard(const Town::Npc& Person, int32 Number)
+{
+	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+	const int32 Post = Sim.GuardPost(Person.Id);
+	const uint8 Kind = static_cast<uint8>(OnGuard + Post);
+	const TObjectPtr<ATownNpc>* Body = Bodies.Find(Person.Id);
+	if (Body && IsValid(*Body) && (BodyPlaces.FindRef(Person.Id) == Kind || Sim.IsOut(Person.Id))) { return; }
+	DropBody(Person.Id);
+	AddBody(Person, FTransform(ATownBarricades::GuardSpot(Post, Number)), Kind);
+}
+
 void ATownGameMode::SyncInteriors()
 {
 	const Town::Sim& Sim = GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
@@ -388,6 +409,7 @@ void ATownGameMode::SyncPeople()
 	SyncInteriors();
 	if (Land) { Land->Sync(); }
 	if (Sites) { Sites->Sync(); }
+	if (Barricades) { Barricades->Sync(); }
 	SyncBodies();
 }
 
@@ -431,6 +453,7 @@ void ATownGameMode::SyncBodies()
 			const uint8 Kind = Body && IsValid(*Body) ? BodyPlaces.FindRef(Person.Id) : 0;
 			const bool bRegular = Town::WalksDowntown(Person);
 			if (Person.Where != Town::Place::City && Person.Where != Town::Place::Motel) { DropBody(Person.Id); }
+			else if (Person.Job == Town::Role::Soldier) { StandGuard(Person, Number); }
 			else if (bRegular || Kind == Downtown || Kind == OutOfTown || (Kind != OnBlock && Person.House >= 0 && Town::HasBody(Sim.PlanOf(Person.Id)))) { SendOut(Person); }
 			else { ShowOnBlock(Person, Number); }
 			continue;

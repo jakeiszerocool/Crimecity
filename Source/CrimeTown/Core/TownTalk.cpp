@@ -39,8 +39,7 @@ std::set<std::string> Words(const std::string& Text)
 std::string ShortName(const std::string& Name)
 {
 	const size_t Space = Name.find(' ');
-	const bool bTitle = Name.rfind("Officer ", 0) == 0 || Name.rfind("Deputy ", 0) == 0;
-	const std::string Part = bTitle ? Name.substr(Space + 1) : Name.substr(0, Space);
+	const std::string Part = HasTitle(Name) ? Name.substr(Space + 1) : Name.substr(0, Space);
 	std::string Out;
 	for (const char Letter : Part) { Out += static_cast<char>(std::tolower(static_cast<unsigned char>(Letter))); }
 	return Out;
@@ -169,6 +168,7 @@ std::string BuildNpcPrompt(const Sim& World, PersonId NpcId, PersonId SpeakerId,
 		}
 	}
 
+	Out += World.UnrestFacts(NpcId);
 	Out += "\nEverything you know about recent events:\n";
 	if (Person.Memories.empty()) { Out += "- Nothing unusual.\n"; }
 	const size_t First = Person.Memories.size() > 12 ? Person.Memories.size() - 12 : 0;

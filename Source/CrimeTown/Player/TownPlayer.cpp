@@ -17,6 +17,7 @@
 #include "Player/TownPlayComponent.h"
 #include "Player/TownTalkComponent.h"
 #include "UI/TownHud.h"
+#include "World/TownBarricades.h"
 #include "World/TownGameMode.h"
 #include "World/TownInterior.h"
 #include "World/TownLand.h"
@@ -325,6 +326,7 @@ Town::Nearby ATownPlayer::LookAround() const
 		if (Share < Closest) { Closest = Share; Here.Spot = Index; }
 	}
 	Here.Court = ShareOf(-9830.f, -38920.f, 4500.f) < 1.0;
+	Here.Post = FindPost(Me, 1500.0);
 	if (Here.Spot < 0 && Here.Work < 0)
 	{
 		const int32 Lot = FindLot(Me, 1300.0);

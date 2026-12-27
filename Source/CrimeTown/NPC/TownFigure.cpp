@@ -90,6 +90,7 @@ void UTownFigure::Show(const FTownLooks& InLooks)
 	{
 	case Town::Role::Clerk: Top = Tint(52, 138, 72); bSleeves = false; break;
 	case Town::Role::Cop: Top = Tint(26, 44, 104); Bottom = Tint(22, 26, 42); Hat = Bottom; bHat = bSleeves = true; break;
+	case Town::Role::Soldier: Top = Tint(92, 96, 66); Bottom = Tint(78, 80, 56); Hat = Bottom; bHat = bSleeves = true; break;
 	case Town::Role::Gangster: Top = Tint(120, 22, 26); Bottom = Tint(28, 28, 32); bSleeves = true; break;
 	case Town::Role::Inmate: Top = Bottom = Tint(232, 112, 24); bSleeves = false; break;
 	case Town::Role::Guard: Top = Tint(96, 104, 112); Bottom = Tint(40, 44, 52); Hat = Bottom; bHat = bSleeves = true; break;

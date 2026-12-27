@@ -112,12 +112,12 @@ ChoiceGroup GroupOf(Act What)
 	case Act::ChooseBody: case Act::AddPoint: case Act::StartOver: case Act::FinishSetup: return ChoiceGroup::Setup;
 	case Act::Business: case Act::GetToKnow: case Act::Pressure: case Act::Recruit: case Act::Flirt: case Act::AskOut: case Act::GoOnDate: case Act::SpendNight:
 	case Act::TryForBaby: case Act::Propose: case Act::BreakUp: case Act::BuySome: case Act::BuyBulk: case Act::OfferGoods: case Act::Kidnap: case Act::WakeThem: case Act::AskGuard:
-	case Act::PickPocket: case Act::SellThings: case Act::DemandMoney: case Act::CollectMoney: case Act::FollowTarget: case Act::StrikeTarget: case Act::HelpHurt: case Act::GrantWish:
+	case Act::PickPocket: case Act::SellThings: case Act::DemandMoney: case Act::CollectMoney: case Act::FollowTarget: case Act::StrikeTarget: case Act::HelpHurt: case Act::GrantWish: case Act::WinOver: case Act::Inform:
 		return ChoiceGroup::Person;
 	case Act::DropWant: return ChoiceGroup::Wants;
 	case Act::Bandage: case Act::CleanWound: case Act::StitchWound: case Act::TakeOutBullet: case Act::SplintBone: case Act::TakePills: return ChoiceGroup::Body;
 	case Act::FamilyTime: case Act::SleepRough: case Act::DemandRansom: case Act::Release:
-	case Act::Ride: case Act::UseThing: case Act::LetSkillDecide: case Act::StopGame: return ChoiceGroup::Anytime;
+	case Act::Ride: case Act::UseThing: case Act::LetSkillDecide: case Act::StopGame: case Act::LeaveSide: return ChoiceGroup::Anytime;
 	default: return ChoiceGroup::Place;
 	}
 }
@@ -128,7 +128,7 @@ bool IsCrime(Act What)
 	{
 	case Act::Pressure: case Act::BuySome: case Act::BuyBulk: case Act::OfferGoods: case Act::Kidnap: case Act::DemandRansom: case Act::AskGuard:
 	case Act::Burgle: case Act::RobHouse: case Act::TakeItem: case Act::BagUp: case Act::DemandMoney: case Act::CollectMoney: case Act::FollowTarget: case Act::StrikeTarget: case Act::LoseEvidence:
-	case Act::StealStash: case Act::PickPocket: case Act::SellThings: case Act::ShutAlarm: return true;
+	case Act::StealStash: case Act::PickPocket: case Act::SellThings: case Act::ShutAlarm: case Act::HoldLine: case Act::Sabotage: return true;
 	default: return false;
 	}
 }
@@ -151,6 +151,12 @@ std::string Sim::PlaceName(PersonId PlayerId, const Nearby& Here) const
 		Out = Mine ? (Mine->Stage < BuildStages ? "Your building site" : "Your house") : IsForSale(Here.House) ? (bLot ? "An empty lot, for sale" : "A house for sale") : IsVacant(Here.House) ? "An empty house" : "Somebody's house";
 	}
 	else if (Here.Tree >= 0) { Out = TreeState(Here.Tree) == 1 ? "A stump" : TreeState(Here.Tree) == 2 ? "A young tree" : "A tree"; }
+	const int Post = PostAt(Here), Built = PostState(Post);
+	if (Built >= 0)
+	{
+		if (Here.Post >= 0 && !Here.Court && Here.Spot < 0 && Here.Work < 0) { Out = Capital(PostPlaces()[static_cast<size_t>(Post)].Name); }
+		Out += Built == HeldPost ? ", held by the troops" : ", barricaded";
+	}
 	if (Here.Stash >= 0 && Here.StashOf <= StashKind::Wallet && !IsSearched(Here.StashOf, Here.Stash))
 	{
 		static const char* const Names[] = {"a trash can", "a dumpster", "a mailbox", "a parked car", "a lost wallet"};
@@ -176,11 +182,12 @@ PersonCard Sim::CardOf(PersonId PlayerId, PersonId NpcId) const
 		if (!Wanted.empty()) { Out.Wants = "Wants " + Wanted; }
 		if (!Person->Goal.empty() && Noticed.size() >= 2) { Out.Dream = "Hopes to " + Person->Goal + (Person->GoalProgress >= 0.75f ? ", and is nearly there" : Person->GoalProgress >= 0.4f ? ", and is about halfway" : ""); }
 	}
-	static const char* const Roles[] = {"Townsperson", "Store clerk", "Police officer", "Gangster", "Inmate", "Guard"};
+	static const char* const Roles[] = {"Townsperson", "Store clerk", "Police officer", "Gangster", "Inmate", "Guard", "Federal soldier"};
 	Out.Name = Person->Name;
 	const std::string Job = Person->Job == Role::Civilian || Person->Job == Role::Clerk ? JobText(NpcId) : std::string();
 	Out.About = !Job.empty() ? Capital(Job) : Person->Job == Role::Civilian && Person->Trade >= 0 && HasMet(PlayerId, NpcId) ? TradeText(*Person) : Roles[static_cast<int>(Person->Job)];
 	if (Person->Where == Place::Away) { Out.About += ", moved away"; }
+	else if (IsDetained(NpcId)) { Out.About += ", taken by the troops"; }
 	else if (PlanOf(NpcId).What == Doing::Working && !IsSleeping(NpcId) && !IsOut(NpcId)) { Out.About += ", on the clock"; }
 	if (Person->HeldBy == PlayerId) { Out.About += ", held by you"; }
 	else if (IsOut(NpcId)) { Out.About += ", out cold"; }
@@ -223,6 +230,8 @@ std::vector<JournalEntry> Sim::Journal(PersonId PlayerId) const
 	Note("Jobs", Jobs);
 	std::string Law = LawText(*Human);
 	Note("The law", Law.empty() ? Law : Law.substr(1));
+
+	Note("The unrest", UnrestText(PlayerId));
 
 	std::string Wanted;
 	for (const WantCard& Next : WantsOf(PlayerId)) { Join(Wanted, (Next.bDream ? "Dream: " : "") + Next.Text + (Next.Done > 0.f ? " (" + std::to_string(static_cast<int>(100.f * Next.Done)) + "%)" : "")); }

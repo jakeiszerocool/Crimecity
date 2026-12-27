@@ -383,9 +383,35 @@ void StartTownShots(ATownHud* Hud)
 		Steps.Add([Shoot, View](ATownHud&, ATownPlayer&) { Shoot(View.Name); });
 	}
 
+	// The unrest: the town's barricade on 5th Avenue, then the same road held by the troops, with soldiers around it.
+	for (const bool bTroops : {false, true})
+	{
+		Steps.Add([bTroops](ATownHud&, ATownPlayer& Me)
+		{
+			ATownGameMode* Mode = Me.GetWorld()->GetAuthGameMode<ATownGameMode>();
+			if (!Mode) { return; }
+			if (IConsoleVariable* Sky = IConsoleManager::Get().FindConsoleVariable(TEXT("town.Hour"))) { Sky->Set(13.f); } // in daylight, whatever hour the pictures before it needed
+			Mode->StartUnrest(static_cast<int32>(bTroops ? Town::UnrestStage::Lost : Town::UnrestStage::RevoltTalk));
+			const FRotator Facing(-4.0, 0.0, 0.0);
+			Me.TeleportTo(FVector(2050.0, -650.0, 110.0), FRotator(0.0, 0.0, 0.0), false, true);
+			if (Me.GetController()) { Me.GetController()->SetControlRotation(Facing); }
+		});
+		for (int32 Wait = 0; Wait < 3; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); }
+		Steps.Add([Check, bTroops](ATownHud&, ATownPlayer& Me)
+		{
+			const Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
+			int32 Soldiers = 0;
+			for (TActorIterator<ATownNpc> It(Me.GetWorld()); It; ++It) { const Town::Npc* Person = Sim.FindNpc(It->GetPersonId()); Soldiers += Person && Person->Job == Town::Role::Soldier; }
+			Check((Soldiers > 0) == bTroops, TEXT("soldiers in town exactly when they should be"));
+			Check(Me.LookAround().Post == 0, TEXT("the barricade on 5th Avenue in reach"));
+		});
+		Steps.Add([Shoot, bTroops](ATownHud&, ATownPlayer&) { Shoot(bTroops ? TEXT("61_checkpoint") : TEXT("60_barricade")); });
+	}
+
 	// With -TownMonkey, somebody who picks anything they can, all over town, at twenty times the speed. It finds crashes, not fun.
 	const int32 Rounds = FParse::Param(FCommandLine::Get(), TEXT("TownMonkey")) ? 120 : 0;
 	const TSharedRef<FRandomStream> Dice = MakeShared<FRandomStream>(20261226);
+	if (Rounds > 0) { Steps.Add([](ATownHud&, ATownPlayer& Me) { if (ATownGameMode* Mode = Me.GetWorld()->GetAuthGameMode<ATownGameMode>()) { Mode->StartUnrest(static_cast<int32>(Town::UnrestStage::Occupied)); } }); } // with troops in town there is more to pick from
 	for (int32 Round = 0; Round < Rounds; ++Round)
 	{
 		Steps.Add([Dice, Round, Queue](ATownHud& Hud2, ATownPlayer& Me)
@@ -399,8 +425,9 @@ void StartTownShots(ATownHud* Hud)
 			if (Who.Inside == -1)
 			{
 				const int32 Spots = static_cast<int32>(Town::Spots().size()), Works = static_cast<int32>(Town::Workplaces().size()), Lots = static_cast<int32>(Town::Lots().size());
-				const int32 To = Dice->RandRange(0, Spots + Works + Lots - 1);
-				const FVector2D At = To < Spots ? FVector2D(Town::Spots()[static_cast<size_t>(To)].X, Town::Spots()[static_cast<size_t>(To)].Y)
+				const int32 To = Dice->RandRange(0, Spots + Works + Lots - 1), Post = Round % 5 == 2 ? Dice->RandRange(0, Town::PostCount - 1) : INDEX_NONE;
+				const FVector2D At = Post != INDEX_NONE ? FVector2D(Town::PostPlaces()[static_cast<size_t>(Post)].X, Town::PostPlaces()[static_cast<size_t>(Post)].Y + 900.f)
+					: To < Spots ? FVector2D(Town::Spots()[static_cast<size_t>(To)].X, Town::Spots()[static_cast<size_t>(To)].Y)
 					: To < Spots + Works ? FVector2D(Town::Workplaces()[static_cast<size_t>(To - Spots)].X, Town::Workplaces()[static_cast<size_t>(To - Spots)].Y)
 					: FVector2D(Town::Lots()[static_cast<size_t>(To - Spots - Works)].X, Town::Lots()[static_cast<size_t>(To - Spots - Works)].Y);
 				Me.TeleportTo(FVector(At.X, At.Y, 110.0), FRotator(0.0, 90.0 * (Round % 4), 0.0), false, true);

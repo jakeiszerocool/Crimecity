@@ -113,6 +113,36 @@ Crime takes steps too, and each step can go wrong.
 
 People who saw it remember, talk, and testify. See [LAW.md](LAW.md).
 
+## The unrest
+
+A late-game story that moves by itself, whether or not you take part. The government goes to war again, this time alongside Israel, and a war tax comes out of every paycheck. From there the town gets angrier.
+
+| Stage | Starts, if you do nothing | What changes |
+| --- | --- | --- |
+| Grumbling | Day 10, four months in on the game's calendar | War tax of 4%, news about the war and the aid money |
+| Protests | Around day 21 | Marches at the courthouse. Government files turn up at the library |
+| Talk of revolution | Around day 34 | A town committee signs people up. The first sandbags go across the roads |
+| Troops in town | Around day 46 | Curfew from 10 PM to 5 AM, seven soldiers, and an attack every two or three days on one of four roads |
+| The end | | The town wins, both sides sign a truce, the committee stands down before the troops ever come, or the troops take all four roads. If they do, it can start again a month later |
+
+**Going either way:**
+
+- **With the town:** march, talk neighbors round, build barricades out of your own boards and logs, stand in the street when the troops come, and cut the power to their checkpoints.
+- **With the government:** talk people down, check papers for pay, and give up names. Talk enough people down early and the troops never come.
+- **Neither:** pay the tax, stay in after ten, or get both sides to sit down together.
+
+**The files** show that two made-up officials, Defense Secretary Conrad Vail and Senator Dana Strand, got rich off the war and held back the list of the dead. Print them and the town stands firmer. Sell them and you're $3,000 up, unless somebody saw.
+
+**People disagree.** Where somebody stands comes from their traits, how angry the town is, what happened to their family, and who has talked to them. Some want the war stopped, some say you don't walk out on an ally, and a lot of them just want to get to work.
+
+**It shows in people's days.** Anybody from around downtown who is angry enough marches on 5th Avenue from 5 to 7 PM, once work is done. Soldiers stand at their posts around the clock. During the curfew only people with a night job are out.
+
+**Who the anger is aimed at:** what a government decides, and the made-up officials who took money for it. Nobody in the story blames a people or a religion for the war, and people in town cut you off if you do. No real official is named.
+
+The barricades and checkpoints stand in real streets, and the higher the barricade, the more there is to see. In a script that played it over and over, a town left alone lost all 8 times and a good defense won all 8. A clumsy one lost 14 times out of 32, won 9 and signed a truce 9 times.
+
+To see it without waiting, open the console and type `StartUnrest 4`. The number is the row in the table.
+
 ## Is every life worth living?
 
 A script played 60 game days of each career at 75% of perfect, six times over. This is the average money plus belongings at the end. It is a tool for balance and says nothing about fun.
@@ -149,7 +179,7 @@ Crime pays fast at first: the burglar made $5,500 in the first week. Then the co
 
 **Loot:** what's in a container comes from its number and the day, so walking away or loading a save doesn't change it. Trash refills after three days, cars after two, most others after one. After three empty ones in a row, the next has something. Prices depend on who you sell to.
 
-**Mini-games:** seven kinds of play stand in for 71 tasks, each with its own words, colors and picture. They are worked out from one number, so the host can check every move and the screen only draws. Skill makes them more forgiving, and nothing needs button mashing. At work they only add to the pay; failing a crime has the usual consequences.
+**Mini-games:** seven kinds of play stand in for 78 tasks, each with its own words, colors and picture. They are worked out from one number, so the host can check every move and the screen only draws. Skill makes them more forgiving, and nothing needs button mashing. At work they only add to the pay; failing a crime has the usual consequences.
 
 **Limits:** everyone who can be dated, hurt or taken is an adult. Children are kept in a separate list that no crime can reach. Intimate scenes happen off screen and both people have to want them. Drug work is weighing and bagging, with no recipes.
 

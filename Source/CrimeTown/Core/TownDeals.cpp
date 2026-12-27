@@ -405,6 +405,7 @@ std::string Sim::Recruit(PersonId PlayerId, PersonId NpcId)
 	}
 	if (Person->CrewOf != Nobody) { return Person->Name + " already works for " + NameOf(Person->CrewOf) + "."; }
 	if (Person->Job == Role::Cop) { return "Cops don't join crews."; }
+	if (Person->Job == Role::Soldier) { return Person->Name + " already takes orders from somebody."; }
 	if (!WillDeal(NpcId, PlayerId) || OpinionOf(NpcId, PlayerId).Trust < TrustToJoin(*Person)) { return Person->Name + " doesn't trust you enough to work for you."; }
 	if (CrewSize(PlayerId) >= CrewLimit(PlayerId)) { return "You can't lead more people yet. More charisma lets you."; }
 	Person->CrewOf = PlayerId;

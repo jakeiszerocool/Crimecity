@@ -64,7 +64,7 @@ GameStyle StyleOf(Task What)
 }
 
 bool IsCrimeTask(Task What) { return FactsOf(What).Sort == TaskSort::Crime; }
-bool IsAboutPerson(Task What) { return What == Task::LiftWallet || What == Task::ShakeDown || What == Task::FollowThem || What == Task::Strike || What == Task::FirstAid; }
+bool IsAboutPerson(Task What) { return What == Task::LiftWallet || What == Task::ShakeDown || What == Task::FollowThem || What == Task::Strike || What == Task::FirstAid || What == Task::WinOver; }
 bool IsAboutPerson(const MiniGame& Game) { return IsAboutPerson(Game.What) || Game.Subject >= FavorSubject; }
 
 // Where the moving bar stands, 0..1. A pour only rises. Everything else wanders back and forth.
@@ -145,6 +145,11 @@ void Sim::BeginGame(Player& Who, Task What, const Nearby& Here, int Subject, int
 	case Task::WireRoom: case Task::FixPipes: case Task::HangCabinets: case Task::LayFloor: case Task::PaintWalls: case Task::DigFooting: case Task::PourSlab: case Task::RaiseFrame: case Task::ShingleRoof:
 		Fresh.Skill = Level(Skill::Work) + (HasDegree(Who, Course::BuildingTrades) ? 4 : 0); break;
 	case Task::StitchUp: case Task::SetBone: case Task::DigOut: case Task::FirstAid: Fresh.Skill = MedicSkill(Who); break;
+	case Task::DigRecords: Fresh.Skill = 2 * Trait(Base::Smarts) + Level(Skill::Work) / 2; break;
+	case Task::WinOver: case Task::Broker: Fresh.Skill = Level(Skill::Charisma) + (Has(Who.Id, Perk::GoodListener) ? 2 : 0); break;
+	case Task::HoldLine: Fresh.Skill = (Level(Skill::Fighting) + Level(Skill::Endurance)) / 2 + Trait(Base::Toughness); break;
+	case Task::CheckPapers: Fresh.Skill = Level(Skill::Streetwise) + Trait(Base::Smarts); break;
+	case Task::CutPower: Fresh.Skill = Level(Skill::Sneaking) + Trait(Base::Quickness); Fresh.MaxMisses = 1; break;
 	default: Fresh.Skill = Level(Skill::Work); break;
 	}
 	// Some people have eyes in the back of their head. Others wouldn't notice a parade.
@@ -247,6 +252,7 @@ std::string Sim::EndGame(Player& Who, const Nearby& Here, bool bWon, float Quali
 	case Task::BagUp: return Bagged(Who, Done.Subject, Quality);
 	case Task::StitchUp: case Task::SetBone: case Task::DigOut: return Treated(Who, Done.What, Done.Subject, Quality);
 	case Task::FirstAid: return FirstAided(Who, Done.Who, Quality);
+	case Task::DigRecords: case Task::WinOver: case Task::FillSandbags: case Task::HoldLine: case Task::CheckPapers: case Task::CutPower: case Task::Broker: return UnrestDone(Who, Done, Here, bWon, Quality);
 	case Task::Cook: Cooked(Who, Quality); return Hurting(Quality >= 0.75f ? "That smells good, and it tastes better." : Quality >= 0.4f ? "Edible. You've had worse." : "Half of it is black and the other half is raw. You eat it anyway.");
 	case Task::Exercise: Trained(Who, Quality); return Hurting(Quality >= 0.75f ? "Your arms shake, in a good way." : "You call it early.");
 	case Task::FixJunk: return FixedJunk(Who, Quality);

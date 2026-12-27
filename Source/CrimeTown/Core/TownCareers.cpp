@@ -44,7 +44,7 @@ void Sim::CareerChoices(const Player& Who, const Nearby& Here, std::vector<Choic
 		if (bTable && Who.Goods[Index] >= Size && Who.SmallBags > 0) { Offer(Act::BagUp, Index, std::string("Weigh and bag ") + ToText(static_cast<Drug>(Index)) + " (" + std::to_string(std::min(std::min(BagsAtOnce, Who.SmallBags), Who.Goods[Index] / Size)) + " bags)"); }
 	}
 	const Npc* Person = FindNpc(Here.Who);
-	if (!Person || !Person->Alive || Person->HeldBy != Nobody || IsSleeping(Here.Who) || Person->Job == Role::Cop || Person->Job == Role::Guard || Person->Job == Role::Inmate || InCustody(Who.Id)) { return; }
+	if (!Person || !Person->Alive || Person->HeldBy != Nobody || IsSleeping(Here.Who) || IsLaw(*Person) || Person->Job == Role::Guard || Person->Job == Role::Inmate || InCustody(Who.Id)) { return; }
 	const auto Racketed = Who.Rackets.find(Here.Who);
 	if (Racketed == Who.Rackets.end())
 	{

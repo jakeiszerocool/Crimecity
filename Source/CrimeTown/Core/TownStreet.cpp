@@ -48,7 +48,7 @@ std::string Sim::AskAround(PersonId PlayerId, PersonId NpcId, const std::string&
 	const bool bAsked = std::any_of(std::begin(Words), std::end(Words), [&Text](const char* Word) { return Text.find(Word) != std::string::npos; });
 	const Npc* Person = FindNpc(NpcId);
 	Player* Human = FindPlayer(PlayerId);
-	if (!bAsked || !Person || !Human || Person->Job == Role::Cop || !WillDeal(NpcId, PlayerId) || OpinionOf(NpcId, PlayerId).Trust < TipTrust / LeanOf(*Person, Bent::Daring)) { return std::string(); }
+	if (!bAsked || !Person || !Human || IsLaw(*Person) || !WillDeal(NpcId, PlayerId) || OpinionOf(NpcId, PlayerId).Trust < TipTrust / LeanOf(*Person, Bent::Daring)) { return std::string(); }
 	std::vector<PersonId> Sellers = Person->Tips;
 	if (Person->Sells >= 0) { Sellers.insert(Sellers.begin(), NpcId); }
 	for (PersonId Id : Sellers)
@@ -140,7 +140,7 @@ void Sim::StreetChoices(const Player& Who, const Nearby& Here, std::vector<Choic
 			if (bReady && Person->Sells != Index) { Offer(Act::OfferGoods, Index, std::string("Offer them ") + ToText(static_cast<Drug>(Index))); }
 		}
 	}
-	if (Person && Person->Alive && Person->HeldBy == Nobody && Person->Job != Role::Cop && Person->Where == Place::City) { Offer(Act::Kidnap, 0, "Kidnap them"); }
+	if (Person && Person->Alive && Person->HeldBy == Nobody && !IsLaw(*Person) && Person->Where == Place::City) { Offer(Act::Kidnap, 0, "Kidnap them"); }
 	if (bSleeping && !IsOut(Person->Id)) { Offer(Act::WakeThem, 0, "Wake them up"); }
 	if (Here.House >= 0 && Who.Inside == -1)
 	{
@@ -190,7 +190,7 @@ std::string Sim::DoStreet(PersonId PlayerId, const Nearby& Here, Act What, int E
 	{
 		Npc& Buyer = *FindNpc(Here.Who);
 		const Product& Goods = About(Extra);
-		if (Buyer.Job == Role::Cop && Buyer.Uses != Extra)
+		if (IsLaw(Buyer) && Buyer.Uses != Extra)
 		{
 			const std::string Name = Buyer.Name;
 			Commit(Deed::Dealing, PlayerId, Here.Who, FindNpc(Here.Who)->Where, Here.Witnesses);
