@@ -192,6 +192,7 @@ ATownBench* ATownBench::Open(ATownPlayer* Mine, Town::Task What)
 		Out->Pieces.Add(Out->AddPiece(Meshes[Index], Out->Pieces.IsValidIndex(Piece.On) ? Out->Pieces[Piece.On].Get() : Out->GetRootComponent(), Piece.At));
 		if (FCString::Strcmp(Piece.Mesh, TEXT("SM_BenchSteak")) == 0) { Out->Meat = Out->Pieces.Last()->CreateAndSetMaterialInstanceDynamic(0); }
 	}
+	Out->PrestreamTextures(20.f, true); // you see it from up close at once, before Unreal would think to load the sharp ones
 	Out->LookFrom(Set.Eye, Set.Look, Set.Angle, Set.Focus);
 	Out->TakeOver(Mine, 0.35f, true);
 	return Out;

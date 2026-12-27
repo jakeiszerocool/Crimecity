@@ -1,6 +1,7 @@
 """The mini-game stages for bench.py: what each one is made of and what moves. Lengths are centimeters, x right, y away, z up."""
 import math
 import random
+import bmesh
 
 
 def materials():
@@ -197,7 +198,6 @@ def locks():
 
 def keyed(p, r, slot, thick, mat, where):
     """A disc facing you with a keyway cut through it."""
-    import bmesh
     from build_kit import bpy
     a = bpy.data.meshes.new("a")
     t = bmesh.new()
@@ -452,8 +452,8 @@ def wires():
     for z in (-8, 14):  # insulation between the studs
         p.lump((0, 9, z), 13, M("Fiberglass"), (1.75, 0.32, 0.95), 0.25, 5, z)
     p.done()
-    for board, tasks, lamp, eye, look in (("AlarmBox", "CutAlarm", "Red", (-6, -66, 4), (-6, 0, -3.4)), ("SteelBox", "CutPower", "Red", (-6, -66, 4), (-6, 0, -3.4)), ("Machine", "FixPins", "Amber", (-6, -66, 3), (-6, 0, -3.4)),
-                                    ("FencePosts", "MendFence", "Amber", (-6, -66, 4), (-6, 0, -3.4)), ("RadioChassis", "FixJunk", "Amber", (-6, -66, 3), (-6, 0, -3.4)), ("StudBay", "WireRoom", "Amber", (-6, -66, 3), (-6, 0, -3.4))):
+    for board, tasks, lamp, eye, look in (("AlarmBox", "CutAlarm", "Red", (-7, -66, 4), (-7, 0, -3.4)), ("SteelBox", "CutPower", "Red", (-7, -66, 4), (-7, 0, -3.4)), ("Machine", "FixPins", "Amber", (-7, -66, 3), (-7, 0, -3.4)),
+                                    ("FencePosts", "MendFence", "Amber", (-7, -66, 4), (-7, 0, -3.4)), ("RadioChassis", "FixJunk", "Amber", (-7, -66, 3), (-7, 0, -3.4)), ("StudBay", "WireRoom", "Amber", (-7, -66, 3), (-7, 0, -3.4))):
         stage(tasks, eye, look, [piece(board)], fov=42, area=((-20, 1.4, 14), (20, 1.4, -14)))
 
 
@@ -774,14 +774,24 @@ def swings():
     p.lathe([(15.5, -60), (14.6, -20), (14.2, 20), (14.0, 60)], M("Bark"), sides=56)
     p.done()
     p = Prop("Notch")  # pale wood where the chips came out
-    p.lump((4, -13.4, 0), 8, M("Pine"), (1.3, 0.42, 0.7), 0.12, 4, 2)
+    # It can't go into the trunk, so it lies on it: a dark roof above and a bright floor below look like a cut.
+    for mat, low, high in (("Walnut", 0.0, 1.0), ("Pine", -0.8, 0.0)):
+        t = bmesh.new()
+        rows = []
+        for k in range(33):
+            side, open_ = -52 + 104 * k / 32, 5.0 * (1 - (k / 16 - 1) ** 2) * (1 + 0.12 * math.sin(k * 2.3)) + 0.02
+            around = math.radians(side)
+            rows.append([t.verts.new((14.62 * math.sin(around), -14.62 * math.cos(around), open_ * h)) for h in (low, high)])
+        for left, right in zip(rows, rows[1:]):
+            t.faces.new((left[0], right[0], right[1], left[1]))
+        p.place(t, (0, 0, 0), (0, 0, 0), M(mat))
     p.done()
     p = Prop("Axe")
     p.sheet([(-3, 2.6), (3.6, 2.2), (9.5, 5.6), (10.6, 0), (9.5, -5.6), (3.6, -2.2), (-3, -2.6)], 2.0, M("Steel"), (0, 1, 0), bevel=0.7)
     p.cord([(0, 0, 4), (0, 0, -14), (0.8, 0, -36), (-0.6, 0, -60)], 1.35, M("Oak"), 14, 5)
     p.done()
     stage("FellTree", (30, -88, 14), (4, 0, 0), [
-        piece("Trunk"), piece("Notch", (0, 0, -16), (0, 0, 0), move("Target", "Z", 0, 32), grow("Round", "All", 0.55, 1.15)),
+        piece("Trunk"), piece("Notch", (0, 0, -16), (0, 0, 16), move("Target", "Z", 0, 32), grow("Round", "Z", 0.5, 1.4)),
         piece("Axe", (36, -15, -16), (0, 0, 180), move("Swing", "Z", 0, 32), move("Act", "X", 0, -17), turn("Act", "Y", -24, 0))], fov=44)
 
     p = Prop("FloorBoards")
