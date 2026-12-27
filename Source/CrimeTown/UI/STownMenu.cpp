@@ -254,7 +254,7 @@ TSharedRef<SWidget> STownMenu::YouPage()
 	const TSharedRef<SHorizontalBox> Born = SNew(SHorizontalBox);
 	for (int32 Index = 0; Index < static_cast<int32>(Town::Base::Count); ++Index)
 	{
-		Born->AddSlot().AutoWidth().Padding(0.f, 0.f, 22.f, 0.f)
+		Born->AddSlot().AutoWidth().Padding(0.f, 0.f, 15.f, 0.f)
 		[
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight() [ Label(FString::FromInt(Who.Traits[Index]), 28, White(), EFace::Black) ]
