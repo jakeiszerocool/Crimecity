@@ -25,9 +25,9 @@ The rules for this are mostly written. What's missing is a game somebody has pla
 
 | Problem | Evidence | Step |
 | --- | --- | --- |
-| Models build side by side and collide | PRs 22 and 24 conflict in 8 files, because every feature edits the same few | 1, 3 |
+| Models build side by side and collide | PRs 22 and 24 conflicted in 8 files until 24 was reworked, because every feature edits the same few | 1, 3 |
 | Features outrun play | About 17 pull requests in two days. DESIGN.md's step 3, "play it, and fix what isn't fun", hasn't happened | 2 |
-| One wrong line in a save throws the town away | `Sim::Load` rejects the whole file, the game starts a new town, and there is no upgrade path | 3 |
+| One wrong line in a save throws the town away | `Sim::Load` rejects the whole file, and the game starts a new town. Older towns load only through special cases written by hand | 3 |
 | The save keeps growing | In a made-up very busy life it reached 3.2 MB and 29 ms after 60 days. It is written on the game thread every game hour, so that is a visible hitch. The hourly rules took 1 ms and are fine | 3 |
 | No packaged build has been tried | Only `UI` is listed for packaging, and `/Game/CityKit` is found by name while the game runs, so a packaged town may come out as cubes. Not tested | 4 |
 | There is no sound | No code plays any, and `Content/Audio` is empty | 5 |
@@ -40,15 +40,10 @@ Finish a step before starting the next, unless a step says it can run alongside.
 
 ### 1. Land what's open
 
-Merge in this order: **20, 21, 23, 25, 22, then 24.**
+20 to 23 are on `main`. Still open: **25, then 24.**
 
-- 20, 21, 22, 23 and 25 were merged together as a trial. The only conflict was one paragraph in `docs/DESIGN.md`, between 21 and 22: keep both. Core built and its tests passed on 20 to 23 together. The combination has not been built in Unreal.
-- 21 makes saves from `main` unreadable, so say so before merging it.
-- 24 has to be reworked on top of 22, by whoever owns it:
-  - 22 replaced the hourly loop with `LiveAnHour`, `SettlePlans` and `Mingle`, so 24's `IsLaw` checks move there.
-  - `Topic` needs the new entries of both.
-  - `ForgetHousehold` clears both `HourPlans` and `Sway`.
-  - 22 replaced `SpotFor`, so soldiers need their own placement.
+- Both were merged onto `main` at `d1d9ea3` as a trial, together with this file. There were no conflicts and the core tests passed. That combination has not been built in Unreal.
+- 24 already contains 22, so it needs no more rework for it.
 - After the last merge, run the Unreal check on `main`, then one rebuild and one city import on the PC.
 - Issues 18 and 19 look fixed on `main`. Check them against the code, then close them.
 
