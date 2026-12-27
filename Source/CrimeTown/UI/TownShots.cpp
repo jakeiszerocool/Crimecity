@@ -43,6 +43,7 @@ void StartTownShots(ATownHud* Hud)
 	// The online check looks for these words.
 	const auto Check = [](bool bWorked, const TCHAR* What) { if (!bWorked) { UE_LOG(LogCrimeTown, Error, TEXT("Town shots: broken: %s"), What); } };
 	const auto SelfOf = [](const ATownPlayer& Me) -> Town::Player& { return *Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim().FindPlayer(Me.GetPersonId()); };
+	const bool bDrawn = !FParse::Param(FCommandLine::Get(), TEXT("nullrhi")); // with no picture, there is nothing to wait for before one
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("1_start")); });
 	for (int32 Point = 0; Point < 10; ++Point) { Steps.Add([Pick, Point](ATownHud&, ATownPlayer&) { Pick(Town::Act::AddPoint, Point % 4); }); }
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("2_start_done")); });
@@ -269,13 +270,16 @@ void StartTownShots(ATownHud* Hud)
 			Who.Game = Fresh;
 		});
 		// The camera has to get there, and a texture shows as gray squares until it is built for this machine.
-		Steps.Add([](ATownHud&, ATownPlayer&) {});
-		Steps.Add([](ATownHud&, ATownPlayer&)
+		if (bDrawn)
 		{
+			Steps.Add([](ATownHud&, ATownPlayer&) {});
+			Steps.Add([](ATownHud&, ATownPlayer&)
+			{
 #if WITH_EDITOR
-			if (!FParse::Param(FCommandLine::Get(), TEXT("nullrhi"))) { FAssetCompilingManager::Get().FinishAllCompilation(); }
+				FAssetCompilingManager::Get().FinishAllCompilation();
 #endif
-		});
+			});
+		}
 		Steps.Add([Shoot, Name](ATownHud&, ATownPlayer&) { Shoot(Name); });
 	}
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
@@ -292,7 +296,7 @@ void StartTownShots(ATownHud* Hud)
 		for (const TPair<const TCHAR*, float>& Time : Times)
 		{
 			Steps.Add([Time](ATownHud&, ATownPlayer&) { if (IConsoleVariable* Sky = IConsoleManager::Get().FindConsoleVariable(TEXT("town.Hour"))) { Sky->Set(Time.Value); } });
-			for (int32 Wait = 0; Wait < 3; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); } // eyes need a moment to adjust
+			for (int32 Wait = 0; bDrawn && Wait < 3; ++Wait) { Steps.Add([](ATownHud&, ATownPlayer&) {}); } // eyes need a moment to adjust
 			Steps.Add([Shoot, Place, Time](ATownHud&, ATownPlayer&) { Shoot(*FString::Printf(TEXT("%d_%s"), 30 + Place, Time.Key)); });
 		}
 	}
