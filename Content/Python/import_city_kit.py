@@ -69,7 +69,7 @@ def two_centimeters(mesh):
     return min(1.0, 200.0 / max(1.0, (2.0 * (x * y + y * z + z * x)) ** 0.5))
 
 
-# An import over an older one keeps the old settings, so a mesh that had glass in it once has to be told that it can use Nanite now.
+# A mesh that once had glass in it may still have Nanite off after an import over the old one, so tell it that it can use Nanite now.
 plainer, leafy, exact, woken, stuck = 0, 0, 0, [], []
 for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(TARGET, recursive=True):
     name = str(asset.asset_name)
