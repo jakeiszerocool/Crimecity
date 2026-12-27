@@ -78,8 +78,6 @@ for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path
     try:
         mesh = asset.get_asset()
         asleep = name not in glassy and not mesh.get_editor_property("nanite_settings").get_editor_property("enabled")
-        if asleep:
-            woken.append(name)
         if name in glassy:
             set_nanite(mesh, enabled=False)
             plainer += 1
@@ -93,6 +91,8 @@ for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path
             exact += 1
         elif asleep:
             set_nanite(mesh, now=False, enabled=True)
+        if asleep:
+            woken.append(name)
     except Exception as error:
         stuck.append(f"{name}: {error}")
 if stuck:
