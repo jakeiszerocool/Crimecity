@@ -176,13 +176,18 @@ void StartTownShots(ATownHud* Hud)
 		Steps.Add([](ATownHud&, ATownPlayer&) {});
 		Steps.Add([Shoot, Stage](ATownHud&, ATownPlayer&) { Shoot(*FString::Printf(TEXT("13_building_%d"), Stage)); });
 	}
-	// A tree comes down, then a hole and a mound next to its stump.
-	Steps.Add([](ATownHud&, ATownPlayer& Me)
+	// A tree comes down, then a hole and a mound next to its stump. A tree that kicks back knocks out somebody this badly hurt, and then
+	// there's an ambulance instead of a hole. So they do it healthy and good at it, and get their injuries back for the other pictures.
+	const TSharedRef<Town::Player> Before = MakeShared<Town::Player>();
+	Steps.Add([Before](ATownHud&, ATownPlayer& Me)
 	{
 		Town::Sim& Sim = Me.GetGameInstance()->GetSubsystem<UTownSubsystem>()->GetSim();
 		Town::Player& Who = *Sim.FindPlayer(Me.GetPersonId());
 		for (const char* Tool : {"an axe", "a shovel", "a sapling"}) { Who.Bag[Town::ThingCalled(Tool)].Count = 1; }
 		Who.Tired = 20;
+		*Before = Who;
+		Who.Flesh = Town::Body();
+		for (int& Practised : Who.Practice) { Practised = 100000; }
 		int32 Tree = INDEX_NONE;
 		for (const Town::LotPlace& Lot : Town::Lots()) { if (Tree == INDEX_NONE) { Tree = FindTree(FVector(Lot.X, Lot.Y, 0.0), 2000.0); } }
 		float X = 0.f, Y = 0.f;
@@ -199,11 +204,18 @@ void StartTownShots(ATownHud* Hud)
 		UE_LOG(LogCrimeTown, Display, TEXT("Town shots: tree %d"), Tree);
 	});
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("14_tree")); });
-	Steps.Add([Pick, Queue, Check, SelfOf](ATownHud&, ATownPlayer&)
+	Steps.Add([Pick, Queue, Check, SelfOf, Before](ATownHud&, ATownPlayer&)
 	{
 		Pick(Town::Act::ChopTree, 0);
 		Pick(Town::Act::LetSkillDecide, 0);
-		Queue->Add([Check, SelfOf](ATownHud&, ATownPlayer& Me) { Check(SelfOf(Me).Logs > 0, TEXT("cutting down a tree")); });
+		Queue->Add([Check, SelfOf, Before](ATownHud&, ATownPlayer& Me)
+		{
+			Town::Player& Who = SelfOf(Me);
+			Check(Who.Logs > 0, TEXT("cutting down a tree"));
+			Who.Flesh = Before->Flesh;
+			for (int32 Index = 0; Index < static_cast<int32>(UE_ARRAY_COUNT(Who.Practice)); ++Index) { Who.Practice[Index] = Before->Practice[Index]; }
+			Me.RefreshFromTown();
+		});
 	});
 	Steps.Add([](ATownHud& Hud2, ATownPlayer&) { Hud2.CloseScreen(); });
 	Steps.Add([Shoot](ATownHud&, ATownPlayer&) { Shoot(TEXT("15_stump")); });
