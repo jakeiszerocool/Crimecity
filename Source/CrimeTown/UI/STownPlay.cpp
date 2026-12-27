@@ -161,9 +161,9 @@ private:
 			}
 			const FString Words = TEXT("Stop here");
 			const FSlateFontInfo Face = Font(EFace::Bold, 15);
-			const FVector2f Tag = (LowRight + HighRight) * 0.5f + FVector2f(14.f, -16.f);
-			PaintBox(Out, Layer, Where, Tag, FVector2f(TextWidth(Words, Face) + 24.f, 32.f), FLinearColor::White, Plate(Ink(0.7f), Ink(), 7.f));
-			PaintText(Out, Layer + 1, Where, Tag + FVector2f(12.f, 5.f), Words, Face, Color);
+			const FVector2f Corner = (LowRight + HighRight) * 0.5f + FVector2f(14.f, -16.f);
+			PaintBox(Out, Layer, Where, Corner, FVector2f(TextWidth(Words, Face) + 24.f, 32.f), FLinearColor::White, Plate(Ink(0.7f), Ink(), 7.f));
+			PaintText(Out, Layer + 1, Where, Corner + FVector2f(12.f, 5.f), Words, Face, Color);
 		}
 		FVector2f A, B;
 		if (Scene.GetScreen(From, To) && Find(Where, From, A) && Find(Where, To, B))
@@ -192,9 +192,9 @@ private:
 			if (Now.Board.Ends[static_cast<size_t>(Index)] == Now.Board.Goal && Find(Where, Scene.WireSpot(Now.Board.Goal, Count, true), At))
 			{
 				const FString Name = ToUnreal(Now.Board.EndName);
-				const FVector2f Size(TextWidth(Name, Face) + 24.f, 32.f), Tag = At + FVector2f(Size.X * -0.5f, -80.f);
-				PaintBox(Out, Layer, Where, Tag, Size, FLinearColor::White, Plate(Ink(0.8f), Ink(), 7.f));
-				PaintText(Out, Layer + 1, Where, Tag + FVector2f(12.f, 5.f), Name, Face, Town::IsCrimeTask(Now.Game.What) ? Bad() : Warn());
+				const FVector2f Size(TextWidth(Name, Face) + 24.f, 32.f), Corner = At + FVector2f(Size.X * -0.5f, -80.f);
+				PaintBox(Out, Layer, Where, Corner, Size, FLinearColor::White, Plate(Ink(0.8f), Ink(), 7.f));
+				PaintText(Out, Layer + 1, Where, Corner + FVector2f(12.f, 5.f), Name, Face, Town::IsCrimeTask(Now.Game.What) ? Bad() : Warn());
 			}
 		}
 	}
