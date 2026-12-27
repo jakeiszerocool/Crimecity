@@ -508,7 +508,6 @@ def fills():
     p = Prop("Foundry")
     p.block(0, 0, -2, 200, 120, 4, M("Dirt"), 0)
     p.block(0, 55, 40, 220, 4, 90, M("Safe"), 0)
-    p.block(0, 6, 7, 40, 24, 14, M("Mid"), 0.6)
     p.done()
     p = Prop("Mold")  # the front is cut away, so the hollow shows
     p.block(-15, 0, 9, 10, 14, 18, M("Sand"), 0.4)
@@ -775,7 +774,7 @@ def swings():
     p.lathe([(15.5, -60), (14.6, -20), (14.2, 20), (14.0, 60)], M("Bark"), sides=56)
     p.done()
     p = Prop("Notch")  # pale wood where the chips came out
-    p.lump((0, -13.2, 0), 7.5, M("Pine"), (1.25, 0.34, 0.75), 0.12, 3, 2)
+    p.lump((4, -13.4, 0), 8, M("Pine"), (1.3, 0.42, 0.7), 0.12, 4, 2)
     p.done()
     p = Prop("Axe")
     p.sheet([(-3, 2.6), (3.6, 2.2), (9.5, 5.6), (10.6, 0), (9.5, -5.6), (3.6, -2.2), (-3, -2.6)], 2.0, M("Steel"), (0, 1, 0), bevel=0.7)
@@ -783,7 +782,7 @@ def swings():
     p.done()
     stage("FellTree", (30, -88, 14), (4, 0, 0), [
         piece("Trunk"), piece("Notch", (0, 0, -16), (0, 0, 0), move("Target", "Z", 0, 32), grow("Round", "All", 0.55, 1.15)),
-        piece("Axe", (28, -15, -16), (0, 0, 0), move("Swing", "Z", 0, 32), move("Act", "X", 0, -17), turn("Act", "Y", 24, 0), size=1.0)], fov=44)
+        piece("Axe", (36, -15, -16), (0, 0, 180), move("Swing", "Z", 0, 32), move("Act", "X", 0, -17), turn("Act", "Y", -24, 0))], fov=44)
 
     p = Prop("FloorBoards")
     for i in range(9):
@@ -810,7 +809,6 @@ def swings():
 
     p = Prop("FrameSite")
     p.block(0, 0, -2, 420, 300, 4, M("Pine"), 0)
-    pass
     p.done()
     p = Prop("WallFrame")
     for z in (2, 122):
@@ -849,8 +847,8 @@ def swings():
     p.hill(150, 90, lambda x, y: 4.5 * math.cos(y * math.tau / 30) * -1 + 0.6 * math.sin(x * 0.8 + y) * math.cos(y * 0.9 - x * 0.3), M("Dirt"), steps=(110, 80))
     p.done()
     p = Prop("RowMark")
-    p.cord([(0, 0, -5), (0, 0, 9)], 0.5, M("Oak"), 10, 2)
-    p.block(1.9, 0, 7.4, 4, 0.3, 3, M("Orange"), 0)
+    p.cord([(0, 0, -5), (0, 0, 17)], 0.7, M("Oak"), 10, 2)
+    p.block(3.4, 0, 14, 7, 0.4, 5, M("Orange"), 0)
     p.done()
     p = Prop("Planter")
     p.lathe([(2.4, 0), (2.6, 0.4), (2.6, 30), (6, 38), (6.3, 38), (2.2, 29), (2.1, 0)], M("Steel"), sides=36)
@@ -860,7 +858,7 @@ def swings():
     p.lump((0, 0, 0), 1.7, M("Potato"), (1.25, 1, 0.9), 0.3, 3, 1)
     p.done()
     stage("PlantRows", (-18, -66, 48), (0, 0, 3), [
-        piece("Furrow"), piece("RowMark", (-24, 5, 0), (0, 0, 0), move("Target", "X", 0, 48)),
+        piece("Furrow"), piece("RowMark", (-24, 13, 0), (0, 0, 0), move("Target", "X", 0, 48)),
         piece("Planter", (-24, 0, 3), (0, 0, 0), move("Swing", "X", 0, 48), move("Act", "Z", 0, -3)),
         *[piece("SeedPotato", (-24 + 11 * k, -29, -2), (0, 0, 40 * k), show("Round", (k + 0.5) / 5, 2)) for k in range(5)]], fov=42)
 
@@ -912,7 +910,7 @@ def swings():
     p.lathe([(1.6, 0), (4, 45), (9, 84)], M("Water"), (0, 30, 0), (-90, 0, 0), 28)
     p.done()
     aim = turn("Swing", "Z", 26, -26)
-    stage("HoldHose", (0, -120, 24), (0, 0, -4), [
+    stage("HoldHose", (40, -128, 52), (4, 0, -14), [
         piece("FireRoom"), piece("Fire", (-38, 22, -40), (0, 0, 0), move("Target", "X", 0, 76), grow("Wave", "Z", 0.9, 1.12), grow("Round", "All", 1, 0.55)),
         piece("Nozzle", (0, -62, -8), (0, 0, 0), aim), piece("Spray", (0, 0, 0), (0, 0, 0), show("Act", 0.05, 2), on=2)], fov=44, light=(1.0, 0.66, 0.4))
 

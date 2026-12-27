@@ -43,6 +43,10 @@ struct FTownSheet
 	UPROPERTY() TArray<int32> Perks;
 	UPROPERTY() TArray<FString> Headings; // the journal
 	UPROPERTY() TArray<FString> Entries;
+	UPROPERTY() TArray<int32> BagThings;  // what you carry, best first, as places in Town::Things()
+	UPROPERTY() TArray<int32> BagCounts;
+	UPROPERTY() TArray<int32> BagWorth;   // all of them together
+	UPROPERTY() int32 BagRoom = 0;        // what still fits
 	UPROPERTY() bool bIndoors = false;    // rooms and cells stand far from town, so the map uses MapSpot instead
 	UPROPERTY() FVector MapSpot = FVector::ZeroVector;
 

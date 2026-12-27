@@ -2,11 +2,12 @@
 #include "Core/TownTypes.h"
 #include "UI/STownScreen.h"
 
+class ATownBench;
 class STownPlayBoard;
 class SVerticalBox;
 class UTownPlayComponent;
 
-// A mini-game. The town keeps moving behind it. What the rules are is up to the brain; this draws them and passes on moves.
+// A mini-game. ATownBench shows the thing itself, in 3D in front of you, and this writes the words over it and passes on moves. The rules are up to the brain.
 class STownPlay : public STownScreen
 {
 public:
@@ -15,6 +16,7 @@ public:
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
+	virtual ~STownPlay() override;
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
 	virtual FReply OnKeyUp(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
@@ -29,6 +31,7 @@ private:
 	void Pick(int32 Choice);
 	float RoundTime() const;
 	FText Status() const;
+	FSlateColor StatusColor() const;
 
 	Town::GameBoard Board;
 	int32 Number = 0;
@@ -42,5 +45,10 @@ private:
 	float Dial = 0.5f;
 	TSharedPtr<STownPlayBoard> Drawing;
 	TSharedPtr<SVerticalBox> Choices;
+	TSharedPtr<SVerticalBox> Sheet; // the same, written on the paper in the scene
+	bool bPaper = false;
+	FVector2f SheetAt = FVector2f::ZeroVector;
+	FVector2f SheetSize = FVector2f::ZeroVector;
+	TWeakObjectPtr<ATownBench> Bench;
 	TSharedPtr<SWidget> FirstChoice;
 };
