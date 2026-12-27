@@ -41,7 +41,6 @@ public:
 	void OpenMenu(int32 Page); // one of ETownPage
 	void CloseScreen();
 	bool HasScreen() const { return Screen.IsValid(); }
-	bool IsFacing() const { return bFacing; } // talking to somebody or using a place, with the town still in view
 	void ShowPortrait(bool bShow);            // the menu's look at yourself
 	bool HasPortrait() const { return Portrait.IsValid(); }
 
@@ -63,5 +62,4 @@ private:
 	TMap<int32, TSharedPtr<FSlateBrush>> ThingBrushes;
 	TWeakObjectPtr<ATownBench> Portrait;
 	bool bPausedGame = false;
-	bool bFacing = false;
 };

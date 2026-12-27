@@ -255,11 +255,11 @@ enum class EBenchMove : uint8 { TurnX, TurnY, TurnZ, MoveX, MoveY, MoveZ, GrowX,
 {TEXT("SM_BenchDesk"), FVector(0.00, 0.00, 0.00), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 94, 0}, // CheckDelivery
 {TEXT("SM_BenchClipboard"), FVector(0.00, 0.00, 0.00), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 94, 0}, // CheckDelivery
 {TEXT("SM_BenchPen"), FVector(21.00, 9.00, 0.00), FQuat(0.00000, 0.00000, -0.60181, 0.79864), 1.0f, -1, 94, 0}, // CheckDelivery
-{TEXT("SM_BenchMug"), FVector(-28.00, -9.00, 0.00), FQuat(0.00000, 0.00000, -0.90631, 0.42262), 1.0f, -1, 94, 0}, // CheckDelivery
+{TEXT("SM_BenchMug"), FVector(-27.00, 7.00, 0.00), FQuat(0.00000, 0.00000, -0.90631, 0.42262), 1.0f, -1, 94, 0}, // CheckDelivery
 {TEXT("SM_BenchDesk"), FVector(0.00, 0.00, 0.00), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 94, 0}, // Lesson
 {TEXT("SM_BenchNotebook"), FVector(0.00, 0.00, 0.00), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 94, 0}, // Lesson
 {TEXT("SM_BenchPencil"), FVector(21.00, 9.00, 0.00), FQuat(0.00000, 0.00000, -0.62932, 0.77715), 1.0f, -1, 94, 0}, // Lesson
-{TEXT("SM_BenchMug"), FVector(-28.00, -9.00, 0.00), FQuat(0.00000, 0.00000, -0.90631, 0.42262), 1.0f, -1, 94, 0}, // Lesson
+{TEXT("SM_BenchMug"), FVector(-27.00, 7.00, 0.00), FQuat(0.00000, 0.00000, -0.90631, 0.42262), 1.0f, -1, 94, 0}, // Lesson
 {TEXT("SM_BenchDesk"), FVector(0.00, 0.00, 0.00), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 94, 0}, // RingUp
 {TEXT("SM_BenchNotebook"), FVector(0.00, 0.00, 0.00), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 94, 0}, // RingUp
 {TEXT("SM_BenchCoins"), FVector(27.00, -3.00, 0.00), FQuat(0.00000, 0.00000, 0.00000, 1.00000), 1.0f, -1, 94, 0}, // RingUp
@@ -276,12 +276,12 @@ enum class EBenchMove : uint8 { TurnX, TurnY, TurnZ, MoveX, MoveY, MoveZ, GrowX,
 {FVector(0.00, 75.40, 0.00), FVector(0.00, 0.00, 0.00), 40.0f, 75.4f, FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 20, 4}, // SetBone
 {FVector(-14.08, 101.40, 15.78), FVector(3.60, 0.00, -0.60), 40.0f, 104.2f, FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 24, 12}, // CrackSafe
 {FVector(-0.45, 35.28, 39.64), FVector(1.50, -0.60, 2.20), 40.0f, 51.89f, FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 36, 4}, // DigOut
-{FVector(0.00, 72.80, 7.80), FVector(0.00, 0.00, 0.00), 42.0f, 73.22f, FVector(-20.00, -1.40, 14.00), FVector(20.00, -1.40, -14.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 40, 1}, // CutAlarm
-{FVector(0.00, 72.80, 7.80), FVector(0.00, 0.00, 0.00), 42.0f, 73.22f, FVector(-20.00, -1.40, 14.00), FVector(20.00, -1.40, -14.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 41, 1}, // CutPower
-{FVector(0.00, 72.80, 5.20), FVector(0.00, 0.00, 0.00), 42.0f, 72.99f, FVector(-20.00, -1.40, 14.00), FVector(20.00, -1.40, -14.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 42, 1}, // FixPins
-{FVector(0.00, 75.40, 7.80), FVector(0.00, 0.00, 0.00), 42.0f, 75.8f, FVector(-20.00, -1.40, 14.00), FVector(20.00, -1.40, -14.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 43, 1}, // MendFence
-{FVector(0.00, 72.80, 6.50), FVector(0.00, 0.00, 0.00), 42.0f, 73.09f, FVector(-20.00, -1.40, 14.00), FVector(20.00, -1.40, -14.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 44, 1}, // FixJunk
-{FVector(0.00, 75.40, 5.20), FVector(0.00, 0.00, 0.00), 42.0f, 75.58f, FVector(-20.00, -1.40, 14.00), FVector(20.00, -1.40, -14.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 45, 1}, // WireRoom
+{FVector(-6.00, 85.80, 6.22), FVector(-6.00, 0.00, -3.40), 42.0f, 86.34f, FVector(-20.00, -1.40, 14.00), FVector(20.00, -1.40, -14.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 40, 1}, // CutAlarm
+{FVector(-6.00, 85.80, 6.22), FVector(-6.00, 0.00, -3.40), 42.0f, 86.34f, FVector(-20.00, -1.40, 14.00), FVector(20.00, -1.40, -14.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 41, 1}, // CutPower
+{FVector(-6.00, 85.80, 4.92), FVector(-6.00, 0.00, -3.40), 42.0f, 86.2f, FVector(-20.00, -1.40, 14.00), FVector(20.00, -1.40, -14.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 42, 1}, // FixPins
+{FVector(-6.00, 85.80, 6.22), FVector(-6.00, 0.00, -3.40), 42.0f, 86.34f, FVector(-20.00, -1.40, 14.00), FVector(20.00, -1.40, -14.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 43, 1}, // MendFence
+{FVector(-6.00, 85.80, 4.92), FVector(-6.00, 0.00, -3.40), 42.0f, 86.2f, FVector(-20.00, -1.40, 14.00), FVector(20.00, -1.40, -14.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 44, 1}, // FixJunk
+{FVector(-6.00, 85.80, 4.92), FVector(-6.00, 0.00, -3.40), 42.0f, 86.2f, FVector(-20.00, -1.40, 14.00), FVector(20.00, -1.40, -14.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 45, 1}, // WireRoom
 {FVector(-12.00, 67.60, 42.22), FVector(1.00, 0.00, 6.60), 38.0f, 77.51f, FVector(-7.60, -0.40, 14.90), FVector(7.60, -0.40, 3.40), FVector(-4.60, 10.50, 2.85), FVector(4.60, 7.70, 2.85), 46, 6}, // BagUp
 {FVector(-21.70, 98.80, 39.85), FVector(3.00, 0.00, 14.50), 38.0f, 104.9f, FVector(-10.00, 7.00, 17.20), FVector(10.00, 7.00, 3.20), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 52, 5}, // PourMetal
 {FVector(-19.10, 96.20, 25.80), FVector(3.00, 0.00, 18.00), 38.0f, 99.01f, FVector(-9.60, 7.00, 28.60), FVector(9.60, 7.00, 1.60), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 57, 4}, // MilkCows
@@ -306,10 +306,10 @@ enum class EBenchMove : uint8 { TurnX, TurnY, TurnZ, MoveX, MoveY, MoveZ, GrowX,
 {FVector(0.00, 56.00, 92.00), FVector(0.00, 3.00, 0.00), 42.0f, 106.2f, FVector(-36.00, -24.00, 0.00), FVector(36.00, 24.00, 0.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 142, 4}, // PaintWalls
 {FVector(0.00, 56.00, 92.00), FVector(0.00, 3.00, 0.00), 42.0f, 106.2f, FVector(-36.00, -24.00, 0.00), FVector(36.00, 24.00, 0.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 146, 4}, // DigFooting
 {FVector(0.00, 56.00, 92.00), FVector(0.00, 3.00, 0.00), 42.0f, 106.2f, FVector(-36.00, -24.00, 0.00), FVector(36.00, 24.00, 0.00), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 150, 4}, // ShingleRoof
-{FVector(0.00, 0.50, 66.00), FVector(0.00, 0.40, 0.00), 42.0f, 66.0f, FVector(-16.80, -11.00, 0.75), FVector(16.80, 12.20, 0.75), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 154, 4}, // CheckDelivery
-{FVector(0.00, 0.50, 66.00), FVector(0.00, 0.40, 0.00), 42.0f, 66.0f, FVector(-16.80, -11.00, 0.75), FVector(16.80, 12.20, 0.75), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 158, 4}, // Lesson
-{FVector(0.00, 0.50, 66.00), FVector(0.00, 0.40, 0.00), 42.0f, 66.0f, FVector(-16.80, -11.00, 0.75), FVector(16.80, 12.20, 0.75), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 162, 4}, // RingUp
-{FVector(0.00, 0.50, 66.00), FVector(0.00, 0.40, 0.00), 42.0f, 66.0f, FVector(-16.80, -11.00, 0.75), FVector(16.80, 12.20, 0.75), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 166, 4}, // FindLaw
+{FVector(-5.50, 0.50, 76.00), FVector(-5.50, 0.40, 0.00), 42.0f, 76.0f, FVector(-16.80, -11.00, 0.75), FVector(16.80, 12.20, 0.75), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 154, 4}, // CheckDelivery
+{FVector(-5.50, 0.50, 76.00), FVector(-5.50, 0.40, 0.00), 42.0f, 76.0f, FVector(-16.80, -11.00, 0.75), FVector(16.80, 12.20, 0.75), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 158, 4}, // Lesson
+{FVector(-5.50, 0.50, 76.00), FVector(-5.50, 0.40, 0.00), 42.0f, 76.0f, FVector(-16.80, -11.00, 0.75), FVector(16.80, 12.20, 0.75), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 162, 4}, // RingUp
+{FVector(-5.50, 0.50, 76.00), FVector(-5.50, 0.40, 0.00), 42.0f, 76.0f, FVector(-16.80, -11.00, 0.75), FVector(16.80, 12.20, 0.75), FVector(0.00, 0.00, 0.00), FVector(0.00, 0.00, 0.00), 166, 4}, // FindLaw
 #elif defined(BENCH_TASKS)
 case Town::Task::PickLock: return 0;
 case Town::Task::SetFurnace: return 1;

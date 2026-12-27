@@ -134,7 +134,7 @@ private:
 		const auto Pill = [&](int32 Over, float From, float To, float Tall, const FLinearColor& Color) { PaintBox(Out, Layer + Over, Where, At + FVector2f(From, -Tall * 0.5f), FVector2f(To - From, Tall), Color, Plate(FLinearColor::White, FLinearColor::White, Tall * 0.5f)); };
 		Pill(0, -4.f, Wide + 4.f, 14.f, Ink(0.55f));
 		Pill(1, 0.f, Wide, 6.f, White(0.35f));
-		Pill(2, Wide * Now.Board.Low, Wide * Now.Board.High, 14.f, Struck(White()));
+		Pill(2, Wide * Now.Board.Low, Wide * Now.Board.High, 14.f, Struck(Good()));
 		const float X = Wide * Town::MeterAt(Now.Game, Now.Time);
 		PaintBox(Out, Layer + 3, Where, At + FVector2f(X - 6.f, -23.f), FVector2f(12.f, 46.f), FLinearColor::White, Plate(Accent(), Ink(), 6.f, 2.f));
 	}
@@ -161,7 +161,9 @@ private:
 			}
 			const FString Words = TEXT("Stop here");
 			const FSlateFontInfo Face = Font(EFace::Bold, 15);
-			PaintText(Out, Layer + 1, Where, (LowRight + HighRight) * 0.5f + FVector2f(14.f, -11.f), Words, Face, Color);
+			const FVector2f Tag = (LowRight + HighRight) * 0.5f + FVector2f(14.f, -16.f);
+			PaintBox(Out, Layer, Where, Tag, FVector2f(TextWidth(Words, Face) + 24.f, 32.f), FLinearColor::White, Plate(Ink(0.7f), Ink(), 7.f));
+			PaintText(Out, Layer + 1, Where, Tag + FVector2f(12.f, 5.f), Words, Face, Color);
 		}
 		FVector2f A, B;
 		if (Scene.GetScreen(From, To) && Find(Where, From, A) && Find(Where, To, B))
@@ -327,7 +329,7 @@ void STownPlay::Construct(const FArguments& InArgs)
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
 				[
-					SNew(STextBlock).Font(Font(EFace::Regular, 14)).ColorAndOpacity(FSlateColor(Dim())).ShadowOffset(FVector2D(0.0, 1.5)).ShadowColorAndOpacity(Ink(0.7f)).AutoWrapText(true)
+					SNew(STextBlock).Font(Font(EFace::Regular, 14)).ColorAndOpacity(FSlateColor(White(0.88f))).ShadowOffset(FVector2D(0.0, 1.5)).ShadowColorAndOpacity(Ink(0.7f)).AutoWrapText(true)
 					.Visibility(ShowIf([this]() { return !Board.Help.empty(); }))
 					.Text_Lambda([this]() { return FText::FromString(ToUnreal(Board.Help)); })
 				]
@@ -337,7 +339,7 @@ void STownPlay::Construct(const FArguments& InArgs)
 				]
 			]
 		]
-		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 72.f, 124.f) [ SNew(SBox).WidthOverride(470.f) [ SAssignNew(Choices, SVerticalBox) ] ]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 72.f, 124.f) [ SNew(SBox).WidthOverride_Lambda([this]() { return FOptionalSize(Board.Ends.empty() ? 470.f : 900.f); }) [ SAssignNew(Choices, SVerticalBox) ] ]
 		// The writing on the paper, held in place over it.
 		+ SOverlay::Slot()
 		[
@@ -412,27 +414,31 @@ void STownPlay::Fill()
 	FirstChoice.Reset();
 	SVerticalBox& List = bPaper ? *Sheet : *Choices;
 	const FLinearColor Pen = bPaper ? Ink(0.92f) : White();
-	if (bPaper && !bRemembering) { List.AddSlot().AutoHeight().Padding(16.f, 0.f, 16.f, 26.f) [ Words(ToUnreal(Board.Prompt), 23, Pen, EFace::Bold) ]; }
+	if (bPaper && !bRemembering) { List.AddSlot().AutoHeight().Padding(16.f, 0.f, 16.f, 26.f) [ Words(ToUnreal(Board.Prompt), 28, Pen, EFace::Bold) ]; }
 	if (bRemembering)
 	{
 		if (bPaper) { List.AddSlot().AutoHeight().Padding(16.f, 0.f, 16.f, 18.f) [ Words(TEXT("Remember this. You won't see it again."), 16, Ink(0.65f)) ]; }
-		const TSharedRef<STextBlock> Memo = Words(ToUnreal(Board.Memo), 22, Pen, EFace::Bold);
+		const TSharedRef<STextBlock> Memo = Words(ToUnreal(Board.Memo), 26, Pen, EFace::Bold);
 		Memo->SetLineHeightPercentage(1.35f);
 		List.AddSlot().AutoHeight().Padding(16.f, 0.f, 16.f, 20.f) [ Memo ];
-		const TSharedRef<STownOption> Ready = SNew(STownOption).Label(TEXT("I've got it")).Paper(bPaper).Size(bPaper ? 19 : 16).OnPick_Lambda([this]() { bRemembering = false; SeenRound = -1; Fill(); });
+		const TSharedRef<STownOption> Ready = SNew(STownOption).Label(TEXT("I've got it")).Paper(bPaper).Size(bPaper ? 22 : 16).OnPick_Lambda([this]() { bRemembering = false; SeenRound = -1; Fill(); });
 		FirstChoice = Ready->GetButton();
 		List.AddSlot().AutoHeight() [ Ready ];
 	}
 	else
 	{
+		// Wires are picked from a row under them, everything else from a list.
+		const TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+		if (!Board.Ends.empty()) { List.AddSlot().AutoHeight().HAlign(HAlign_Right) [ Row ]; }
 		for (int32 Index = 0; Index < static_cast<int32>(Board.Options.size()); ++Index)
 		{
 			const FString Name = ToUnreal(Board.Options[static_cast<size_t>(Index)]);
 			const bool bWire = !Board.Ends.empty();
 			const TSharedRef<STownOption> Fresh = SNew(STownOption).Label(bWire ? (Town::IsCrimeTask(Game.Task()) ? TEXT("Cut wire ") : TEXT("Wire ")) + Name : Name).KeyName(bWire ? FString() : FString::FromInt(Index + 1))
-				.Paper(bPaper).Size(bPaper ? 19 : 16).OnPick_Lambda([this, Index]() { Pick(Index); });
+				.Paper(bPaper).Size(bPaper ? 22 : 16).OnPick_Lambda([this, Index]() { Pick(Index); });
 			if (!FirstChoice.IsValid()) { FirstChoice = Fresh->GetButton(); }
-			List.AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f) [ Fresh ];
+			if (bWire) { Row->AddSlot().AutoWidth().Padding(4.f, 0.f, 0.f, 0.f) [ Fresh ]; }
+			else { List.AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 4.f) [ Fresh ]; }
 		}
 	}
 	if (!bWasEmpty) { FSlateApplication::Get().SetKeyboardFocus(FirstFocus()); } // the first time, the screen's owner does it

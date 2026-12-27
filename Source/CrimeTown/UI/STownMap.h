@@ -29,7 +29,7 @@ private:
 	FSlateBrush Big;
 	FSlateBrush Small;
 	FVector2D Center = FVector2D::ZeroVector; // game centimeters
-	double Zoom = 0.0045;                     // screen units in a centimeter
+	double Zoom = 0.0065;                     // screen units in a centimeter
 	double Dragged = 0.0;
 	bool bDown = false;
 };

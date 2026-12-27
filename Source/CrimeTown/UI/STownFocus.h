@@ -48,6 +48,7 @@ private:
 	TArray<FString> Shown;   // the lines already in the log
 	int32 SeenFeed = 0;
 	FString Mood;
+	double ToEndUntil = 0.0;
 	bool bTyping = false;    // the box for your own words is open
 	FDelegateHandle Listening;
 	TSharedPtr<SVerticalBox> Choices;

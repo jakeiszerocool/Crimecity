@@ -20,7 +20,7 @@ void STownSetup::Construct(const FArguments& InArgs)
 		[
 			SNew(SBorder).BorderImage(TownUi::Fill()).BorderBackgroundColor(Ink(0.72f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
 			[
-				SNew(SBox).WidthOverride(900.f) [ SAssignNew(Rows, SVerticalBox) ]
+				SNew(SBox).WidthOverride(1040.f) [ SAssignNew(Rows, SVerticalBox) ]
 			]
 		]
 	];

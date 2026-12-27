@@ -53,14 +53,12 @@ void ATownHud::OpenPerson(ATownNpc* Who)
 	if (!Me || !Who || HasScreen()) { return; }
 	Me->FocusOn(Who);
 	Show(SNew(STownFocus).Hud(this).Person(Who), false);
-	bFacing = true;
 }
 
 void ATownHud::OpenPlace()
 {
 	if (HasScreen()) { return; }
 	Show(SNew(STownFocus).Hud(this), false);
-	bFacing = true;
 }
 
 void ATownHud::OpenPlay() { CloseScreen(); Show(SNew(STownPlay).Hud(this), false); }
@@ -88,7 +86,6 @@ void ATownHud::CloseScreen()
 	if (!Screen.IsValid()) { return; }
 	const TSharedRef<STownScreen> Closing = Screen.ToSharedRef(); // keep it alive while it finishes its own event
 	Screen.Reset();
-	bFacing = false;
 	ShowPortrait(false);
 	if (UGameViewportClient* View = GetWorld()->GetGameViewport()) { View->RemoveViewportWidgetContent(Closing); }
 	if (ATownPlayer* Me = GetTownPlayer()) { if (Me->GetFocus()) { Me->FocusOn(nullptr); } }

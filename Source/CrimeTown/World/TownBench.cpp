@@ -7,6 +7,7 @@
 #include "CrimeTown.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Player/TownPlayer.h"
@@ -164,6 +165,9 @@ ATownBench* ATownBench::Open(ATownPlayer* Mine, Town::Task What)
 		Meshes.Add(Mesh);
 	}
 
+	// The last one may still be fading out, in the same spot.
+	for (TActorIterator<ATownBench> It(Mine->GetWorld()); It; ++It) { It->SetActorHiddenInGame(true); }
+
 	// In front of you if there's room, or else to the side with the most. A scene looks along its own -Y.
 	const FVector Eyes = Mine->GetActorLocation() + FVector(0.0, 0.0, 62.0);
 	const double Facing = Mine->GetControlRotation().Yaw;
@@ -210,7 +214,7 @@ ATownBench* ATownBench::OpenPortrait(ATownPlayer* Mine)
 		ATownBench* Out = Mine->GetWorld()->SpawnActor<ATownBench>(Chest, FRotator::ZeroRotator, How);
 		if (!Out) { return nullptr; }
 		const double Far = FMath::Min(Room - 10.0, 230.0);
-		Out->LookFrom(Way * Far + FVector(0.0, 0.0, 14.0), FVector::ZeroVector, 40.f, static_cast<float>(Far));
+		Out->LookFrom(Way * Far + FVector(0.0, 0.0, 30.0), FVector(0.0, 0.0, 20.0), 46.f, static_cast<float>(Far));
 		Out->TakeOver(Mine, 0.f, false);
 		return Out;
 	}

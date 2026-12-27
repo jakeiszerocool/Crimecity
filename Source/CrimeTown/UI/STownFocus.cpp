@@ -25,7 +25,7 @@ void STownFocus::Construct(const FArguments& InArgs)
 	if (const ATownPlayer* Mine = Me()) { SeenFeed = Mine->GetFeed().Num(); }
 
 	const TSharedRef<SOverlay> Parts = SNew(SOverlay)
-		+ SOverlay::Slot() [ SNew(STownScrim).Right(0.5f).Left(bPerson ? 0.4f : 0.f).Bottom(0.45f).Dark(0.72f) ]
+		+ SOverlay::Slot() [ SNew(STownScrim).Right(0.5f).Left(bPerson ? 0.4f : 0.f).Bottom(0.45f).Dark(0.8f) ]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(56.f, 48.f) [ bPerson ? PersonSide() : PlaceSide() ]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(56.f, 48.f)
 		[
@@ -55,6 +55,11 @@ void STownFocus::Construct(const FArguments& InArgs)
 				]
 			]
 		];
+	// What you have to spend. The clock and the money of the walking display are under the shade here.
+	Parts->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(56.f, 40.f)
+	[
+		Label(TAttribute<FText>::CreateLambda([this]() { return Me() ? FText::FromString(FString::Printf(TEXT("$%d"), Me()->GetCarried())) : FText::GetEmpty(); }), 34, FSlateColor(White()), EFace::Black)
+	];
 	if (bPerson) { Parts->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0.f, 0.f, 0.f, 48.f) [ TalkSide() ]; }
 	ChildSlot [ Parts ];
 
@@ -104,7 +109,7 @@ TSharedRef<SWidget> STownFocus::PersonSide()
 			SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight() [ Words(Person->GetPersonName(), 40, White(), EFace::Black) ]
 			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::About, White(0.85f), 4.f) ]
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 14.f) [ Label(TAttribute<FText>::CreateLambda([this]() { return FText::FromString(Mood); }), 15, FSlateColor(Accent()), EFace::Bold) ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 14.f) [ Label(TAttribute<FText>::CreateLambda([this]() { return FText::FromString(Mood.IsEmpty() ? Mood : Mood.Left(1).ToUpper() + Mood.Mid(1)); }), 15, FSlateColor(Accent()), EFace::Bold) ]
 			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Looks, Dim(), 6.f) ]
 			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Traits, White(), 6.f) ]
 			+ SVerticalBox::Slot().AutoHeight() [ Fact(&FTownOptions::Dream, White(), 6.f) ]
@@ -202,7 +207,7 @@ void STownFocus::AddLine(const FString& Speaker, const FString& Text, const FLin
 	Line->SetJustification(ETextJustify::Center);
 	Lines->AddSlot().AutoHeight() [ Line ];
 	Log->AddSlot().Padding(0.f, 0.f, 0.f, 12.f) [ Lines ];
-	Log->ScrollToEnd();
+	ToEndUntil = FSlateApplication::Get().GetCurrentTime() + 0.5; // it only knows how long it is once the words have wrapped
 }
 
 void STownFocus::FillChoices()
@@ -302,6 +307,7 @@ void STownFocus::Tick(const FGeometry& AllottedGeometry, const double InCurrentT
 	// What came of the things you did, in with the talk.
 	const TArray<FString>& Feed = Mine->GetFeed();
 	for (; SeenFeed < Feed.Num(); ++SeenFeed) { if (Log.IsValid()) { AddLine(FString(), Feed[SeenFeed], Warn()); } }
+	if (Log.IsValid() && InCurrentTime < ToEndUntil) { Log->ScrollToEnd(); }
 	if (bRefill) { FillChoices(); }
 }
 

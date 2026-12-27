@@ -31,7 +31,7 @@ private:
 	double NextLook = 0.0;
 	double Began = 0.0;
 	// Looked up a few times a second, then only read by the widgets.
-	FString Clock, Weather, Money, Gained, News, Notice, Speaker, Speech, PromptE, PromptQ, PromptF, Wanted;
+	FString Clock, Weather, Money, Gained, News, Notice, Speaker, Speech, PromptE, PromptQ, PromptF, Wanted, Goal;
 	double NoticeUntil = 0.0, NewsUntil = 0.0, GainedUntil = 0.0, WishesUntil = 0.0, FoundUntil = 0.0; // when each goes away
 	int32 LastMoney = MIN_int32;
 	bool bGainedMore = true;
@@ -51,7 +51,6 @@ private:
 	FWish Wishes[MostWishes];
 	bool bAsleep = false;
 	bool bWalking = true; // no screen is open
-	bool bInTown = true;  // the town is in view
 };
 
 // The map in the corner. It turns with you, so up is always the way you face.

@@ -452,8 +452,8 @@ def wires():
     for z in (-8, 14):  # insulation between the studs
         p.lump((0, 9, z), 13, M("Fiberglass"), (1.75, 0.32, 0.95), 0.25, 5, z)
     p.done()
-    for board, tasks, lamp, eye, look in (("AlarmBox", "CutAlarm", "Red", (0, -56, 6), (0, 0, 0)), ("SteelBox", "CutPower", "Red", (0, -56, 6), (0, 0, 0)), ("Machine", "FixPins", "Amber", (0, -56, 4), (0, 0, 0)),
-                                    ("FencePosts", "MendFence", "Amber", (0, -58, 6), (0, 0, 0)), ("RadioChassis", "FixJunk", "Amber", (0, -56, 5), (0, 0, 0)), ("StudBay", "WireRoom", "Amber", (0, -58, 4), (0, 0, 0))):
+    for board, tasks, lamp, eye, look in (("AlarmBox", "CutAlarm", "Red", (-6, -66, 4), (-6, 0, -3.4)), ("SteelBox", "CutPower", "Red", (-6, -66, 4), (-6, 0, -3.4)), ("Machine", "FixPins", "Amber", (-6, -66, 3), (-6, 0, -3.4)),
+                                    ("FencePosts", "MendFence", "Amber", (-6, -66, 4), (-6, 0, -3.4)), ("RadioChassis", "FixJunk", "Amber", (-6, -66, 3), (-6, 0, -3.4)), ("StudBay", "WireRoom", "Amber", (-6, -66, 3), (-6, 0, -3.4))):
         stage(tasks, eye, look, [piece(board)], fov=42, area=((-20, 1.4, 14), (20, 1.4, -14)))
 
 
@@ -1055,11 +1055,11 @@ def papers():
     sheet = ((-16.8, 11.0, 0.75), (16.8, -12.2, 0.75))
     for paper, tasks, things in (
             ("Clipboard", "CheckDelivery StockShelves EmptyBins LockUp ReadCharts DeliverTrays SizeUpScene HandOver GearUp MixFeed CountHerd GradePotatoes ScaleLogs GradeBoards PickTree FirstAid WriteReport TakeStatement",
-             [piece("Pen", (21, -9, 0), (0, 0, 74)), piece("Mug", (-28, 9, 0), (0, 0, 130))]),
-            ("Notebook", "Lesson Exam ShelveBooks SortReturns HelpReader", [piece("Pencil", (21, -9, 0), (0, 0, 78)), piece("Mug", (-28, 9, 0), (0, 0, 130))]),
+             [piece("Pen", (21, -9, 0), (0, 0, 74)), piece("Mug", (-27, -7, 0), (0, 0, 130))]),
+            ("Notebook", "Lesson Exam ShelveBooks SortReturns HelpReader", [piece("Pencil", (21, -9, 0), (0, 0, 78)), piece("Mug", (-27, -7, 0), (0, 0, 130))]),
             ("Notebook", "RingUp HandShoes WorkCounter AnswerCalls", [piece("Coins", (27, 3, 0)), piece("Pen", (-22, -8, 0), (0, 0, 100))]),
             ("Folder", "FindLaw DigRecords CheckPapers", [piece("Stamp", (28, 6, 0), (0, 0, 20)), piece("Pen", (-24, -8, 0), (0, 0, 100))])):
-        stage(tasks, (0, -0.5, 66), (0, -0.4, 0), [piece("Desk"), piece(paper), *things], fov=42, area=sheet, step_back=0)
+        stage(tasks, (-5.5, -0.5, 76), (-5.5, -0.4, 0), [piece("Desk"), piece(paper), *things], fov=42, area=sheet, step_back=0)
 
 
 def rnd_coin(i):

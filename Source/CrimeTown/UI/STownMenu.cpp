@@ -83,7 +83,7 @@ void STownMenu::Construct(const FArguments& InArgs)
 		]
 		+ SOverlay::Slot()
 		[
-			SAssignNew(Holder, SBox).Padding(TAttribute<FMargin>::CreateLambda([this]() { return Page == ETownPage::Map ? FMargin(0.f) : FMargin(96.f, 160.f, 96.f, 100.f); }))
+			SAssignNew(Holder, SBox).Padding(TAttribute<FMargin>::CreateLambda([this]() { return Page == ETownPage::Map ? FMargin(0.f) : FMargin(96.f, 148.f, 96.f, 92.f); }))
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(96.f, 52.f) [ SNew(SBox).HeightOverride(70.f) [ Tabs ] ]
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(96.f, 52.f)
@@ -227,12 +227,12 @@ TSharedRef<SWidget> STownMenu::YouPage()
 	// Full is good for all of them, so one look is enough.
 	const auto Gauge = [&Right](TCHAR Mark, const TCHAR* Name, const FString& State, float Share, const FLinearColor& Color)
 	{
-		Right->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 9.f)
+		Right->AddSlot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
 		[
 			SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center) [ SNew(SBox).WidthOverride(36.f) [ Glyph(Mark, 18, FSlateColor(White())) ] ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center) [ SNew(SBox).WidthOverride(92.f) [ Label(FString(Name), 15, White(), EFace::Bold) ] ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center) [ SNew(STownBar).Width(170.f).Value(Share).Color(Color) ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center) [ SNew(SBox).WidthOverride(106.f) [ Label(FString(Name), 15, White(), EFace::Bold) ] ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center) [ SNew(STownBar).Width(160.f).Value(Share).Color(Color) ]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(14.f, 0.f, 0.f, 0.f) [ Label(State, 13, Color, EFace::Bold) ]
 		];
 	};
@@ -245,9 +245,9 @@ TSharedRef<SWidget> STownMenu::YouPage()
 		const int32 Value = Sheet.Feelings[Index], Stage = Town::FeelingStage(Value);
 		Gauge(Needs[Index].Mark, Needs[Index].Name, FString(UTF8_TO_TCHAR(Town::FeelingText(static_cast<Town::Feeling>(Index), Stage))), 1.f - static_cast<float>(Value) / 100.f, Stage >= 3 ? Bad() : Stage == 2 ? Warn() : White());
 	}
-	Right->AddSlot().AutoHeight().Padding(0.f, 22.f, 0.f, 0.f) [ Bag() ];
+	Right->AddSlot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f) [ Bag() ];
 
-	Right->AddSlot().AutoHeight().Padding(0.f, 24.f, 0.f, 0.f) [ Section(TEXT("Who you are")) ];
+	Right->AddSlot().AutoHeight().Padding(0.f, 14.f, 0.f, 0.f) [ Section(TEXT("Who you are")) ];
 	Right->AddSlot().AutoHeight() [ Fact(TEXT("In the bank"), FString::Printf(TEXT("$%d"), Mine->GetStashed()), White()) ];
 	Right->AddSlot().AutoHeight() [ Fact(TEXT("What people think"), Titled(TCHAR_TO_UTF8(*Sheet.Reputation)), White()) ];
 	if (Sheet.Wanted > 0) { Right->AddSlot().AutoHeight() [ Fact(TEXT("Wanted"), FString::Printf(TEXT("Level %d of 3"), Sheet.Wanted), Bad()) ]; }

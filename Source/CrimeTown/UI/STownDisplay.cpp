@@ -71,7 +71,7 @@ void STownDisplay::Construct(const FArguments& InArgs)
 	ChildSlot
 	[
 		SNew(SOverlay)
-		+ SOverlay::Slot() [ SNew(SBox).Visibility(ShowIf([this]() { return bInTown; })) [ SNew(STownScrim).Top(0.2f).Bottom(0.3f).Dark(0.42f) ] ]
+		+ SOverlay::Slot() [ SNew(SBox).Visibility(ShowIf([this]() { return bWalking; })) [ SNew(STownScrim).Top(0.24f).Bottom(0.34f).Dark(0.58f) ] ]
 		+ SOverlay::Slot()
 		[
 			SNew(SBorder).BorderImage(Fill()).BorderBackgroundColor(Ink(0.86f)).HAlign(HAlign_Center).VAlign(VAlign_Center)
@@ -118,7 +118,7 @@ void STownDisplay::Construct(const FArguments& InArgs)
 		// The time and the money, and for a while what you want
 		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(56.f, 40.f)
 		[
-			SNew(SVerticalBox).Visibility(ShowIf([this]() { return bInTown; }))
+			SNew(SVerticalBox).Visibility(ShowIf([this]() { return bWalking; }))
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right) [ Label(Read(Clock), 36, FSlateColor(White()), EFace::Black) ]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 2.f, 0.f, 0.f) [ Label(Read(Weather), 14, FSlateColor(White(0.8f))) ]
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.f, 10.f, 0.f, 0.f)
@@ -152,6 +152,12 @@ void STownDisplay::Construct(const FArguments& InArgs)
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 10.f) [ Pains ]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(SHorizontalBox).Visibility(ShowIf([this]() { return !Goal.IsEmpty(); }))
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 8.f, 8.f) [ Glyph(Icon::Pin, 16, FSlateColor(Accent())) ]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.f, 0.f, 0.f, 8.f) [ Label(Read(Goal), 15, FSlateColor(White()), EFace::Bold) ]
+				]
 				+ SVerticalBox::Slot().AutoHeight() [ SNew(STownMinimap).Hud(InArgs._Hud) ]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 12.f, 0.f, 0.f) [ SNew(STownBar).Width(300.f).Height(6.f).Value_Lambda([this]() { return Health; }).Color_Lambda([this]() { return Health < 0.35f ? Bad() : White(); }) ]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f, 0.f, 0.f)
@@ -275,7 +281,6 @@ void STownDisplay::Look(double Time)
 {
 	const ATownPlayer* Mine = Me();
 	bWalking = Mine && !Hud->HasScreen();
-	bInTown = bWalking || (Mine && Hud->IsFacing());
 	if (!Mine) { return; }
 	const FTownSheet& Sheet = Mine->GetSheet();
 	const FTownOptions& Options = Mine->GetOptions();
@@ -336,6 +341,8 @@ void STownDisplay::Look(double Time)
 	}
 	if (Listed != LastWishes) { LastWishes = Listed; WishesUntil = Time + 14.0; }
 	bAsleep = Mine->IsAsleep();
+	const FVector From = ATownHud::MapSpotOf(Mine);
+	Goal = Hud->Waypoint.IsSet() ? FString::Printf(TEXT("%s, %d m"), *Hud->Waypoint->Name, static_cast<int32>(FVector2D::Distance(Hud->Waypoint->At, FVector2D(From.X, From.Y)) / 100.0)) : FString();
 
 	const ATownNpc* Near = bAsleep ? nullptr : Mine->FindNpc();
 	const int32 Count = Options.CountIn(Town::ChoiceGroup::Place);
@@ -430,15 +437,23 @@ int32 STownMinimap::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 		PaintIcon(OutDrawElements, Layer + 1, AllottedGeometry, At, Mark, 10, Ink());
 	};
 	FVector2f At;
-	for (const FTownPlace& Known : Hud->Places()) { if (Find(Known.At, Known.bYours, At)) { Pin(At, Known.Icon, Known.bYours ? Good() : White(), LayerId + (Known.bYours ? 5 : 3)); } }
+	// Yours first, then whatever still has room around it. Downtown is crowded.
+	TArray<FVector2f> Taken;
+	const TArray<FTownPlace> Places = Hud->Places();
+	for (const bool bYours : {true, false})
+	{
+		for (const FTownPlace& Known : Places)
+		{
+			if (Known.bYours != bYours || !Find(Known.At, bYours, At) || Taken.ContainsByPredicate([&At](const FVector2f& Other) { return FVector2f::Distance(Other, At) < 27.f; })) { continue; }
+			Taken.Add(At);
+			Pin(At, Known.Icon, bYours ? Good() : White(), LayerId + (bYours ? 5 : 3));
+		}
+	}
 	if (Find(Here + FVector2D(0.0, -1.0e7), true, At)) { PaintText(OutDrawElements, LayerId + 7, AllottedGeometry, At - FVector2f(5.f, 11.f), TEXT("N"), Font(EFace::Black, 14), White()); }
 	if (Hud->Waypoint.IsSet())
 	{
-		const FTownPlace& Goal = Hud->Waypoint.GetValue();
-		Find(Goal.At, true, At);
+		Find(Hud->Waypoint.GetValue().At, true, At);
 		PaintBox(OutDrawElements, LayerId + 7, AllottedGeometry, At - FVector2f(10.f, 10.f), FVector2f(20.f, 20.f), FLinearColor::White, Plate(Accent(), Ink(), 10.f, 3.f));
-		const FString Far = FString::Printf(TEXT("%s, %d m"), *Goal.Name, static_cast<int32>(FVector2D::Distance(Goal.At, Here) / 100.0));
-		PaintText(OutDrawElements, LayerId + 8, AllottedGeometry, FVector2f(2.f, -28.f), Far, Font(EFace::Bold, 14), White());
 	}
 	// You, in the middle, always facing up.
 	const TArray<FVector2f> Arrow = {Middle + FVector2f(0.f, -13.f), Middle + FVector2f(9.f, 10.f), Middle + FVector2f(0.f, 5.f), Middle + FVector2f(-9.f, 10.f), Middle + FVector2f(0.f, -13.f)};
