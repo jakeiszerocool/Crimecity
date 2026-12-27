@@ -75,9 +75,9 @@ If the script fails, make a folder called `CityKit` in the Content Browser and d
 
 The import also runs `Content/Python/weather_city_kit.py`, which dirties the walls and roofs in Unreal: blotches that break up the repeating textures, dirt in mortar lines and siding laps, water stains running down the walls, mud and road salt along the bottom, moss on roofs and shady north walls, and rust on sheet metal. It works from where each surface is in the town and which way it faces, so no two walls look the same and nothing in `Export` has to be rebuilt.
 
-![Clean and weathered siding, brick, sheet metal and shingles](Previews/weathering.jpg)
+![Before and after: a sided house, and brick on 5th Avenue](Previews/weathering.jpg)
 
-This picture was worked out outside Unreal to show the idea. The game's lighting will make it look different.
+Clean on the left, weathered on the right, photographed by the Unreal check. It draws without a graphics card and with the heavy lighting off, so the light is flatter than in the game.
 
 - **The whole town:** open `/Game/CityKit/Weathering/MPC_CityWeathering` and change `Overall` (0 is clean, 2 is neglected), `Splash`, `Streaks`, `Moss`, `Rust` and the rest. Changes show at once, also during Play, and a later import keeps them.
 - **One kind of wall or roof:** open its material in `/Game/CityKit` (it is now a child of `M_CityWeathered`) and change `Amount`, `SplashAmount`, `StreakAmount`, `MossAmount` or `RustAmount`.
