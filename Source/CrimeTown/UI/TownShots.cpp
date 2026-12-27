@@ -1,4 +1,5 @@
 #include "UI/TownShots.h"
+#include "AssetCompilingManager.h"
 #include "Containers/Ticker.h"
 #include "CrimeTown.h"
 #include "Engine/GameInstance.h"
@@ -266,6 +267,14 @@ void StartTownShots(ATownHud* Hud)
 			Fresh.Dirty = 0x8142A4u;
 			Fresh.Moves = 24;
 			Who.Game = Fresh;
+		});
+		// The camera has to get there, and a texture shows as gray squares until it is built for this machine.
+		Steps.Add([](ATownHud&, ATownPlayer&) {});
+		Steps.Add([](ATownHud&, ATownPlayer&)
+		{
+#if WITH_EDITOR
+			if (!FParse::Param(FCommandLine::Get(), TEXT("nullrhi"))) { FAssetCompilingManager::Get().FinishAllCompilation(); }
+#endif
 		});
 		Steps.Add([Shoot, Name](ATownHud&, ATownPlayer&) { Shoot(Name); });
 	}
