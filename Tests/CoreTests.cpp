@@ -2262,6 +2262,14 @@ int main()
 		for (unsigned Seed = 1; Seed <= 20; ++Seed) { Sim Other(Seed); Owners.insert(Other.NameOf(Other.MeetHousehold(100)[0])); Owners.insert(Other.NameOf(Other.Arrive(Role::Civilian))); }
 		CHECK(Owners.size() >= 36);
 		{ Sim Later; CHECK(Later.Load(World.Save()) && Later.NameOf(Later.MeetHousehold(3999)[0]) == World.NameOf(World.MeetHousehold(3999)[0])); } // and a saved one keeps its own
+		{ // Towns saved before towns were different still load, with the people they had.
+			Sim Old(1);
+			BuildStarterTown(Old);
+			const std::string Neighbor = Old.NameOf(Old.MeetHousehold(100)[0]), Saved = Old.Save();
+			const size_t Line = Saved.find('\n'), Tab = Saved.rfind('\t', Line);
+			Sim Later;
+			CHECK(Later.Load(Saved.substr(0, Tab) + Saved.substr(Line)) && Later.NameOf(Later.MeetHousehold(100)[0]) == Neighbor && Later.Save() == Saved);
+		}
 		Sim Loaded;
 		CHECK(Loaded.Load(World.Save()) && Loaded.Save() == World.Save());
 		for (int Hour = 0; Hour < 24 * 20; ++Hour) { World.AdvanceHour(); WorldEvent News; World.Direct(News); World.FillStreets(East, 60); }

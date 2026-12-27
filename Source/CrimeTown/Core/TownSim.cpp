@@ -686,13 +686,13 @@ bool Sim::Load(const std::string& Text)
 		if (Line.empty()) { continue; }
 		const std::vector<std::string> F = Split(Line, '\t');
 		const std::string& Kind = F[0];
-		if (Kind == "TOWN" && F.size() == 10 && F[1] == "5")
+		if (Kind == "TOWN" && (F.size() == 10 || F.size() == 9) && F[1] == "5")
 		{
 			Started = true;
 			Fresh.NextId = Int(F[2]); Fresh.Clock = Int(F[3]); Fresh.LastDirectedEvent = Int(F[4]); Fresh.LastDirectedHour = Int(F[5]);
 			Fresh.RandomState = std::strtoull(F[6].c_str(), nullptr, 10);
 			Fresh.NextGigId = Int(F[7]); Fresh.LastScare = Int(F[8]);
-			Fresh.TownRoll = static_cast<unsigned>(std::strtoul(F[9].c_str(), nullptr, 10));
+			if (F.size() > 9) { Fresh.TownRoll = static_cast<unsigned>(std::strtoul(F[9].c_str(), nullptr, 10)); } // older towns all had the same people
 		}
 		else if (!Started) { return false; }
 		else if (Kind == "PLAYER")

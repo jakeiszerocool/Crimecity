@@ -47,9 +47,10 @@ std::vector<Quirk> Sim::NoticedIn(PersonId PlayerId, PersonId NpcId) const
 
 void Sim::MakeWish(Npc& Person, int Salt) const
 {
+	Salt += static_cast<int>(TownRoll >> 8); // other days in every town
 	Person.Wants = Wish();
 	if (!IsFree(Person) || Person.Job == Role::Inmate || Person.Job == Role::Guard) { return; }
-	const auto Dice = [&](unsigned More) { return static_cast<int>(Throw(Person.Id * 31 + Salt, Clock / 24, 600u + More) % 1000u); };
+	const auto Dice = [&](unsigned More) { return static_cast<int>(Luck::Scramble(Person.Id * 31 + Salt, Clock / 24, 600u + More) % 1000u); };
 	if (Dice(0) >= 450) { return; } // most days people get by on their own
 
 	std::vector<int> Things;
