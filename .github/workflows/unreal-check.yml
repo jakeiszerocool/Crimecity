@@ -141,21 +141,6 @@ jobs:
           set -o pipefail
           docker exec ue "$UE/Build/BatchFiles/Linux/Build.sh" CrimeTownEditor Linux Development -Project=/project/CrimeTown.uproject -NoUBA -WaitMutex 2>&1 | tee logs/compile-editor.log
 
-      - name: Trial
-        timeout-minutes: 120
-        run: |
-          set -x
-          run() { docker exec ue "$UE/Binaries/Linux/UnrealEditor-Cmd" /project/CrimeTown.uproject -run=pythonscript -script=/project/$1 -unattended -nullrhi -nosplash -nosound -stdout -FullStdOutLogOutput > logs/$2.log 2>&1 || true; grep -E "TRIAL|City kit:|Traceback|LogPython: Error" logs/$2.log | cut -c1-900 || true; }
-          OLD=1a4b41b3d0f2c35a5ed061ac790d980796ef9ebf
-          git fetch -q --depth 1 origin $OLD
-          mkdir -p /tmp/new && cp Art/Export/CityKit*.glb /tmp/new/ && rm Art/Export/CityKit*.glb
-          git checkout $OLD -- Art/Export/ && git show $OLD:Content/Python/import_city_kit.py > Trial/old_import.py
-          run Trial/old_import.py trial-1-old
-          run Trial/slots.py trial-2-slots-old
-          rm Art/Export/CityKit*.glb; cp /tmp/new/*.glb Art/Export/
-          run Trial/before_import.py trial-3-new-over-old
-          run Trial/slots.py trial-4-slots-before-fix
-
       - name: Import the city
         id: import
         timeout-minutes: 90
@@ -168,10 +153,6 @@ jobs:
             echo "::error::The import script did not report success."
             exit 1
           fi
-
-      - name: Trial after
-        run: |
-          docker exec ue "$UE/Binaries/Linux/UnrealEditor-Cmd" /project/CrimeTown.uproject -run=pythonscript -script=/project/Trial/slots.py -unattended -nullrhi -nosplash -nosound -stdout -FullStdOutLogOutput 2>&1 | grep -E "TRIAL|LogPython: Error" | cut -c1-900 || true
 
       - name: Compile the game
         if: ${{ !cancelled() && env.PHOTOS != 'true' && (steps.import.outcome == 'success' || steps.import.outcome == 'failure') }}
