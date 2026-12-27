@@ -87,7 +87,7 @@ std::vector<PersonId> Sim::MeetHousehold(int House)
 	// The house decides who can afford it, and the people decide the rest. The next people to live there get new dice.
 	const auto Turns = Turnover.find(House);
 	const unsigned Turn = Turns == Turnover.end() ? 0u : static_cast<unsigned>(Turns->second) * 1000u;
-	const auto Dice = [House, Turn](unsigned Salt) { return Mix(House, Salt + Turn); };
+	const auto Dice = [this, House, Turn](unsigned Salt) { return Mix(House, Salt + Turn + TownRoll); };
 	enum { Couple, GrownChild, Roommates, Alone };
 	Mold First;
 	First.House = House;

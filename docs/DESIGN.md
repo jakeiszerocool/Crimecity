@@ -40,7 +40,7 @@ The **Body** page shows every part and what to do about it. On the street you on
 
 ## The people
 
-About 4,000 houses have somebody in them, and each person is rolled from a pool: 45 traits, 64 interests, 41 jobs, 26 goals, 144 first names and 96 last names, a past, a secret, something they can't stand, and a build. The order matters, so that people fit together: the house sets what they can afford, that sets the job, and the job sets when they're home and how strong they are.
+About 4,000 houses have somebody in them, and each person is rolled from a pool: 45 traits, 64 interests, 41 jobs, 26 goals, 144 first names and 96 last names, a past, a secret, something they can't stand, and a build. The order matters, so that people fit together: the house sets what they can afford, that sets the job, and the job sets when they're home and how strong they are. A new game rolls the whole town again, so nobody meets the same neighbors twice.
 
 **Traits** are two to four each, and never two that contradict each other. A trait has to show, so every one changes a number or two: a hothead takes an insult harder, a timid person scares for longer, a gossip tells two stories where others tell one, a light sleeper hears you on the stairs, somebody who hates the police won't call them, a penny pincher pays less for your loot. It also changes how they say hello, how they are today, what advice they give and how they talk about their goal. You notice one trait the first time you talk, and the rest as they come to trust you.
 
