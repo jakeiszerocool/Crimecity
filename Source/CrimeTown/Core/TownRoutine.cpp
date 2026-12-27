@@ -274,7 +274,8 @@ Plan PoolPlan(const Npc& Person, int Hour, bool bCold)
 	const bool bErrands = Work == Site::Home && HourOfDay >= 14 && HourOfDay < 18 && Whim(Person.Id, Hour / 2, 23) % 100 < 60; // nobody is waiting for them, so they get out in the afternoon too
 	const bool bShift = bErrands || (bNights ? HourOfDay >= Leaves || HourOfDay < Returns : HourOfDay >= Leaves && HourOfDay < Returns);
 	const float Roams = LeanOf(Person, Bent::Roams);
-	const bool bEvening = !bNights && static_cast<float>(Whim(Person.Id, Day, 21) % 1000u) < 350.f * Roams && (Roams > 1.f ? Awake >= 13 && Awake < 19 : Awake >= 11 && Awake < 14); // seven until one, or a walk around supper
+	const int GoesOut = 11 + static_cast<int>(Whim(Person.Id, Day, 26) % 4u); // somewhere between five and eight
+	const bool bEvening = !bNights && static_cast<float>(Whim(Person.Id, Day, 21) % 1000u) < 450.f * Roams && Awake >= GoesOut && Awake < GoesOut + (Roams > 1.f ? 5 : 3); // a walk after supper, or a night out
 	Plan Out;
 	if (Person.House < 0) { Out.What = Doing::Strolling; Out.At = Site::Block; return Out; } // new here, and living out of a suitcase
 	if (!bShift && !bEvening)

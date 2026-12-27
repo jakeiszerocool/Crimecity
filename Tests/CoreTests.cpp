@@ -2193,7 +2193,7 @@ T.World.FindPlayer(T.Jake)->Asleep = 0; // three days without a bed
 			CHECK(Slept[Person.Id] >= 14 * 4);
 		}
 		for (int HourOfDay = 9; HourOfDay < 18; ++HourOfDay) { CHECK(Weekday[HourOfDay] / 10 >= 15); } // jobs must not empty the streets
-		CHECK(Weekday[3] / 10 <= 3);
+		CHECK(Weekday[20] / 10 >= 8 && Weekday[3] / 10 <= 3);
 		std::printf("weekdays, by the hour:");
 		for (int HourOfDay = 6; HourOfDay < 23; ++HourOfDay) { std::printf(" %d", Weekday[HourOfDay] / 10); }
 		std::printf("\n");
