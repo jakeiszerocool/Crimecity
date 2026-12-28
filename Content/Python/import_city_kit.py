@@ -119,6 +119,23 @@ if cleared:
 if woken:
     unreal.log(f"City kit: Nanite was off for {len(woken)} meshes without glass, and is on again after you restart Unreal: {', '.join(sorted(woken))}.")
 
+# A mini-game opens right in front of you, and Unreal can take too long to swap in the sharp version of a picture. Keep all of those loaded.
+sharp, blurry = 0, []
+for asset in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(f"{TARGET}/CityKitBench", recursive=True):
+    if str(asset.asset_class_path.asset_name) != "Texture2D":
+        continue
+    try:
+        picture = asset.get_asset()
+        picture.set_editor_property("never_stream", True)
+        if not unreal.EditorAssetLibrary.save_loaded_asset(picture, False):
+            raise RuntimeError("it could not be saved")
+        sharp += 1
+    except Exception as error:
+        blurry.append(f"{asset.asset_name}: {error}")
+if blurry:
+    unreal.log_warning(f"City kit: mini-games may look blurry, because of {len(blurry)} pictures, such as {blurry[0]}")
+unreal.log(f"City kit: {sharp} pictures in the mini-games are always sharp.")
+
 # Leaves let light through, and Unreal makes that light white unless a material gives it a color. The materials made from the kit can't, so leaves get their own.
 edit = unreal.MaterialEditingLibrary
 
