@@ -108,7 +108,6 @@ Money piles up with too little to do with it. In this order: get a home, fill it
 
 Good first tasks. One pull request for all of them is fine.
 
-- `TownTalk.cpp` tells the AI it is "in a crime game". It's a life sim now.
 - `TownDeals.cpp` still says "Get it out of town to keep it safe", from the first version of the game.
 - The way out of town (`ATownExit`) still banks your cash. The bank does that now. Ask the owner whether to keep it.
 - `CrimeTown.uproject` still says "Loot, get out, and live with what the town remembers."

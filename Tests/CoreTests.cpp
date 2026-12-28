@@ -309,6 +309,17 @@ int main()
 		CHECK(Reword("Walt says Nix robbed Marcus 2 days ago.", "neutral").Say == Answer.Say);
 		CHECK(Reword("Yes, Walt, Nix robbed Marcus 2 days ago.", "neutral", "Did Walt tell you?").Say != Answer.Say);
 		CHECK(Reword("  ", "neutral").Say == Answer.Say);
+		CHECK(Reword("*sighs* Nix robbed Marcus 2 days ago.", "neutral").Say == Answer.Say);
+		for (const char* Slip : {"As an AI, I heard ", "As an AI: ", "I'm speaking as an AI. ", "As a Language Model, I heard ", "[sighs] ", "(sighs) "}) { CHECK(Reword((std::string(Slip) + "Nix robbed Marcus 2 days ago.").c_str(), "neutral").Say == Answer.Say); }
+		CHECK(Reword("As an aide told me, Nix robbed Marcus 2 days ago.", "neutral").Say != Answer.Say);
+		{ // How they feel about you is put in words, and nobody thinks they're in a game.
+			const std::string Stranger = BuildNpcPrompt(T.World, T.Joy, T.Jake);
+			CHECK(Has(Stranger, "any stranger") && !Has(Stranger, "crime game") && Has(Stranger, "bartender"));
+			T.World.FindNpc(T.Joy)->Opinions[T.Jake].Trust = 60.f;
+			CHECK(Has(BuildNpcPrompt(T.World, T.Joy, T.Jake), "like with a good friend"));
+			T.World.FindNpc(T.Joy)->Opinions[T.Jake].Trust = -30.f;
+			CHECK(Has(BuildNpcPrompt(T.World, T.Joy, T.Jake), "nothing to do with them"));
+		}
 		Answer.Say = "I couldn't tell you.";
 		Answer.bSure = false;
 		CHECK(Reword("Ghosts? In this town, honey, the living are worse.", "kind").PlayerTone == "kind");
